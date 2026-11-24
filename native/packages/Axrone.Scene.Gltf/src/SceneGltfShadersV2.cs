@@ -531,10 +531,15 @@ public static class SceneGltfShadersV2
         list.Add(new("u_Elapsed", SceneGltfShaderPropertyType.Float, SceneGltfShaderStage.Vertex | SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("_VertexOffset", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Vertex, SceneGltfShaderScope.Material));
         list.Add(new("u_CameraPosition", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Camera));
+        list.Add(new("_RenderTargetSize", SceneGltfShaderPropertyType.Vec2, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Camera));
+        list.Add(new("_ObjectBoundsCenter", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Vertex | SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Object));
+        list.Add(new("_ObjectBoundsSize", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Vertex | SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Object));
         list.Add(new("u_ReceiveLighting", SceneGltfShaderPropertyType.Bool, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.System));
         list.Add(new("u_OutputGamma", SceneGltfShaderPropertyType.Float, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("u_LightDirection", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("u_LightColor", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
+        list.Add(new("_MainLightDirection", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
+        list.Add(new("_MainLightColor", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("u_LightIntensity", SceneGltfShaderPropertyType.Float, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("u_FogEnabled", SceneGltfShaderPropertyType.Int, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));
         list.Add(new("u_FogColor", SceneGltfShaderPropertyType.Vec3, SceneGltfShaderStage.Fragment, SceneGltfShaderScope.Frame));

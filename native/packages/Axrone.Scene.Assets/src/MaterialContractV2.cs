@@ -99,6 +99,21 @@ public sealed record MaterialModelDefinitionV2(
     MaterialProfileCapabilitiesV2 Capabilities);
 
 /// <summary>
+/// AOT-safe single-source definition of one Material Contract v2 render domain.
+/// Carries the domain-level offset execution capability so callers never have to
+/// probe the model slot tables to learn whether a domain can offset at all.
+/// </summary>
+public sealed record MaterialDomainDefinitionV2(
+    MaterialDomainId DomainId,
+    string Id,
+    string Label,
+    string Description,
+    MaterialModelId? DefaultModelId,
+    bool SupportsVertexOffset,
+    bool SupportsDepthOffset,
+    MaterialProfileCapabilitiesV2 Capabilities);
+
+/// <summary>
 /// AOT-safe single-source Material Contract v2 registry mirroring
 /// <c>@axrone/render-core/material-contract-v2</c> across native C# engine packages and Native Editor.
 /// </summary>
@@ -322,6 +337,56 @@ public static class MaterialContractV2
                 "16-step volumetric raymarch, Beer-Lambert optical absorption, and phase scattering execute via gltf/volume.")),
     ];
 
+    private static readonly MaterialDomainDefinitionV2[] DomainList =
+    [
+        new(
+            MaterialDomainId.Surface,
+            "surface",
+            "Surface",
+            "3D and 2D geometry surfaces rendered into opaque, cutout, or blended scene passes.",
+            MaterialModelId.Pbr,
+            SupportsVertexOffset: true,
+            SupportsDepthOffset: true,
+            DomainCapabilities(MaterialDomainId.Surface,
+                "Full surface lighting, cutout, alpha blend, and multi-pass outline execution.")),
+        new(
+            MaterialDomainId.Decal,
+            "decal",
+            "Decal",
+            "Overlay projection surfaces with depth-biased blending onto existing geometry.",
+            MaterialModelId.Decal,
+            SupportsVertexOffset: true,
+            SupportsDepthOffset: true,
+            DomainCapabilities(MaterialDomainId.Decal,
+                "Decal blending, angle fade, and depth bias execute via gltf/decal.")),
+        new(
+            MaterialDomainId.PostProcess,
+            "post-process",
+            "Post-Process",
+            "Screen-space full-frame compositing and color grading contract.",
+            MaterialModelId.PostProcess,
+            SupportsVertexOffset: false,
+            SupportsDepthOffset: true,
+            DomainCapabilities(MaterialDomainId.PostProcess,
+                "Color grading, tint, vignette, and blend factor execute via post-process/contract.")),
+        new(
+            MaterialDomainId.Volume,
+            "volume",
+            "Volume",
+            "Volumetric density raymarching with Beer-Lambert absorption and Henyey-Greenstein phase scattering.",
+            MaterialModelId.Volume,
+            SupportsVertexOffset: false,
+            SupportsDepthOffset: false,
+            DomainCapabilities(MaterialDomainId.Volume,
+                "Volumetric raymarch pass executes Beer-Lambert density and anisotropic scattering via gltf/volume.")),
+    ];
+
+    private static readonly FrozenDictionary<MaterialDomainId, MaterialDomainDefinitionV2> DomainsByEnum =
+        DomainList.ToFrozenDictionary(static d => d.DomainId);
+
+    private static readonly FrozenDictionary<string, MaterialDomainDefinitionV2> DomainsById =
+        DomainList.ToFrozenDictionary(static d => d.Id, StringComparer.OrdinalIgnoreCase);
+
     private static readonly FrozenDictionary<MaterialModelId, MaterialModelDefinitionV2> ModelsByEnum =
         ModelList.ToFrozenDictionary(static m => m.ModelId);
 
@@ -346,6 +411,30 @@ public static class MaterialContractV2
         return ModelsById.TryGetValue(id.Trim(), out model);
     }
 
+    /// <summary>Ordered catalog of the 4 Material Contract v2 render domains.</summary>
+    public static IReadOnlyList<MaterialDomainDefinitionV2> Domains => DomainList;
+
+    /// <summary>Returns the domain definition for <paramref name="domain"/>.</summary>
+    public static MaterialDomainDefinitionV2 GetDomain(MaterialDomainId domain) => DomainsByEnum[domain];
+
+    /// <summary>Resolves a domain definition by its lowercase wire identifier (e.g. "surface", "post-process").</summary>
+    public static bool TryGetDomain(string id, out MaterialDomainDefinitionV2? domain)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            domain = null;
+            return false;
+        }
+
+        return DomainsById.TryGetValue(id.Trim(), out domain);
+    }
+
+    /// <summary>Whether the domain can execute a vertex-stage offset at all.</summary>
+    public static bool SupportsVertexOffset(MaterialDomainId domain) => DomainsByEnum[domain].SupportsVertexOffset;
+
+    /// <summary>Whether the domain can execute a fragment-stage depth offset at all.</summary>
+    public static bool SupportsDepthOffset(MaterialDomainId domain) => DomainsByEnum[domain].SupportsDepthOffset;
+
     /// <summary>Maps a wire shader id (including variants like <c>gltf/pbr/blend</c>) back to its canonical model.</summary>
     public static MaterialModelId ResolveModelFromShaderId(string? shaderId, MaterialModelId fallback = MaterialModelId.Pbr)
     {
@@ -368,6 +457,17 @@ public static class MaterialContractV2
         if (trimmed.StartsWith("gltf/volume", StringComparison.Ordinal)) return MaterialModelId.Volume;
         return MaterialModelId.Pbr;
     }
+
+    /// <summary>
+    /// Builds a domain capability row from <see cref="ResolveDomainCapability"/> instead of storing a
+    /// second hand-typed matrix, so a domain can never report two different capability truths.
+    /// </summary>
+    private static MaterialProfileCapabilitiesV2 DomainCapabilities(MaterialDomainId domain, string notes) =>
+        new(
+            ResolveDomainCapability(domain, MaterialRenderProfileId.WebGl2Standard),
+            ResolveDomainCapability(domain, MaterialRenderProfileId.WebGl2Minimal),
+            ResolveDomainCapability(domain, MaterialRenderProfileId.Native),
+            notes);
 
     /// <summary>Resolves the render domain capability for a target Render Profile.</summary>
     public static MaterialCapabilityStatus ResolveDomainCapability(

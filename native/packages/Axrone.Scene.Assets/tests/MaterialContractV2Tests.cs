@@ -215,4 +215,105 @@ public sealed class MaterialContractV2Tests
         subsurface.DepthWrite.Should().BeFalse();
         subsurface.Blend.Should().BeTrue();
     }
+
+    [Fact]
+    public void Domains_CoverTheFourContractV2RenderDomainsInWireOrder()
+    {
+        MaterialContractV2.Domains.Should().HaveCount(4);
+        MaterialContractV2.Domains.Select(domain => domain.Id).Should().Equal(
+            "surface", "decal", "post-process", "volume");
+    }
+
+    [Theory]
+    [InlineData("surface", true, true)]
+    [InlineData("decal", true, true)]
+    [InlineData("post-process", false, true)]
+    [InlineData("volume", false, false)]
+    public void Domains_ReportOffsetCapabilityPerRenderDomain(
+        string domainId,
+        bool supportsVertexOffset,
+        bool supportsDepthOffset)
+    {
+        MaterialContractV2.TryGetDomain(domainId, out MaterialDomainDefinitionV2? domain).Should().BeTrue();
+        domain!.SupportsVertexOffset.Should().Be(supportsVertexOffset);
+        domain.SupportsDepthOffset.Should().Be(supportsDepthOffset);
+    }
+
+    [Fact]
+    public void Domains_ExposeOffsetCapabilityThroughEnumLookups()
+    {
+        MaterialContractV2.GetDomain(MaterialDomainId.Surface).SupportsVertexOffset.Should().BeTrue();
+        MaterialContractV2.SupportsVertexOffset(MaterialDomainId.PostProcess).Should().BeFalse();
+        MaterialContractV2.SupportsDepthOffset(MaterialDomainId.PostProcess).Should().BeTrue();
+        MaterialContractV2.SupportsVertexOffset(MaterialDomainId.Volume).Should().BeFalse();
+        MaterialContractV2.SupportsDepthOffset(MaterialDomainId.Volume).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Domains_DefaultModelsBelongToTheirOwnDomain()
+    {
+        foreach (MaterialDomainDefinitionV2 domain in MaterialContractV2.Domains)
+        {
+            domain.DefaultModelId.Should().NotBeNull();
+            MaterialContractV2.GetModel(domain.DefaultModelId!.Value).Domain.Should().Be(domain.DomainId);
+        }
+    }
+
+    [Fact]
+    public void DomainOffsetFlags_NeverExceedTheirModelOutputSlots()
+    {
+        foreach (MaterialModelDefinitionV2 model in MaterialContractV2.Models)
+        {
+            MaterialDomainDefinitionV2 domain = MaterialContractV2.GetDomain(model.Domain);
+
+            if (!domain.SupportsVertexOffset)
+            {
+                model.OutputSlots.Should().NotContain(
+                    slot => slot.Key == "vertexOffset" && slot.Capability != MaterialCapabilityStatus.Unsupported,
+                    $"{model.Id} declares a live vertex offset but domain {domain.Id} cannot execute one");
+            }
+
+            if (!domain.SupportsDepthOffset)
+            {
+                model.OutputSlots.Should().NotContain(
+                    slot => slot.Key == "depthOffset" && slot.Capability != MaterialCapabilityStatus.Unsupported,
+                    $"{model.Id} declares a live depth offset but domain {domain.Id} cannot execute one");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Post-Process")]
+    [InlineData("  volume  ")]
+    [InlineData("DECAL")]
+    public void TryGetDomain_ResolvesTrimmedAndCaseInsensitiveWireIds(string domainId)
+    {
+        MaterialContractV2.TryGetDomain(domainId, out MaterialDomainDefinitionV2? domain).Should().BeTrue();
+        domain.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("sprite")]
+    public void TryGetDomain_RejectsBlankAndModelOnlyIdentifiers(string domainId)
+    {
+        MaterialContractV2.TryGetDomain(domainId, out MaterialDomainDefinitionV2? domain).Should().BeFalse();
+        domain.Should().BeNull();
+    }
+
+    [Fact]
+    public void DomainCapabilities_AgreeWithResolvedProfileCapability()
+    {
+        foreach (MaterialDomainDefinitionV2 domain in MaterialContractV2.Domains)
+        {
+            domain.Capabilities.WebGl2Standard
+                .Should().Be(MaterialContractV2.ResolveDomainCapability(domain.DomainId, MaterialRenderProfileId.WebGl2Standard));
+            domain.Capabilities.WebGl2Minimal
+                .Should().Be(MaterialContractV2.ResolveDomainCapability(domain.DomainId, MaterialRenderProfileId.WebGl2Minimal));
+            domain.Capabilities.Native
+                .Should().Be(MaterialContractV2.ResolveDomainCapability(domain.DomainId, MaterialRenderProfileId.Native));
+            domain.Capabilities.Notes.Should().NotBeNullOrWhiteSpace();
+        }
+    }
 }
