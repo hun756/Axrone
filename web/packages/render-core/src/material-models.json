@@ -22,7 +22,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime covers core PBR/Unlit only; V2 models follow in native wave."
+                    "notes": "C# native runtime covers core PBR/Unlit only; extended models follow in native wave."
                 }
             ]
         },
@@ -47,7 +47,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ]
         },
@@ -72,7 +72,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ]
         },
@@ -97,7 +97,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ]
         }
@@ -586,7 +586,7 @@
                 {
                     "profile": "native",
                     "status": "partial",
-                    "notes": "Native consumes core PBR only; advanced V2 slots await native wave."
+                    "notes": "Native consumes core PBR only; advanced slots await native wave."
                 }
             ],
             "defaultTemplateId": "pbr-standard"
@@ -1069,7 +1069,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "toon-character"
@@ -1340,7 +1340,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "hair-anisotropic"
@@ -1597,7 +1597,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "cloth-velvet"
@@ -1901,7 +1901,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "water-stylized-ocean"
@@ -2168,7 +2168,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "foliage-wind-canopy"
@@ -2355,7 +2355,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "sprite-lit-fx"
@@ -2542,7 +2542,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "particle-soft-additive"
@@ -3043,7 +3043,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "composable-layered-metal"
@@ -3274,7 +3274,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "decal-weathering"
@@ -3491,7 +3491,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "post-process-vignette-grade"
@@ -3653,7 +3653,7 @@
                 {
                     "profile": "native",
                     "status": "unsupported",
-                    "notes": "C# native runtime parity for V2 models is scheduled for a follow-up wave."
+                    "notes": "C# native runtime parity for extended models is scheduled for a follow-up wave."
                 }
             ],
             "defaultTemplateId": "volume-fog-cloud"

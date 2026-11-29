@@ -4,54 +4,52 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+    BUILTIN_MATERIAL_MODELS,
     BUILTIN_MATERIAL_MODELS_V1,
-} from '@axrone/render-core/material-contract';
-import {
-    BUILTIN_MATERIAL_MODELS_V2,
-    MATERIAL_DOMAINS_V2,
-    MATERIAL_EXTERNAL_UNIFORMS_V2,
-    MATERIAL_MODEL_REGISTRY_V2,
-    getMaterialDomainDefinitionV2,
-    getMaterialExternalUniformV2,
-    getMaterialModelDefinitionV2,
-    isMaterialExternalUniformNameV2,
-    isMaterialSlotValueTypeV2,
-    listMaterialDomainsV2,
-    listMaterialExternalUniformNamesV2,
-    listMaterialExternalUniformsV2,
-    listMaterialModelDefinitionsV2,
+    MATERIAL_DOMAINS,
+    MATERIAL_EXTERNAL_UNIFORMS,
+    MATERIAL_MODEL_REGISTRY,
+    getMaterialDomainDefinition,
+    getMaterialExternalUniform,
+    getMaterialModelDefinition,
+    isMaterialExternalUniformName,
+    isMaterialSlotValueType,
+    listMaterialDomains,
+    listMaterialExternalUniformNames,
+    listMaterialExternalUniforms,
+    listMaterialModelDefinitions,
     resolveMaterialModelCapability,
     resolveModelIdFromLegacyShaderId,
-    resolveModelOutputSlotV2,
-    resolveModelStageSlotsV2,
+    resolveModelOutputSlot,
+    resolveModelStageSlots,
     resolveOutputSlotCapability,
     resolveShaderIdFromModelId,
-    serializeMaterialModelsV2,
-    validateBuiltinMaterialModelsV2,
-    validateMaterialExternalUniformsV2,
-} from '@axrone/render-core/material-contract-v2';
+    serializeMaterialModels,
+    validateBuiltinMaterialModels,
+    validateMaterialExternalUniforms,
+} from '@axrone/render-core/material-contract';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
-const modelsV2JsonPath = path.join(testDir, '..', 'material-models.v2.json');
+const modelsJsonPath = path.join(testDir, '..', 'material-models.json');
 
-describe('material contract v2 domains and registry', () => {
+describe('material model contract domains and registry', () => {
     it('defines all four contract domains including surface, decal, post-process, and supported volume', () => {
-        expect(listMaterialDomainsV2()).toBe(MATERIAL_DOMAINS_V2);
-        expect(MATERIAL_DOMAINS_V2.map((domain) => domain.id)).toEqual([
+        expect(listMaterialDomains()).toBe(MATERIAL_DOMAINS);
+        expect(MATERIAL_DOMAINS.map((domain) => domain.id)).toEqual([
             'surface',
             'decal',
             'post-process',
             'volume',
         ]);
-        expect(getMaterialDomainDefinitionV2('volume')?.capabilities[0]?.status).toBe('supported');
-        expect(getMaterialDomainDefinitionV2('decal')?.supportsDepthOffset).toBe(true);
-        expect(getMaterialDomainDefinitionV2('post-process')?.supportsVertexOffset).toBe(false);
+        expect(getMaterialDomainDefinition('volume')?.capabilities[0]?.status).toBe('supported');
+        expect(getMaterialDomainDefinition('decal')?.supportsDepthOffset).toBe(true);
+        expect(getMaterialDomainDefinition('post-process')?.supportsVertexOffset).toBe(false);
     });
 
-    it('registers all 13 V2 Material Models cleanly without disturbing V1', () => {
+    it('registers all 13 Material Models cleanly without disturbing V1', () => {
         expect(BUILTIN_MATERIAL_MODELS_V1).toHaveLength(3);
-        expect(listMaterialModelDefinitionsV2()).toBe(BUILTIN_MATERIAL_MODELS_V2);
-        expect(BUILTIN_MATERIAL_MODELS_V2.map((model) => model.id)).toEqual([
+        expect(listMaterialModelDefinitions()).toBe(BUILTIN_MATERIAL_MODELS);
+        expect(BUILTIN_MATERIAL_MODELS.map((model) => model.id)).toEqual([
             'pbr',
             'unlit',
             'toon',
@@ -66,43 +64,43 @@ describe('material contract v2 domains and registry', () => {
             'post-process',
             'volume',
         ]);
-        expect(MATERIAL_MODEL_REGISTRY_V2.size).toBe(13);
-        expect(getMaterialModelDefinitionV2('pbr')?.passPlan.map((pass) => pass.id)).toContain('refraction-copy');
-        expect(getMaterialModelDefinitionV2('pbr')?.passPlan.map((pass) => pass.id)).toContain('sss-blur');
+        expect(MATERIAL_MODEL_REGISTRY.size).toBe(13);
+        expect(getMaterialModelDefinition('pbr')?.passPlan.map((pass) => pass.id)).toContain('refraction-copy');
+        expect(getMaterialModelDefinition('pbr')?.passPlan.map((pass) => pass.id)).toContain('sss-blur');
     });
 
-    it('passes structural V2 contract validation across every model', () => {
-        const validation = validateBuiltinMaterialModelsV2();
+    it('passes structural contract validation across every model', () => {
+        const validation = validateBuiltinMaterialModels();
         expect(validation.errors).toEqual([]);
         expect(validation.valid).toBe(true);
     });
 
     it('upgrades V1 models with ambientOcclusion, opacityMap, and depthOffset slots', () => {
-        expect(resolveModelOutputSlotV2('pbr', 'ambientOcclusion')?.bindingKey).toBe('_OcclusionFactor');
-        expect(resolveModelOutputSlotV2('pbr', 'opacityMap')?.bindingKey).toBe('_OpacityTexture');
-        expect(resolveModelOutputSlotV2('pbr', 'depthOffset')?.bindingKey).toBe('_DepthOffset');
-        expect(resolveModelOutputSlotV2('toon', 'ambientOcclusion')?.capability).toBe('supported');
-        expect(resolveModelOutputSlotV2('unlit', 'opacityMap')?.capability).toBe('supported');
-        expect(resolveModelOutputSlotV2('composable', 'surfaceAttributes')?.valueType).toBe(
+        expect(resolveModelOutputSlot('pbr', 'ambientOcclusion')?.bindingKey).toBe('_OcclusionFactor');
+        expect(resolveModelOutputSlot('pbr', 'opacityMap')?.bindingKey).toBe('_OpacityTexture');
+        expect(resolveModelOutputSlot('pbr', 'depthOffset')?.bindingKey).toBe('_DepthOffset');
+        expect(resolveModelOutputSlot('toon', 'ambientOcclusion')?.capability).toBe('supported');
+        expect(resolveModelOutputSlot('unlit', 'opacityMap')?.capability).toBe('supported');
+        expect(resolveModelOutputSlot('composable', 'surfaceAttributes')?.valueType).toBe(
             'surfaceAttributes'
         );
-        expect(isMaterialSlotValueTypeV2('surfaceAttributes')).toBe(true);
+        expect(isMaterialSlotValueType('surfaceAttributes')).toBe(true);
     });
 
     it('declares animated vertex channels on water and foliage models', () => {
-        expect(resolveModelStageSlotsV2('water', 'vertex')).toEqual([
+        expect(resolveModelStageSlots('water', 'vertex')).toEqual([
             'vertexOffset',
             'waveAmplitude',
             'waveFrequency',
             'waveSpeed',
         ]);
-        expect(resolveModelStageSlotsV2('foliage', 'vertex')).toEqual([
+        expect(resolveModelStageSlots('foliage', 'vertex')).toEqual([
             'vertexOffset',
             'windStrength',
             'windSpeed',
             'windTurbulence',
         ]);
-        expect(getMaterialModelDefinitionV2('foliage')?.passPlan[0]?.cullMode).toBe('none');
+        expect(getMaterialModelDefinition('foliage')?.passPlan[0]?.cullMode).toBe('none');
     });
 
     it('evaluates Render Profile capability matrices consistently', () => {
@@ -114,8 +112,8 @@ describe('material contract v2 domains and registry', () => {
         expect(resolveOutputSlotCapability('water', 'foamColor', 'native')).toBe('unsupported');
     });
 
-    it('maps legacy and V2 shader IDs onto canonical Material Model IDs round-trip', () => {
-        for (const model of BUILTIN_MATERIAL_MODELS_V2) {
+    it('maps legacy and current shader IDs onto canonical Material Model IDs round-trip', () => {
+        for (const model of BUILTIN_MATERIAL_MODELS) {
             if (model.id === 'composable') {
                 continue;
             }
@@ -126,33 +124,33 @@ describe('material contract v2 domains and registry', () => {
     });
 });
 
-describe('material contract v2 json artifact', () => {
-    it('matches serializeMaterialModelsV2() byte for byte', () => {
-        const onDisk = fs.readFileSync(modelsV2JsonPath, 'utf8').replace(/\r\n/g, '\n');
-        expect(onDisk).toBe(serializeMaterialModelsV2());
+describe('material model contract json artifact', () => {
+    it('matches serializeMaterialModels() byte for byte', () => {
+        const onDisk = fs.readFileSync(modelsJsonPath, 'utf8').replace(/\r\n/g, '\n');
+        expect(onDisk).toBe(serializeMaterialModels());
     });
 });
 
-describe('material contract v2 external uniforms', () => {
+describe('material model contract external uniforms', () => {
     it('passes structural validation of the engine-supplied uniform registry', () => {
-        const validation = validateMaterialExternalUniformsV2();
+        const validation = validateMaterialExternalUniforms();
         expect(validation.errors).toEqual([]);
         expect(validation.valid).toBe(true);
     });
 
     it('pins exactly five externals in a fixed order and partitions them 3 frame / 2 object', () => {
-        expect(MATERIAL_EXTERNAL_UNIFORMS_V2).toHaveLength(5);
-        expect(listMaterialExternalUniformNamesV2()).toEqual([
+        expect(MATERIAL_EXTERNAL_UNIFORMS).toHaveLength(5);
+        expect(listMaterialExternalUniformNames()).toEqual([
             '_RenderTargetSize',
             '_MainLightDirection',
             '_MainLightColor',
             '_ObjectBoundsCenter',
             '_ObjectBoundsSize',
         ]);
-        expect(listMaterialExternalUniformsV2()).toBe(MATERIAL_EXTERNAL_UNIFORMS_V2);
+        expect(listMaterialExternalUniforms()).toBe(MATERIAL_EXTERNAL_UNIFORMS);
 
-        const frame = listMaterialExternalUniformsV2('frame');
-        const object = listMaterialExternalUniformsV2('object');
+        const frame = listMaterialExternalUniforms('frame');
+        const object = listMaterialExternalUniforms('object');
         expect(frame.map((uniform) => uniform.name)).toEqual([
             '_RenderTargetSize',
             '_MainLightDirection',
@@ -163,14 +161,14 @@ describe('material contract v2 external uniforms', () => {
             '_ObjectBoundsSize',
         ]);
         // The two scopes are an exact partition: nothing dropped, nothing double-counted.
-        expect(frame.length + object.length).toBe(MATERIAL_EXTERNAL_UNIFORMS_V2.length);
-        expect(getMaterialExternalUniformV2('_MainLightColor')?.scope).toBe('frame');
-        expect(getMaterialExternalUniformV2('nope')).toBeUndefined();
+        expect(frame.length + object.length).toBe(MATERIAL_EXTERNAL_UNIFORMS.length);
+        expect(getMaterialExternalUniform('_MainLightColor')?.scope).toBe('frame');
+        expect(getMaterialExternalUniform('nope')).toBeUndefined();
     });
 
     it('names underscore-prefixed uniforms with unique semantics and non-empty stages', () => {
         const semantics = new Set<string>();
-        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS_V2) {
+        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS) {
             expect(uniform.name.startsWith('_'), `name ${uniform.name}`).toBe(true);
             expect(uniform.stages.length, `stages of ${uniform.name}`).toBeGreaterThan(0);
             expect(uniform.label.length, `label of ${uniform.name}`).toBeGreaterThan(0);
@@ -181,14 +179,14 @@ describe('material contract v2 external uniforms', () => {
             ).toBe(false);
             semantics.add(uniform.semantic);
         }
-        expect(semantics.size).toBe(MATERIAL_EXTERNAL_UNIFORMS_V2.length);
+        expect(semantics.size).toBe(MATERIAL_EXTERNAL_UNIFORMS.length);
     });
 
     it('reaches the vertex stage for the light and bounds inputs only', () => {
         // `_RenderTargetSize` is sampled purely in fragment code (screen-space
         // UV recovery), so it must NOT advertise a vertex stage; the four
         // geometry/lighting inputs are needed in the vertex stage too.
-        const vertexCapable = MATERIAL_EXTERNAL_UNIFORMS_V2.filter((uniform) =>
+        const vertexCapable = MATERIAL_EXTERNAL_UNIFORMS.filter((uniform) =>
             uniform.stages.includes('vertex')
         ).map((uniform) => uniform.name);
 
@@ -200,14 +198,14 @@ describe('material contract v2 external uniforms', () => {
                 '_ObjectBoundsSize',
             ].sort()
         );
-        expect(getMaterialExternalUniformV2('_RenderTargetSize')?.stages).toEqual(['fragment']);
+        expect(getMaterialExternalUniform('_RenderTargetSize')?.stages).toEqual(['fragment']);
     });
 
     it('pins the documented fallback values of every external uniform', () => {
         // A shader that samples an external before the provider has fed it reads
         // these defaults, so they are part of the contract, not documentation.
         const defaults = new Map(
-            MATERIAL_EXTERNAL_UNIFORMS_V2.map((uniform) => [uniform.name, [...uniform.defaultValue]])
+            MATERIAL_EXTERNAL_UNIFORMS.map((uniform) => [uniform.name, [...uniform.defaultValue]])
         );
 
         expect([...defaults.get('_RenderTargetSize')!]).toEqual([1, 1]);
@@ -217,8 +215,8 @@ describe('material contract v2 external uniforms', () => {
         expect([...defaults.get('_ObjectBoundsSize')!]).toEqual([1, 1, 1]);
 
         // The default width must match the declared component count, which is
-        // what validateMaterialExternalUniformsV2() checks structurally.
-        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS_V2) {
+        // what validateMaterialExternalUniforms() checks structurally.
+        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS) {
             const expectedComponents = uniform.valueType === 'vec2' ? 2 : 3;
             expect(
                 uniform.defaultValue.length,
@@ -231,12 +229,12 @@ describe('material contract v2 external uniforms', () => {
         // The models are the author-facing contract; the external registry is
         // engine-owned. A shared binding key would let an authored slot shadow
         // an engine value, so this must stay empty by construction.
-        expect(BUILTIN_MATERIAL_MODELS_V2).toHaveLength(13);
-        expect(MATERIAL_MODEL_REGISTRY_V2.size).toBe(13);
+        expect(BUILTIN_MATERIAL_MODELS).toHaveLength(13);
+        expect(MATERIAL_MODEL_REGISTRY.size).toBe(13);
 
-        const externalNames = new Set<string>(MATERIAL_EXTERNAL_UNIFORMS_V2.map((u) => u.name));
+        const externalNames = new Set<string>(MATERIAL_EXTERNAL_UNIFORMS.map((u) => u.name));
         const collisions: string[] = [];
-        for (const model of BUILTIN_MATERIAL_MODELS_V2) {
+        for (const model of BUILTIN_MATERIAL_MODELS) {
             for (const slot of model.outputSlots) {
                 if (slot.bindingKey && externalNames.has(slot.bindingKey)) {
                     collisions.push(`${model.id}:${slot.key} -> ${slot.bindingKey}`);
@@ -246,9 +244,9 @@ describe('material contract v2 external uniforms', () => {
 
         expect(collisions).toEqual([]);
         // Two-sided proof that the name map is real and not a wildcard.
-        expect(isMaterialExternalUniformNameV2('_BaseColorFactor')).toBe(false);
-        expect(isMaterialExternalUniformNameV2('_MainLightColor')).toBe(true);
-        expect(isMaterialExternalUniformNameV2('MainLightColor')).toBe(false);
-        expect(isMaterialExternalUniformNameV2('')).toBe(false);
+        expect(isMaterialExternalUniformName('_BaseColorFactor')).toBe(false);
+        expect(isMaterialExternalUniformName('_MainLightColor')).toBe(true);
+        expect(isMaterialExternalUniformName('MainLightColor')).toBe(false);
+        expect(isMaterialExternalUniformName('')).toBe(false);
     });
 });

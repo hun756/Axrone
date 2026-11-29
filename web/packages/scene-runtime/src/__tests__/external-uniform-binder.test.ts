@@ -1,6 +1,6 @@
 import { Vec2, Vec3 } from '@axrone/numeric';
 import { describe, expect, it, vi } from 'vitest';
-import { MATERIAL_EXTERNAL_UNIFORMS_V2 } from '@axrone/render-core/material-contract-v2';
+import { MATERIAL_EXTERNAL_UNIFORMS } from '@axrone/render-core/material-contract';
 import {
     SCENE_EXTERNAL_FRAME_UNIFORM_NAMES,
     SCENE_OBJECT_BOUNDS_UNIFORM_NAMES,
@@ -255,7 +255,7 @@ describe('external uniform name constants', () => {
 // ---------------------------------------------------------------------------
 
 const getRegistryEntry = (name: string) => {
-    const entry = MATERIAL_EXTERNAL_UNIFORMS_V2.find((uniform) => uniform.name === name);
+    const entry = MATERIAL_EXTERNAL_UNIFORMS.find((uniform) => uniform.name === name);
     if (!entry) {
         throw new Error(`render-core registry has no external uniform named ${name}`);
     }
@@ -264,7 +264,7 @@ const getRegistryEntry = (name: string) => {
 
 describe('external uniform contract drift guard against render-core', () => {
     it('keeps the registry names exactly equal to the binder name constants', () => {
-        const registryNames = [...MATERIAL_EXTERNAL_UNIFORMS_V2.map((uniform) => uniform.name)].sort();
+        const registryNames = [...MATERIAL_EXTERNAL_UNIFORMS.map((uniform) => uniform.name)].sort();
         const binderNames = [
             ...SCENE_EXTERNAL_FRAME_UNIFORM_NAMES,
             ...SCENE_OBJECT_BOUNDS_UNIFORM_NAMES,
@@ -300,7 +300,7 @@ describe('external uniform contract drift guard against render-core', () => {
     it('names SceneExternalUniformBinder methods that still exist on the class', () => {
         const prototype = SceneExternalUniformBinder.prototype as unknown as Record<string, unknown>;
 
-        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS_V2) {
+        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS) {
             expect(uniform.provider, `provider of ${uniform.name}`).toContain(
                 'SceneExternalUniformBinder'
             );

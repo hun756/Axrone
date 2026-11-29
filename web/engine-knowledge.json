@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-26T18:02:34.629Z",
+  "generatedAt": "2026-11-29T20:23:21.219Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -4719,18 +4719,18 @@
       "version": "0.1.0",
       "description": "",
       "exports": [
+        "BUILTIN_MATERIAL_MODELS",
         "BUILTIN_MATERIAL_MODELS_V1",
-        "BUILTIN_MATERIAL_MODELS_V2",
         "BUILTIN_POST_PROCESS_EFFECTS",
-        "MATERIAL_DOMAINS_V2",
-        "MATERIAL_EXTERNAL_UNIFORMS_V2",
+        "MATERIAL_DOMAINS",
+        "MATERIAL_EXTERNAL_UNIFORMS",
         "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_COLOR",
         "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_DIRECTION",
         "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_CENTER",
         "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_SIZE",
         "MATERIAL_EXTERNAL_UNIFORM_RENDER_TARGET_SIZE",
+        "MATERIAL_MODEL_REGISTRY",
         "MATERIAL_MODEL_REGISTRY_V1",
-        "MATERIAL_MODEL_REGISTRY_V2",
         "MATERIAL_PASS_ID_REFRACTION_COPY",
         "MATERIAL_PASS_ID_SSS_BLUR",
         "MutableObjectArena",
@@ -4768,36 +4768,36 @@
         "createRenderPassName",
         "createRenderPipeline",
         "createRenderResourceName",
-        "findMaterialPassPlanEntryV2",
-        "getMaterialDomainDefinitionV2",
-        "getMaterialExternalUniformV2",
+        "findMaterialPassPlanEntry",
+        "getMaterialDomainDefinition",
+        "getMaterialExternalUniform",
         "getMaterialModelDefinition",
-        "getMaterialModelDefinitionV2",
-        "isMaterialExternalUniformNameV2",
-        "isMaterialPassPlanEntryEnabledV2",
+        "getMaterialModelDefinitionV1",
+        "isMaterialExternalUniformName",
+        "isMaterialPassPlanEntryEnabled",
         "isMaterialSlotValueType",
-        "isMaterialSlotValueTypeV2",
+        "isMaterialSlotValueTypeV1",
         "isRenderPipelineError",
-        "listMaterialDomainsV2",
-        "listMaterialExternalUniformNamesV2",
-        "listMaterialExternalUniformsV2",
+        "listMaterialDomains",
+        "listMaterialExternalUniformNames",
+        "listMaterialExternalUniforms",
         "listMaterialModelDefinitions",
-        "listMaterialModelDefinitionsV2",
-        "resolveEnabledMaterialPassPlanV2",
+        "listMaterialModelDefinitionsV1",
+        "resolveEnabledMaterialPassPlan",
         "resolveMaterialModelCapability",
         "resolveModelIdFromLegacyShaderId",
         "resolveModelOutputSlot",
-        "resolveModelOutputSlotV2",
-        "resolveModelStageSlotsV2",
+        "resolveModelOutputSlotV1",
+        "resolveModelStageSlots",
         "resolveOutputSlotCapability",
         "resolveShaderIdFromModelId",
         "serializeMaterialContractDocument",
+        "serializeMaterialModels",
         "serializeMaterialModelsV1",
-        "serializeMaterialModelsV2",
         "transformPoint2D",
+        "validateBuiltinMaterialModels",
         "validateBuiltinMaterialModelsV1",
-        "validateBuiltinMaterialModelsV2",
-        "validateMaterialExternalUniformsV2",
+        "validateMaterialExternalUniforms",
         "validateMaterialModelDefinition"
       ],
       "typeExports": [
@@ -4821,14 +4821,13 @@
         "MaterialContractValidationResult",
         "MaterialDomainDefinition",
         "MaterialDomainId",
-        "MaterialExternalUniformDefinitionV2",
-        "MaterialExternalUniformScopeV2",
-        "MaterialExternalUniformValueTypeV2",
+        "MaterialExternalUniformDefinition",
+        "MaterialExternalUniformScope",
+        "MaterialExternalUniformValueType",
         "MaterialModelCapabilityMatrixEntry",
         "MaterialModelDefinition",
         "MaterialModelId",
         "MaterialModelV1Id",
-        "MaterialModelV2Id",
         "MaterialModelValidationOptions",
         "MaterialOutputSlotDefinition",
         "MaterialParameterContractEntry",
@@ -4969,16 +4968,47 @@
         {
           "path": "@axrone/render-core/material-contract",
           "exports": [
+            "BUILTIN_MATERIAL_MODELS",
             "BUILTIN_MATERIAL_MODELS_V1",
+            "MATERIAL_DOMAINS",
+            "MATERIAL_EXTERNAL_UNIFORMS",
+            "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_COLOR",
+            "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_DIRECTION",
+            "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_CENTER",
+            "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_SIZE",
+            "MATERIAL_EXTERNAL_UNIFORM_RENDER_TARGET_SIZE",
+            "MATERIAL_MODEL_REGISTRY",
             "MATERIAL_MODEL_REGISTRY_V1",
+            "MATERIAL_PASS_ID_REFRACTION_COPY",
+            "MATERIAL_PASS_ID_SSS_BLUR",
+            "findMaterialPassPlanEntry",
+            "getMaterialDomainDefinition",
+            "getMaterialExternalUniform",
             "getMaterialModelDefinition",
+            "getMaterialModelDefinitionV1",
+            "isMaterialExternalUniformName",
+            "isMaterialPassPlanEntryEnabled",
             "isMaterialSlotValueType",
-            "isMaterialSlotValueTypeV2",
+            "isMaterialSlotValueTypeV1",
+            "listMaterialDomains",
+            "listMaterialExternalUniformNames",
+            "listMaterialExternalUniforms",
             "listMaterialModelDefinitions",
+            "listMaterialModelDefinitionsV1",
+            "resolveEnabledMaterialPassPlan",
+            "resolveMaterialModelCapability",
+            "resolveModelIdFromLegacyShaderId",
             "resolveModelOutputSlot",
+            "resolveModelOutputSlotV1",
+            "resolveModelStageSlots",
+            "resolveOutputSlotCapability",
+            "resolveShaderIdFromModelId",
             "serializeMaterialContractDocument",
+            "serializeMaterialModels",
             "serializeMaterialModelsV1",
+            "validateBuiltinMaterialModels",
             "validateBuiltinMaterialModelsV1",
+            "validateMaterialExternalUniforms",
             "validateMaterialModelDefinition"
           ],
           "typeExports": [
@@ -4987,11 +5017,13 @@
             "MaterialContractValidationResult",
             "MaterialDomainDefinition",
             "MaterialDomainId",
+            "MaterialExternalUniformDefinition",
+            "MaterialExternalUniformScope",
+            "MaterialExternalUniformValueType",
             "MaterialModelCapabilityMatrixEntry",
             "MaterialModelDefinition",
             "MaterialModelId",
             "MaterialModelV1Id",
-            "MaterialModelV2Id",
             "MaterialModelValidationOptions",
             "MaterialOutputSlotDefinition",
             "MaterialParameterContractEntry",
@@ -5001,47 +5033,6 @@
             "MaterialStageContractDefinition",
             "MaterialStageId",
             "MaterialTemplateDefinition"
-          ]
-        },
-        {
-          "path": "@axrone/render-core/material-contract-v2",
-          "exports": [
-            "BUILTIN_MATERIAL_MODELS_V2",
-            "MATERIAL_DOMAINS_V2",
-            "MATERIAL_EXTERNAL_UNIFORMS_V2",
-            "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_COLOR",
-            "MATERIAL_EXTERNAL_UNIFORM_MAIN_LIGHT_DIRECTION",
-            "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_CENTER",
-            "MATERIAL_EXTERNAL_UNIFORM_OBJECT_BOUNDS_SIZE",
-            "MATERIAL_EXTERNAL_UNIFORM_RENDER_TARGET_SIZE",
-            "MATERIAL_MODEL_REGISTRY_V2",
-            "MATERIAL_PASS_ID_REFRACTION_COPY",
-            "MATERIAL_PASS_ID_SSS_BLUR",
-            "findMaterialPassPlanEntryV2",
-            "getMaterialDomainDefinitionV2",
-            "getMaterialExternalUniformV2",
-            "getMaterialModelDefinitionV2",
-            "isMaterialExternalUniformNameV2",
-            "isMaterialPassPlanEntryEnabledV2",
-            "listMaterialDomainsV2",
-            "listMaterialExternalUniformNamesV2",
-            "listMaterialExternalUniformsV2",
-            "listMaterialModelDefinitionsV2",
-            "resolveEnabledMaterialPassPlanV2",
-            "resolveMaterialModelCapability",
-            "resolveModelIdFromLegacyShaderId",
-            "resolveModelOutputSlotV2",
-            "resolveModelStageSlotsV2",
-            "resolveOutputSlotCapability",
-            "resolveShaderIdFromModelId",
-            "serializeMaterialModelsV2",
-            "validateBuiltinMaterialModelsV2",
-            "validateMaterialExternalUniformsV2"
-          ],
-          "typeExports": [
-            "MaterialExternalUniformDefinitionV2",
-            "MaterialExternalUniformScopeV2",
-            "MaterialExternalUniformValueTypeV2"
           ]
         },
         {
@@ -9137,6 +9128,7 @@
       "version": "0.1.0",
       "description": "",
       "exports": [
+        "BUILTIN_MODEL_SHADER_EFFECTS",
         "GLTF_CLOTH_SHADER_EFFECT",
         "GLTF_DECAL_SHADER_EFFECT",
         "GLTF_FOLIAGE_SHADER_EFFECT",
@@ -9151,7 +9143,6 @@
         "GLTF_VOLUME_SHADER_EFFECT",
         "GLTF_WATER_SHADER_EFFECT",
         "POST_PROCESS_CONTRACT_SHADER_EFFECT",
-        "V2_BUILTIN_SHADER_EFFECTS",
         "createGltfClothShaderEffect",
         "createGltfDecalShaderEffect",
         "createGltfFoliageShaderEffect",
@@ -16969,14 +16960,19 @@
       "kind": "type"
     },
     {
+      "name": "BUILTIN_MATERIAL_MODELS",
+      "package": "@axrone/render-core",
+      "kind": "unknown"
+    },
+    {
       "name": "BUILTIN_MATERIAL_MODELS_V1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "BUILTIN_MATERIAL_MODELS_V2",
-      "package": "@axrone/render-core",
-      "kind": "unknown"
+      "name": "BUILTIN_MODEL_SHADER_EFFECTS",
+      "package": "@axrone/scene-runtime-gltf",
+      "kind": "const"
     },
     {
       "name": "BUILTIN_POST_PROCESS_EFFECTS",
@@ -22619,7 +22615,7 @@
       "kind": "const"
     },
     {
-      "name": "findMaterialPassPlanEntryV2",
+      "name": "findMaterialPassPlanEntry",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -23704,12 +23700,12 @@
       "kind": "unknown"
     },
     {
-      "name": "getMaterialDomainDefinitionV2",
+      "name": "getMaterialDomainDefinition",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "getMaterialExternalUniformV2",
+      "name": "getMaterialExternalUniform",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -23719,7 +23715,7 @@
       "kind": "unknown"
     },
     {
-      "name": "getMaterialModelDefinitionV2",
+      "name": "getMaterialModelDefinitionV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -28659,7 +28655,7 @@
       "kind": "unknown"
     },
     {
-      "name": "isMaterialExternalUniformNameV2",
+      "name": "isMaterialExternalUniformName",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -28669,7 +28665,7 @@
       "kind": "const"
     },
     {
-      "name": "isMaterialPassPlanEntryEnabledV2",
+      "name": "isMaterialPassPlanEntryEnabled",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -28679,7 +28675,7 @@
       "kind": "unknown"
     },
     {
-      "name": "isMaterialSlotValueTypeV2",
+      "name": "isMaterialSlotValueTypeV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30244,17 +30240,17 @@
       "kind": "function"
     },
     {
-      "name": "listMaterialDomainsV2",
+      "name": "listMaterialDomains",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "listMaterialExternalUniformNamesV2",
+      "name": "listMaterialExternalUniformNames",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "listMaterialExternalUniformsV2",
+      "name": "listMaterialExternalUniforms",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30264,7 +30260,7 @@
       "kind": "unknown"
     },
     {
-      "name": "listMaterialModelDefinitionsV2",
+      "name": "listMaterialModelDefinitionsV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30559,7 +30555,7 @@
       "kind": "unknown"
     },
     {
-      "name": "MATERIAL_DOMAINS_V2",
+      "name": "MATERIAL_DOMAINS",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30589,17 +30585,17 @@
       "kind": "unknown"
     },
     {
-      "name": "MATERIAL_EXTERNAL_UNIFORMS_V2",
+      "name": "MATERIAL_EXTERNAL_UNIFORMS",
+      "package": "@axrone/render-core",
+      "kind": "unknown"
+    },
+    {
+      "name": "MATERIAL_MODEL_REGISTRY",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
       "name": "MATERIAL_MODEL_REGISTRY_V1",
-      "package": "@axrone/render-core",
-      "kind": "unknown"
-    },
-    {
-      "name": "MATERIAL_MODEL_REGISTRY_V2",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30639,17 +30635,17 @@
       "kind": "unknown"
     },
     {
-      "name": "MaterialExternalUniformDefinitionV2",
+      "name": "MaterialExternalUniformDefinition",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "MaterialExternalUniformScopeV2",
+      "name": "MaterialExternalUniformScope",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "MaterialExternalUniformValueTypeV2",
+      "name": "MaterialExternalUniformValueType",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -30675,11 +30671,6 @@
     },
     {
       "name": "MaterialModelV1Id",
-      "package": "@axrone/render-core",
-      "kind": "unknown"
-    },
-    {
-      "name": "MaterialModelV2Id",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -35219,7 +35210,7 @@
       "kind": "unknown"
     },
     {
-      "name": "resolveEnabledMaterialPassPlanV2",
+      "name": "resolveEnabledMaterialPassPlan",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -35289,12 +35280,12 @@
       "kind": "unknown"
     },
     {
-      "name": "resolveModelOutputSlotV2",
+      "name": "resolveModelOutputSlotV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "resolveModelStageSlotsV2",
+      "name": "resolveModelStageSlots",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -40014,12 +40005,12 @@
       "kind": "unknown"
     },
     {
-      "name": "serializeMaterialModelsV1",
+      "name": "serializeMaterialModels",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "serializeMaterialModelsV2",
+      "name": "serializeMaterialModelsV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -44094,11 +44085,6 @@
       "kind": "interface"
     },
     {
-      "name": "V2_BUILTIN_SHADER_EFFECTS",
-      "package": "@axrone/scene-runtime-gltf",
-      "kind": "const"
-    },
-    {
       "name": "VALID_CHUNK_SHIFTS",
       "package": "@axrone/tilemap",
       "kind": "const"
@@ -44139,12 +44125,12 @@
       "kind": "type"
     },
     {
-      "name": "validateBuiltinMaterialModelsV1",
+      "name": "validateBuiltinMaterialModels",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
     {
-      "name": "validateBuiltinMaterialModelsV2",
+      "name": "validateBuiltinMaterialModelsV1",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -44159,7 +44145,7 @@
       "kind": "const"
     },
     {
-      "name": "validateMaterialExternalUniformsV2",
+      "name": "validateMaterialExternalUniforms",
       "package": "@axrone/render-core",
       "kind": "unknown"
     },
@@ -46820,16 +46806,22 @@
       "package": "@axrone/terrain"
     },
     {
+      "name": "BUILTIN_MATERIAL_MODELS",
+      "kind": "const",
+      "code": "declare const BUILTIN_MATERIAL_MODELS: readonly MaterialModelDefinition[];",
+      "package": "@axrone/render-core"
+    },
+    {
       "name": "BUILTIN_MATERIAL_MODELS_V1",
       "kind": "const",
       "code": "declare const BUILTIN_MATERIAL_MODELS_V1: readonly MaterialModelDefinition[];",
       "package": "@axrone/render-core"
     },
     {
-      "name": "BUILTIN_MATERIAL_MODELS_V2",
+      "name": "BUILTIN_MODEL_SHADER_EFFECTS",
       "kind": "const",
-      "code": "declare const BUILTIN_MATERIAL_MODELS_V2: readonly MaterialModelDefinition[];",
-      "package": "@axrone/render-core"
+      "code": "declare const BUILTIN_MODEL_SHADER_EFFECTS: readonly RenderShaderEffectDefinition[];",
+      "package": "@axrone/scene-runtime-gltf"
     },
     {
       "name": "BUILTIN_POST_PROCESS_EFFECTS",
@@ -50696,9 +50688,9 @@
       "package": "@axrone/tilemap"
     },
     {
-      "name": "findMaterialPassPlanEntryV2",
+      "name": "findMaterialPassPlanEntry",
       "kind": "const",
-      "code": "declare const findMaterialPassPlanEntryV2: (passPlan: readonly MaterialPassPlanEntryDefinition[] | undefined, passId: string) => MaterialPassPlanEntryDefinition | undefined;",
+      "code": "declare const findMaterialPassPlanEntry: (passPlan: readonly MaterialPassPlanEntryDefinition[] | undefined, passId: string) => MaterialPassPlanEntryDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
@@ -51332,27 +51324,27 @@
       "package": "@axrone/ui"
     },
     {
-      "name": "getMaterialDomainDefinitionV2",
+      "name": "getMaterialDomainDefinition",
       "kind": "const",
-      "code": "declare const getMaterialDomainDefinitionV2: (id: string) => MaterialDomainDefinition | undefined;",
+      "code": "declare const getMaterialDomainDefinition: (id: string) => MaterialDomainDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "getMaterialExternalUniformV2",
+      "name": "getMaterialExternalUniform",
       "kind": "const",
-      "code": "declare const getMaterialExternalUniformV2: (name: string) => MaterialExternalUniformDefinitionV2 | undefined;",
+      "code": "declare const getMaterialExternalUniform: (name: string) => MaterialExternalUniformDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
       "name": "getMaterialModelDefinition",
       "kind": "const",
-      "code": "declare const getMaterialModelDefinition: (id: MaterialModelId) => MaterialModelDefinition | undefined;",
+      "code": "declare const getMaterialModelDefinition: (id: string) => MaterialModelDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "getMaterialModelDefinitionV2",
+      "name": "getMaterialModelDefinitionV1",
       "kind": "const",
-      "code": "declare const getMaterialModelDefinitionV2: (id: string) => MaterialModelDefinition | undefined;",
+      "code": "declare const getMaterialModelDefinitionV1: (id: MaterialModelId) => MaterialModelDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
@@ -52952,9 +52944,9 @@
       "package": "@axrone/shapes-2d"
     },
     {
-      "name": "isMaterialExternalUniformNameV2",
+      "name": "isMaterialExternalUniformName",
       "kind": "const",
-      "code": "declare const isMaterialExternalUniformNameV2: (name: string) => boolean;",
+      "code": "declare const isMaterialExternalUniformName: (name: string) => boolean;",
       "package": "@axrone/render-core"
     },
     {
@@ -52964,9 +52956,9 @@
       "package": "@axrone/tilemap"
     },
     {
-      "name": "isMaterialPassPlanEntryEnabledV2",
+      "name": "isMaterialPassPlanEntryEnabled",
       "kind": "const",
-      "code": "declare const isMaterialPassPlanEntryEnabledV2: (entry: MaterialPassPlanEntryDefinition, uniforms: Readonly<Record<string, unknown>> | undefined) => boolean;",
+      "code": "declare const isMaterialPassPlanEntryEnabled: (entry: MaterialPassPlanEntryDefinition, uniforms: Readonly<Record<string, unknown>> | undefined) => boolean;",
       "package": "@axrone/render-core"
     },
     {
@@ -52976,9 +52968,9 @@
       "package": "@axrone/render-core"
     },
     {
-      "name": "isMaterialSlotValueTypeV2",
+      "name": "isMaterialSlotValueTypeV1",
       "kind": "const",
-      "code": "declare const isMaterialSlotValueTypeV2: (value: unknown) => value is MaterialSlotValueType;",
+      "code": "declare const isMaterialSlotValueTypeV1: (value: unknown) => value is MaterialSlotValueType;",
       "package": "@axrone/render-core"
     },
     {
@@ -53648,21 +53640,21 @@
       "package": "@axrone/hash"
     },
     {
-      "name": "listMaterialDomainsV2",
+      "name": "listMaterialDomains",
       "kind": "const",
-      "code": "declare const listMaterialDomainsV2: () => readonly MaterialDomainDefinition[];",
+      "code": "declare const listMaterialDomains: () => readonly MaterialDomainDefinition[];",
       "package": "@axrone/render-core"
     },
     {
-      "name": "listMaterialExternalUniformNamesV2",
+      "name": "listMaterialExternalUniformNames",
       "kind": "const",
-      "code": "declare const listMaterialExternalUniformNamesV2: () => readonly string[];",
+      "code": "declare const listMaterialExternalUniformNames: () => readonly string[];",
       "package": "@axrone/render-core"
     },
     {
-      "name": "listMaterialExternalUniformsV2",
+      "name": "listMaterialExternalUniforms",
       "kind": "const",
-      "code": "declare const listMaterialExternalUniformsV2: (scope?: MaterialExternalUniformScopeV2) => readonly MaterialExternalUniformDefinitionV2[];",
+      "code": "declare const listMaterialExternalUniforms: (scope?: MaterialExternalUniformScope) => readonly MaterialExternalUniformDefinition[];",
       "package": "@axrone/render-core"
     },
     {
@@ -53672,9 +53664,9 @@
       "package": "@axrone/render-core"
     },
     {
-      "name": "listMaterialModelDefinitionsV2",
+      "name": "listMaterialModelDefinitionsV1",
       "kind": "const",
-      "code": "declare const listMaterialModelDefinitionsV2: () => readonly MaterialModelDefinition[];",
+      "code": "declare const listMaterialModelDefinitionsV1: () => readonly MaterialModelDefinition[];",
       "package": "@axrone/render-core"
     },
     {
@@ -53864,9 +53856,9 @@
       "package": "@axrone/shapes-2d"
     },
     {
-      "name": "MATERIAL_DOMAINS_V2",
+      "name": "MATERIAL_DOMAINS",
       "kind": "const",
-      "code": "declare const MATERIAL_DOMAINS_V2: readonly MaterialDomainDefinition[];",
+      "code": "declare const MATERIAL_DOMAINS: readonly MaterialDomainDefinition[];",
       "package": "@axrone/render-core"
     },
     {
@@ -53900,21 +53892,21 @@
       "package": "@axrone/render-core"
     },
     {
-      "name": "MATERIAL_EXTERNAL_UNIFORMS_V2",
+      "name": "MATERIAL_EXTERNAL_UNIFORMS",
       "kind": "const",
-      "code": "declare const MATERIAL_EXTERNAL_UNIFORMS_V2: readonly MaterialExternalUniformDefinitionV2[];",
+      "code": "declare const MATERIAL_EXTERNAL_UNIFORMS: readonly MaterialExternalUniformDefinition[];",
+      "package": "@axrone/render-core"
+    },
+    {
+      "name": "MATERIAL_MODEL_REGISTRY",
+      "kind": "const",
+      "code": "declare const MATERIAL_MODEL_REGISTRY: ReadonlyMap<MaterialModelId, MaterialModelDefinition>;",
       "package": "@axrone/render-core"
     },
     {
       "name": "MATERIAL_MODEL_REGISTRY_V1",
       "kind": "const",
       "code": "declare const MATERIAL_MODEL_REGISTRY_V1: ReadonlyMap<MaterialModelId, MaterialModelDefinition>;",
-      "package": "@axrone/render-core"
-    },
-    {
-      "name": "MATERIAL_MODEL_REGISTRY_V2",
-      "kind": "const",
-      "code": "declare const MATERIAL_MODEL_REGISTRY_V2: ReadonlyMap<MaterialModelId, MaterialModelDefinition>;",
       "package": "@axrone/render-core"
     },
     {
@@ -55958,9 +55950,9 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "resolveEnabledMaterialPassPlanV2",
+      "name": "resolveEnabledMaterialPassPlan",
       "kind": "const",
-      "code": "declare const resolveEnabledMaterialPassPlanV2: (passPlan: readonly MaterialPassPlanEntryDefinition[] | undefined, uniforms: Readonly<Record<string, unknown>> | undefined) => readonly MaterialPassPlanEntryDefinition[];",
+      "code": "declare const resolveEnabledMaterialPassPlan: (passPlan: readonly MaterialPassPlanEntryDefinition[] | undefined, uniforms: Readonly<Record<string, unknown>> | undefined) => readonly MaterialPassPlanEntryDefinition[];",
       "package": "@axrone/render-core"
     },
     {
@@ -56026,19 +56018,19 @@
     {
       "name": "resolveModelOutputSlot",
       "kind": "const",
-      "code": "declare const resolveModelOutputSlot: (modelId: MaterialModelId, slotKey: string) => MaterialOutputSlotDefinition | undefined;",
+      "code": "declare const resolveModelOutputSlot: (modelId: string, slotKey: string) => MaterialOutputSlotDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "resolveModelOutputSlotV2",
+      "name": "resolveModelOutputSlotV1",
       "kind": "const",
-      "code": "declare const resolveModelOutputSlotV2: (modelId: string, slotKey: string) => MaterialOutputSlotDefinition | undefined;",
+      "code": "declare const resolveModelOutputSlotV1: (modelId: MaterialModelId, slotKey: string) => MaterialOutputSlotDefinition | undefined;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "resolveModelStageSlotsV2",
+      "name": "resolveModelStageSlots",
       "kind": "const",
-      "code": "declare const resolveModelStageSlotsV2: (modelId: string, stage: MaterialStageId) => readonly string[];",
+      "code": "declare const resolveModelStageSlots: (modelId: string, stage: MaterialStageId) => readonly string[];",
       "package": "@axrone/render-core"
     },
     {
@@ -57122,15 +57114,15 @@
       "package": "@axrone/render-core"
     },
     {
-      "name": "serializeMaterialModelsV1",
+      "name": "serializeMaterialModels",
       "kind": "const",
-      "code": "declare const serializeMaterialModelsV1: () => string;",
+      "code": "declare const serializeMaterialModels: () => string;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "serializeMaterialModelsV2",
+      "name": "serializeMaterialModelsV1",
       "kind": "const",
-      "code": "declare const serializeMaterialModelsV2: () => string;",
+      "code": "declare const serializeMaterialModelsV1: () => string;",
       "package": "@axrone/render-core"
     },
     {
@@ -58976,12 +58968,6 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "V2_BUILTIN_SHADER_EFFECTS",
-      "kind": "const",
-      "code": "declare const V2_BUILTIN_SHADER_EFFECTS: readonly RenderShaderEffectDefinition[];",
-      "package": "@axrone/scene-runtime-gltf"
-    },
-    {
       "name": "VALID_CHUNK_SHIFTS",
       "kind": "const",
       "code": "declare const VALID_CHUNK_SHIFTS: readonly [3, 4, 5, 6];",
@@ -59024,15 +59010,15 @@
       "package": "@axrone/render-webgl2"
     },
     {
-      "name": "validateBuiltinMaterialModelsV1",
+      "name": "validateBuiltinMaterialModels",
       "kind": "const",
-      "code": "declare const validateBuiltinMaterialModelsV1: () => MaterialContractValidationResult;",
+      "code": "declare const validateBuiltinMaterialModels: () => MaterialContractValidationResult;",
       "package": "@axrone/render-core"
     },
     {
-      "name": "validateBuiltinMaterialModelsV2",
+      "name": "validateBuiltinMaterialModelsV1",
       "kind": "const",
-      "code": "declare const validateBuiltinMaterialModelsV2: () => MaterialContractValidationResult;",
+      "code": "declare const validateBuiltinMaterialModelsV1: () => MaterialContractValidationResult;",
       "package": "@axrone/render-core"
     },
     {
@@ -59048,9 +59034,9 @@
       "package": "@axrone/random"
     },
     {
-      "name": "validateMaterialExternalUniformsV2",
+      "name": "validateMaterialExternalUniforms",
       "kind": "const",
-      "code": "declare const validateMaterialExternalUniformsV2: () => MaterialContractValidationResult;",
+      "code": "declare const validateMaterialExternalUniforms: () => MaterialContractValidationResult;",
       "package": "@axrone/render-core"
     },
     {

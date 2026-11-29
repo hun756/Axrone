@@ -31,7 +31,7 @@ import {
     GLTF_VOLUME_SHADER_EFFECT,
     GLTF_WATER_SHADER_EFFECT,
     POST_PROCESS_CONTRACT_SHADER_EFFECT,
-    V2_BUILTIN_SHADER_EFFECTS,
+    BUILTIN_MODEL_SHADER_EFFECTS,
     createGltfClothShaderEffect,
     createGltfDecalShaderEffect,
     createGltfFoliageShaderEffect,
@@ -42,7 +42,7 @@ import {
     createGltfVolumeShaderEffect,
     createGltfWaterShaderEffect,
     createPostProcessContractShaderEffect,
-} from './gltf-shader-effects-v2';
+} from './gltf-shader-effects-models';
 import {
     GLTF_PBR_ATTRIBUTES,
     GLTF_TOON_ATTRIBUTES,
@@ -64,7 +64,7 @@ export {
     GLTF_VOLUME_SHADER_EFFECT,
     GLTF_WATER_SHADER_EFFECT,
     POST_PROCESS_CONTRACT_SHADER_EFFECT,
-    V2_BUILTIN_SHADER_EFFECTS,
+    BUILTIN_MODEL_SHADER_EFFECTS,
     createGltfClothShaderEffect,
     createGltfDecalShaderEffect,
     createGltfFoliageShaderEffect,
@@ -335,7 +335,7 @@ export const createGltfToonOutlineShaderDefinition = (
     };
 };
 
-const createV2ShaderDefinition = (
+const createModelShaderDefinition = (
     id: string,
     baseId: string,
     singleton: RenderShaderEffectDefinition,
@@ -357,55 +357,55 @@ export const createGltfHairShaderDefinition = (
     id: string = GLTF_SHADER_HAIR_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_HAIR_ID, GLTF_HAIR_SHADER_EFFECT, createGltfHairShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_HAIR_ID, GLTF_HAIR_SHADER_EFFECT, createGltfHairShaderEffect, uniforms);
 
 export const createGltfClothShaderDefinition = (
     id: string = GLTF_SHADER_CLOTH_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_CLOTH_ID, GLTF_CLOTH_SHADER_EFFECT, createGltfClothShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_CLOTH_ID, GLTF_CLOTH_SHADER_EFFECT, createGltfClothShaderEffect, uniforms);
 
 export const createGltfWaterShaderDefinition = (
     id: string = GLTF_SHADER_WATER_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_WATER_ID, GLTF_WATER_SHADER_EFFECT, createGltfWaterShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_WATER_ID, GLTF_WATER_SHADER_EFFECT, createGltfWaterShaderEffect, uniforms);
 
 export const createGltfFoliageShaderDefinition = (
     id: string = GLTF_SHADER_FOLIAGE_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_FOLIAGE_ID, GLTF_FOLIAGE_SHADER_EFFECT, createGltfFoliageShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_FOLIAGE_ID, GLTF_FOLIAGE_SHADER_EFFECT, createGltfFoliageShaderEffect, uniforms);
 
 export const createGltfParticleShaderDefinition = (
     id: string = GLTF_SHADER_PARTICLE_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_PARTICLE_ID, GLTF_PARTICLE_SHADER_EFFECT, createGltfParticleShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_PARTICLE_ID, GLTF_PARTICLE_SHADER_EFFECT, createGltfParticleShaderEffect, uniforms);
 
 export const createGltfDecalShaderDefinition = (
     id: string = GLTF_SHADER_DECAL_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_DECAL_ID, GLTF_DECAL_SHADER_EFFECT, createGltfDecalShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_DECAL_ID, GLTF_DECAL_SHADER_EFFECT, createGltfDecalShaderEffect, uniforms);
 
 export const createPostProcessContractShaderDefinition = (
     id: string = POST_PROCESS_CONTRACT_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, POST_PROCESS_CONTRACT_ID, POST_PROCESS_CONTRACT_SHADER_EFFECT, createPostProcessContractShaderEffect, uniforms);
+    createModelShaderDefinition(id, POST_PROCESS_CONTRACT_ID, POST_PROCESS_CONTRACT_SHADER_EFFECT, createPostProcessContractShaderEffect, uniforms);
 
 export const createGltfVolumeShaderDefinition = (
     id: string = GLTF_SHADER_VOLUME_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(id, GLTF_SHADER_VOLUME_ID, GLTF_VOLUME_SHADER_EFFECT, createGltfVolumeShaderEffect, uniforms);
+    createModelShaderDefinition(id, GLTF_SHADER_VOLUME_ID, GLTF_VOLUME_SHADER_EFFECT, createGltfVolumeShaderEffect, uniforms);
 
 export const createGltfRefractionCopyShaderDefinition = (
     id: string = GLTF_SHADER_REFRACTION_COPY_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(
+    createModelShaderDefinition(
         id,
         GLTF_SHADER_REFRACTION_COPY_ID,
         GLTF_REFRACTION_COPY_SHADER_EFFECT,
@@ -417,7 +417,7 @@ export const createGltfSssBlurShaderDefinition = (
     id: string = GLTF_SHADER_SSS_BLUR_ID,
     uniforms?: GltfMaterialUniformMap
 ): GltfShaderDefinition =>
-    createV2ShaderDefinition(
+    createModelShaderDefinition(
         id,
         GLTF_SHADER_SSS_BLUR_ID,
         GLTF_SSS_BLUR_SHADER_EFFECT,

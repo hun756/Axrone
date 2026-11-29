@@ -226,7 +226,7 @@ export const createSharedObjectProperties = (): readonly RenderShaderPropertyDef
 ];
 
 /**
- * Stage 5 engine-supplied globals (`MATERIAL_EXTERNAL_UNIFORMS_V2` in
+ * Stage 5 engine-supplied globals (`MATERIAL_EXTERNAL_UNIFORMS` in
  * render-core). Their values are written by the renderer, never by a material,
  * so every effect declares them exactly once through this factory.
  */

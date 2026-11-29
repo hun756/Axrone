@@ -52,7 +52,7 @@ const isGltfPbrSurfaceShader = (shaderId?: string): boolean =>
 /**
  * Mirrors the contract's `enabledWhenUniformNonZero` gate for a PBR surface
  * pass. The pbr/composable models declare `_TransmissionFactor` and
- * `_SubsurfaceFactor` as the gates; the V2 contract test pins these two
+ * `_SubsurfaceFactor` as the gates; the material-model contract test pins these two
  * constant pairs so the runtime and the contract cannot drift apart.
  */
 const isGatedSurfacePassEnabled = (

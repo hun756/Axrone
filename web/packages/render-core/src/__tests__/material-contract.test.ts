@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import {
     BUILTIN_MATERIAL_MODELS_V1,
     MATERIAL_MODEL_REGISTRY_V1,
-    getMaterialModelDefinition,
-    isMaterialSlotValueType,
-    listMaterialModelDefinitions,
-    resolveModelOutputSlot,
+    getMaterialModelDefinitionV1,
+    isMaterialSlotValueTypeV1,
+    listMaterialModelDefinitionsV1,
+    resolveModelOutputSlotV1,
     serializeMaterialModelsV1,
     validateMaterialModelDefinition,
     type MaterialModelDefinition,
@@ -20,7 +20,7 @@ const testDir = path.dirname(fileURLToPath(import.meta.url));
 const modelsJsonPath = path.join(testDir, '..', 'material-models.v1.json');
 
 const findModel = (id: 'pbr' | 'unlit' | 'toon'): MaterialModelDefinition => {
-    const definition = getMaterialModelDefinition(id);
+    const definition = getMaterialModelDefinitionV1(id);
     if (!definition) {
         throw new Error(`missing material model '${id}'`);
     }
@@ -33,7 +33,7 @@ const slotKeys = (slots: readonly MaterialOutputSlotDefinition[]): readonly stri
 
 describe('material contract v1 pass plan consistency', () => {
     it('names the primary pass identically across every Material Model', () => {
-        for (const definition of listMaterialModelDefinitions()) {
+        for (const definition of listMaterialModelDefinitionsV1()) {
             expect(definition.passPlan[0]?.id).toBe('main');
             expect(definition.passPlan[0]?.phase).toBe('default');
             expect(definition.passPlan.map((entry) => entry.id)).not.toContain('default');
@@ -41,7 +41,7 @@ describe('material contract v1 pass plan consistency', () => {
     });
 
     it('reserves a shaderId override for the toon outline pass only', () => {
-        const withOverride = listMaterialModelDefinitions()
+        const withOverride = listMaterialModelDefinitionsV1()
             .flatMap((definition) =>
                 definition.passPlan
                     .filter((entry) => entry.shaderId !== undefined)
@@ -50,7 +50,7 @@ describe('material contract v1 pass plan consistency', () => {
             .sort();
 
         expect(withOverride).toEqual(['toon/outline']);
-        expect(getMaterialModelDefinition('toon')?.passPlan[3]).toMatchObject({
+        expect(getMaterialModelDefinitionV1('toon')?.passPlan[3]).toMatchObject({
             id: 'outline',
             phase: 'outline',
             shaderId: 'gltf/toon-outline',
@@ -64,7 +64,7 @@ describe('material contract v1 pass plan consistency', () => {
 
 describe('material contract v1 registry', () => {
     it('exposes exactly the three locked material models', () => {
-        expect(listMaterialModelDefinitions()).toBe(BUILTIN_MATERIAL_MODELS_V1);
+        expect(listMaterialModelDefinitionsV1()).toBe(BUILTIN_MATERIAL_MODELS_V1);
         expect(BUILTIN_MATERIAL_MODELS_V1.map((model) => model.id)).toEqual([
             'pbr',
             'unlit',
@@ -74,24 +74,24 @@ describe('material contract v1 registry', () => {
     });
 
     it('resolves registered definitions and returns undefined for unknown ids', () => {
-        expect(getMaterialModelDefinition('pbr')?.compilerFamily).toBe('gltf/pbr');
-        expect(getMaterialModelDefinition('unlit')?.defaultShaderId).toBe('gltf/unlit');
-        expect(getMaterialModelDefinition('toon')?.domain).toBe('surface');
-        expect(getMaterialModelDefinition('hair' as never)).toBeUndefined();
+        expect(getMaterialModelDefinitionV1('pbr')?.compilerFamily).toBe('gltf/pbr');
+        expect(getMaterialModelDefinitionV1('unlit')?.defaultShaderId).toBe('gltf/unlit');
+        expect(getMaterialModelDefinitionV1('toon')?.domain).toBe('surface');
+        expect(getMaterialModelDefinitionV1('hair' as never)).toBeUndefined();
     });
 
     it('resolves output slots per model without cross-model leakage', () => {
-        expect(resolveModelOutputSlot('toon', 'shadowColor')?.bindingKey).toBe('_ShadowColor');
-        expect(resolveModelOutputSlot('pbr', 'shadowColor')).toBeUndefined();
-        expect(resolveModelOutputSlot('unlit', 'metallic')).toBeUndefined();
-        expect(resolveModelOutputSlot('pbr', 'vertexOffset')?.semantic).toBe('vertex.offset');
+        expect(resolveModelOutputSlotV1('toon', 'shadowColor')?.bindingKey).toBe('_ShadowColor');
+        expect(resolveModelOutputSlotV1('pbr', 'shadowColor')).toBeUndefined();
+        expect(resolveModelOutputSlotV1('unlit', 'metallic')).toBeUndefined();
+        expect(resolveModelOutputSlotV1('pbr', 'vertexOffset')?.semantic).toBe('vertex.offset');
     });
 
     it('guards slot value types against the locked union', () => {
-        expect(isMaterialSlotValueType('vec3')).toBe(true);
-        expect(isMaterialSlotValueType('tex')).toBe(true);
-        expect(isMaterialSlotValueType('vec5')).toBe(false);
-        expect(isMaterialSlotValueType(undefined)).toBe(false);
+        expect(isMaterialSlotValueTypeV1('vec3')).toBe(true);
+        expect(isMaterialSlotValueTypeV1('tex')).toBe(true);
+        expect(isMaterialSlotValueTypeV1('vec5')).toBe(false);
+        expect(isMaterialSlotValueTypeV1(undefined)).toBe(false);
     });
 
     it('keeps every built-in definition valid', () => {
@@ -137,7 +137,7 @@ describe('material contract v1 pbr model', () => {
         };
 
         for (const [key, bindingKey] of Object.entries(expectedBindings)) {
-            expect(resolveModelOutputSlot('pbr', key)?.bindingKey).toBe(bindingKey);
+            expect(resolveModelOutputSlotV1('pbr', key)?.bindingKey).toBe(bindingKey);
         }
     });
 
@@ -204,7 +204,7 @@ describe('material contract v1 toon model', () => {
             'outlineWidth',
             'outlineColor',
         ]);
-        expect(resolveModelOutputSlot('toon', 'normal')?.optional).toBe(true);
+        expect(resolveModelOutputSlotV1('toon', 'normal')?.optional).toBe(true);
     });
 
     it('carries the locked toon default values as string encodings', () => {
@@ -222,7 +222,7 @@ describe('material contract v1 toon model', () => {
         };
 
         for (const [key, defaultValue] of Object.entries(defaults)) {
-            expect(resolveModelOutputSlot('toon', key)?.defaultValue).toBe(defaultValue);
+            expect(resolveModelOutputSlotV1('toon', key)?.defaultValue).toBe(defaultValue);
         }
     });
 

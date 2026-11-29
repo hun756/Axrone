@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compileRenderShaderEffect } from '@axrone/render-core/shader-effect';
 import {
-    BUILTIN_MATERIAL_MODELS_V2,
-    MATERIAL_EXTERNAL_UNIFORMS_V2,
-    getMaterialModelDefinitionV2,
-} from '@axrone/render-core/material-contract-v2';
+    BUILTIN_MATERIAL_MODELS,
+    MATERIAL_EXTERNAL_UNIFORMS,
+    getMaterialModelDefinition,
+} from '@axrone/render-core/material-contract';
 import {
     GLTF_CLOTH_SHADER_EFFECT,
     GLTF_DECAL_SHADER_EFFECT,
@@ -20,15 +20,15 @@ import {
     GLTF_VOLUME_SHADER_EFFECT,
     GLTF_WATER_SHADER_EFFECT,
     POST_PROCESS_CONTRACT_SHADER_EFFECT,
-    V2_BUILTIN_SHADER_EFFECTS,
+    BUILTIN_MODEL_SHADER_EFFECTS,
     createGltfRuntimeMaterialPasses,
     createGltfRuntimeSurfaceDefinition,
 } from '../index';
 import { resolveGltfShaderDefinition } from '../internal/runtime-shaders';
 
-describe('V2 shader effects compilation and contract parity', () => {
-    it('compiles every V2 built-in shader effect cleanly via compileRenderShaderEffect', () => {
-        for (const effect of V2_BUILTIN_SHADER_EFFECTS) {
+describe('Material model shader effects compilation and contract parity', () => {
+    it('compiles every built-in model shader effect cleanly via compileRenderShaderEffect', () => {
+        for (const effect of BUILTIN_MODEL_SHADER_EFFECTS) {
             const compiled = compileRenderShaderEffect(effect);
             expect(compiled.id, effect.id).toBe(effect.id);
             expect(compiled.vertexSource, `${effect.id} vertex`).toContain('#version 300 es');
@@ -51,7 +51,7 @@ describe('V2 shader effects compilation and contract parity', () => {
         expect(outline.uniformNames).toContain('_OpacityTexture');
     });
 
-    it('resolves GltfShaderDefinition and runtime surface shadingModel for every V2 shader ID', () => {
+    it('resolves GltfShaderDefinition and runtime surface shadingModel for every model shader ID', () => {
         const expectedPairs: readonly [string, string][] = [
             ['gltf/hair', 'hair'],
             ['gltf/cloth', 'cloth'],
@@ -71,7 +71,7 @@ describe('V2 shader effects compilation and contract parity', () => {
         }
     });
 
-    it('declares every bindingKey of V2 shader models on the matching engine effect', () => {
+    it('declares every bindingKey of the model shaders on the matching engine effect', () => {
         const effectsById = new Map(
             [
                 GLTF_PBR_SHADER_EFFECT,
@@ -88,7 +88,7 @@ describe('V2 shader effects compilation and contract parity', () => {
             ].map((effect) => [effect.id, compileRenderShaderEffect(effect)])
         );
 
-        for (const model of BUILTIN_MATERIAL_MODELS_V2) {
+        for (const model of BUILTIN_MATERIAL_MODELS) {
             const compiled = effectsById.get(model.defaultShaderId);
             if (!compiled) {
                 continue;
@@ -125,7 +125,7 @@ describe('V2 shader effects compilation and contract parity', () => {
     });
 });
 
-const EXTERNAL_UNIFORM_NAMES = MATERIAL_EXTERNAL_UNIFORMS_V2.map((uniform) => uniform.name);
+const EXTERNAL_UNIFORM_NAMES = MATERIAL_EXTERNAL_UNIFORMS.map((uniform) => uniform.name);
 
 const countOccurrences = (source: string, needle: string): number =>
     source.split(needle).length - 1;
@@ -157,7 +157,7 @@ describe('Stage 5 external uniform declarations', () => {
 
     it('emits the Stage 5 declarations into generated GLSL without an output slot collision', () => {
         const bindingKeys = new Set<string>();
-        for (const model of BUILTIN_MATERIAL_MODELS_V2) {
+        for (const model of BUILTIN_MATERIAL_MODELS) {
             for (const slot of model.outputSlots) {
                 if (slot.bindingKey) {
                     bindingKeys.add(slot.bindingKey);
@@ -165,7 +165,7 @@ describe('Stage 5 external uniform declarations', () => {
             }
         }
 
-        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS_V2) {
+        for (const uniform of MATERIAL_EXTERNAL_UNIFORMS) {
             expect(bindingKeys.has(uniform.name), `${uniform.name} is an author knob`).toBe(false);
         }
 
@@ -279,9 +279,9 @@ const parseContractDefault = (
     return Number(trimmed);
 };
 
-describe('V2 runtime material pass plans', () => {
+describe('Material model runtime material pass plans', () => {
     it('executes the volume model as a single front-culled raymarch pass', () => {
-        const plan = getMaterialModelDefinitionV2('volume')?.passPlan ?? [];
+        const plan = getMaterialModelDefinition('volume')?.passPlan ?? [];
         expect(plan.map((pass) => pass.id)).toEqual(['volume-raymarch']);
         expect(plan[0]?.phase).toBe('volume');
         expect(plan[0]?.cullMode).toBe('front');
@@ -322,7 +322,7 @@ describe('V2 runtime material pass plans', () => {
     });
 
     it('keeps toon on exactly four passes without refraction-copy or sss-blur', () => {
-        const toonPlan = getMaterialModelDefinitionV2('toon')?.passPlan ?? [];
+        const toonPlan = getMaterialModelDefinition('toon')?.passPlan ?? [];
         expect(toonPlan.map((pass) => pass.id)).toEqual([
             'main',
             'forward-add',
@@ -346,7 +346,7 @@ describe('V2 runtime material pass plans', () => {
     });
 
     it('gates refraction-copy and sss-blur on real PBR uniforms and emits them as passes', () => {
-        const plan = getMaterialModelDefinitionV2('pbr')?.passPlan ?? [];
+        const plan = getMaterialModelDefinition('pbr')?.passPlan ?? [];
         const gated = plan.filter((pass) => pass.enabledWhenUniformNonZero !== undefined);
         expect(gated.map((pass) => pass.id)).toEqual(['refraction-copy', 'sss-blur']);
         expect(gated.map((pass) => pass.enabledWhenUniformNonZero)).toEqual([
@@ -480,12 +480,12 @@ describe('V2 runtime material pass plans', () => {
             'gltf/refraction-copy'
         );
         expect(resolveGltfShaderDefinition('gltf/sss-blur')?.id).toBe('gltf/sss-blur');
-        expect(V2_BUILTIN_SHADER_EFFECTS).toContain(GLTF_REFRACTION_COPY_SHADER_EFFECT);
-        expect(V2_BUILTIN_SHADER_EFFECTS).toContain(GLTF_SSS_BLUR_SHADER_EFFECT);
+        expect(BUILTIN_MODEL_SHADER_EFFECTS).toContain(GLTF_REFRACTION_COPY_SHADER_EFFECT);
+        expect(BUILTIN_MODEL_SHADER_EFFECTS).toContain(GLTF_SSS_BLUR_SHADER_EFFECT);
     });
 
     it('binds every volume slot to a compiled uniform with a matching default', () => {
-        const model = getMaterialModelDefinitionV2('volume');
+        const model = getMaterialModelDefinition('volume');
         expect(model?.defaultShaderId).toBe('gltf/volume');
 
         const compiled = compileRenderShaderEffect(GLTF_VOLUME_SHADER_EFFECT);

@@ -13,7 +13,7 @@ export {
     GLTF_VOLUME_SHADER_EFFECT,
     GLTF_WATER_SHADER_EFFECT,
     POST_PROCESS_CONTRACT_SHADER_EFFECT,
-    V2_BUILTIN_SHADER_EFFECTS,
+    BUILTIN_MODEL_SHADER_EFFECTS,
     createGltfClothShaderEffect,
     createGltfDecalShaderEffect,
     createGltfFoliageShaderEffect,

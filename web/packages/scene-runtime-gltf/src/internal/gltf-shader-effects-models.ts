@@ -556,7 +556,7 @@ export const GLTF_REFRACTION_COPY_SHADER_EFFECT =
     createGltfRefractionCopyShaderEffect('gltf/refraction-copy');
 export const GLTF_SSS_BLUR_SHADER_EFFECT = createGltfSssBlurShaderEffect('gltf/sss-blur');
 
-export const V2_BUILTIN_SHADER_EFFECTS: readonly RenderShaderEffectDefinition[] = Object.freeze([
+export const BUILTIN_MODEL_SHADER_EFFECTS: readonly RenderShaderEffectDefinition[] = Object.freeze([
     GLTF_HAIR_SHADER_EFFECT,
     GLTF_CLOTH_SHADER_EFFECT,
     GLTF_WATER_SHADER_EFFECT,
