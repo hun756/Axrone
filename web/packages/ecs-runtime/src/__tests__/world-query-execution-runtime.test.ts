@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WorldQueryExecutionRuntime } from '../component-system/core/world-query-execution-runtime';
 import { Component } from '../component-system/core/component';
+import { World } from '../component-system/core/world';
 
 class Position extends Component {
     x = 0;
@@ -239,6 +240,113 @@ describe('WorldQueryExecutionRuntime', () => {
             // _archetypeHasAllComponents will return false since components.has('Position') is false
             const result = runtime.execute('Position');
             expect(result).toEqual([]);
+        });
+    });
+
+    describe('zero-allocation forEach, forEachChunk, and QueryView', () => {
+        it('caches archetype bindings in QueryView until structure invalidation', () => {
+            const resolveSpy = vi.fn(() => ['Position|Velocity']);
+            const posPool = [{ x: 1, y: 2 }, { x: 3, y: 4 }];
+            const velPool = [{ dx: 10, dy: 20 }, { dx: 30, dy: 40 }];
+            const archetype = createMockArchetype('Position|Velocity', 2, {
+                Position: posPool,
+                Velocity: velPool,
+            });
+
+            const runtime = new WorldQueryExecutionRuntime<TestRegistry>({
+                queryRuntime: {
+                    resolveMatchingArchetypes: resolveSpy,
+                } as any,
+                getArchetype: () => archetype as any,
+            });
+
+            const view = runtime.createQueryView(['Position', 'Velocity']);
+            expect(view.count).toBe(2);
+            expect(resolveSpy).toHaveBeenCalledTimes(1);
+
+            let sum = 0;
+            const visited = view.forEach((_entity, pos, vel) => {
+                sum += pos.x + vel.dx;
+            });
+            expect(visited).toBe(2);
+            expect(sum).toBe(44);
+            // Still cached!
+            expect(resolveSpy).toHaveBeenCalledTimes(1);
+
+            runtime.invalidateStructure();
+            const chunkVisited = view.forEachChunk((_entities, count, positions, velocities) => {
+                for (let i = 0; i < count; i++) {
+                    positions[i]!.x += velocities[i]!.dx;
+                }
+            });
+            expect(chunkVisited).toBe(2);
+            expect(posPool[0]!.x).toBe(11);
+            expect(posPool[1]!.x).toBe(33);
+            expect(resolveSpy).toHaveBeenCalledTimes(2);
+        });
+
+        it('integrates with World.forEach, World.forEachChunk, and World.createQuery across mutations', () => {
+            class TagA extends Component {
+                a = 1;
+            }
+            class TagB extends Component {
+                b = 2;
+            }
+            class TagC extends Component {
+                c = 3;
+            }
+
+            const world = new World({ Position, Velocity, TagA, TagB, TagC });
+            const [e1, e2] = world.createEntitiesWithComponentsBulk([
+                { Position: { x: 1, y: 0 }, Velocity: { dx: 2, dy: 0 } },
+                { Position: { x: 5, y: 0 }, Velocity: { dx: 4, dy: 0 } },
+            ]);
+            expect(e1).toBeDefined();
+            world.addComponent(e2!, 'TagA');
+
+            const view = world.createQuery('Position', 'Velocity');
+            expect(view.count).toBe(2);
+
+            const visitedIds: number[] = [];
+            const count = world.forEach(['Position', 'Velocity'], (entity, pos, vel) => {
+                visitedIds.push(entity);
+                pos.x += vel.dx;
+            });
+            expect(count).toBe(2);
+            expect(visitedIds).toHaveLength(2);
+
+            // Structural change invalidates QueryView automatically
+            const e3 = world.createEntity();
+            world.addComponent(e3, 'Position', { x: 10, y: 0 });
+            world.addComponent(e3, 'Velocity', { dx: 5, dy: 0 });
+            expect(view.count).toBe(3);
+
+            let totalX = 0;
+            view.forEachChunk((_entities, len, positions) => {
+                for (let i = 0; i < len; i++) {
+                    totalX += positions[i]!.x;
+                }
+            });
+            // (1+2) + (5+4) + 10 = 22
+            expect(totalX).toBe(22);
+
+            // 5-component fallback path
+            const e5 = world.createEntity();
+            world.addComponent(e5, 'Position', { x: 7, y: 0 });
+            world.addComponent(e5, 'Velocity', { dx: 1, dy: 0 });
+            world.addComponent(e5, 'TagA');
+            world.addComponent(e5, 'TagB');
+            world.addComponent(e5, 'TagC');
+
+            let fiveSum = 0;
+            const fiveCount = world.forEach(
+                ['Position', 'Velocity', 'TagA', 'TagB', 'TagC'],
+                (_e, p, v, a, b, c) => {
+                    fiveSum += p.x + v.dx + a.a + b.b + c.c;
+                }
+            );
+            expect(fiveCount).toBe(1);
+            expect(fiveSum).toBe(14);
         });
     });
 });
