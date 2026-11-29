@@ -63,6 +63,36 @@
       }
     },
     {
+      "name": "wasm-relaxed-simd",
+      "displayName": "WASM Relaxed SIMD",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/wasm-relaxed-simd",
+      "toolchainFile": "${sourceDir}/cmake/wasm32-clang.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PHYSICS_BUILD_TESTS": "OFF",
+        "PHYSICS_BUILD_WASM": "ON",
+        "PHYSICS_SIMD": "ON",
+        "PHYSICS_RELAXED_SIMD": "ON",
+        "PHYSICS_FAST_MATH": "ON"
+      }
+    },
+    {
+      "name": "wasm-threads",
+      "displayName": "WASM Threads (SharedArrayBuffer + SIMD128)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/wasm-threads",
+      "toolchainFile": "${sourceDir}/cmake/wasm32-clang.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "PHYSICS_BUILD_TESTS": "OFF",
+        "PHYSICS_BUILD_WASM": "ON",
+        "PHYSICS_SIMD": "ON",
+        "PHYSICS_THREADS": "ON",
+        "PHYSICS_WASM_OPTIMIZE": "OFF"
+      }
+    },
+    {
       "name": "wasm-timers",
       "displayName": "WASM phase timers",
       "generator": "Ninja",
@@ -90,6 +120,20 @@
         "PHYSICS_SIMD": "OFF",
         "PHYSICS_FAST_MATH": "OFF"
       }
+    },
+    {
+      "name": "host-release",
+      "displayName": "Host Release (x64 AVX2)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/host-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "PHYSICS_BUILD_TESTS": "ON",
+        "PHYSICS_BUILD_WASM": "OFF",
+        "PHYSICS_SIMD": "OFF",
+        "PHYSICS_FAST_MATH": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -108,6 +152,14 @@
     {
       "name": "wasm-fast-simd",
       "configurePreset": "wasm-fast-simd"
+    },
+    {
+      "name": "wasm-relaxed-simd",
+      "configurePreset": "wasm-relaxed-simd"
+    },
+    {
+      "name": "wasm-threads",
+      "configurePreset": "wasm-threads"
     },
     {
       "name": "wasm-timers",

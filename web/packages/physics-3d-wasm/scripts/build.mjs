@@ -38,11 +38,18 @@ if (preset.startsWith("wasm")) {
     if (preset.includes("simd")) {
         optimizeArgs.push("--simd");
     }
+    if (preset.includes("relaxed")) {
+        optimizeArgs.push("--relaxed-simd");
+    }
     run("node", optimizeArgs);
     run("node", [path.join(root, "scripts/check-wasm.mjs"), optimized]);
 
-    if (preset === "wasm-release") {
-        run("node", [path.join(root, "scripts/embed-wasm.mjs"), optimized]);
+    if (preset === "wasm-release" || preset === "wasm-simd") {
+        const releaseOpt = path.join(root, "build", "wasm-release", "physics.opt.wasm");
+        const simdOpt = path.join(root, "build", "wasm-simd", "physics.opt.wasm");
+        if (fs.existsSync(releaseOpt)) {
+            run("node", [path.join(root, "scripts/embed-wasm.mjs"), releaseOpt, simdOpt]);
+        }
     }
 }
 

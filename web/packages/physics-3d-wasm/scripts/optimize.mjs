@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const simd = args.includes("--simd");
+const relaxedSimd = args.includes("--relaxed-simd");
 const positional = args.filter((entry) => !entry.startsWith("--"));
 
 if (positional.length !== 2) {
@@ -20,14 +21,18 @@ if (!fs.existsSync(input)) {
 
 const features = [
     "-O4",
+    "--converge",
     "--enable-bulk-memory",
     "--enable-mutable-globals",
     "--enable-sign-ext",
     "--enable-nontrapping-float-to-int",
     "--enable-multivalue"
 ];
-if (simd) {
+if (simd || relaxedSimd) {
     features.push("--enable-simd");
+}
+if (relaxedSimd) {
+    features.push("--enable-relaxed-simd");
 }
 features.push("--strip-dwarf", "--strip-producers", input, "-o", output);
 

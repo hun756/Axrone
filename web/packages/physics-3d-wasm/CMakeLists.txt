@@ -5,6 +5,8 @@ project(axrone_physics_wasm LANGUAGES CXX)
 option(PHYSICS_BUILD_TESTS "Build native tests" ON)
 option(PHYSICS_BUILD_WASM "Build the WASM module" ON)
 option(PHYSICS_SIMD "Enable wasm SIMD" OFF)
+option(PHYSICS_RELAXED_SIMD "Enable wasm relaxed SIMD" OFF)
+option(PHYSICS_THREADS "Enable wasm shared memory threads" OFF)
 option(PHYSICS_FAST_MATH "Enable fast-math" OFF)
 option(PHYSICS_PHASE_TIMERS "Instrument step phase timers" OFF)
 option(PHYSICS_WASM_OPTIMIZE "Run wasm-opt after linking" ON)
@@ -17,6 +19,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(PHYSICS_CORE_SOURCES
     src/core/world.cpp
     src/core/broadphase.cpp
+    src/core/bvh4.cpp
     src/core/bulk.cpp
     src/core/constraints.cpp
     src/core/narrowphase.cpp
@@ -56,6 +59,13 @@ if(PHYSICS_SIMD)
     target_compile_options(axrone_physics_core PRIVATE -msimd128)
 endif()
 
+if(PHYSICS_RELAXED_SIMD)
+    target_compile_options(axrone_physics_core PRIVATE -msimd128 -mrelaxed-simd)
+endif()
+if(PHYSICS_THREADS)
+    target_compile_options(axrone_physics_core PRIVATE -matomics -mbulk-memory -msimd128)
+endif()
+
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "wasm32")
     # Modern wasm features that both wasm-opt and every supported runtime
     # understand. They remove libcalls and stack shuffling from hot paths.
@@ -75,6 +85,18 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "wasm32")
         ${PHYSICS_WASM_FEATURE_FLAGS}
     )
     target_link_options(axrone_physics_core PRIVATE -nostdlib -flto)
+
+    # Hybrid size/speed optimization for WASM Release: keep hot step kernels at -O3
+    # while compiling cold setup/query/ABI translation units with -Oz.
+    set_source_files_properties(
+        src/core/world.cpp
+        src/core/bulk.cpp
+        src/core/polytope.cpp
+        src/core/query.cpp
+        src/core/events.cpp
+        src/runtime/arena.cpp
+        PROPERTIES COMPILE_OPTIONS "-Oz"
+    )
 endif()
 
 if(PHYSICS_BUILD_WASM AND CMAKE_SYSTEM_PROCESSOR MATCHES "wasm32")
@@ -107,18 +129,39 @@ if(PHYSICS_BUILD_WASM AND CMAKE_SYSTEM_PROCESSOR MATCHES "wasm32")
     if(PHYSICS_SIMD)
         target_compile_options(axrone_physics_wasm PRIVATE -msimd128)
     endif()
+    if(PHYSICS_RELAXED_SIMD)
+        target_compile_options(axrone_physics_wasm PRIVATE -msimd128 -mrelaxed-simd)
+    endif()
+    if(PHYSICS_THREADS)
+        target_compile_options(axrone_physics_wasm PRIVATE -matomics -mbulk-memory -msimd128)
+    endif()
 
-    set_source_files_properties(src/runtime/memory.cpp PROPERTIES COMPILE_OPTIONS "-fno-builtin")
+    set_source_files_properties(src/abi/exports.cpp PROPERTIES COMPILE_OPTIONS "-Oz")
+    set_source_files_properties(src/runtime/memory.cpp PROPERTIES COMPILE_OPTIONS "-Oz;-fno-builtin")
 
-    target_link_options(axrone_physics_wasm PRIVATE
-        -nostdlib
-        -flto
-        -Wl,--no-entry
-        -Wl,--gc-sections
-        -Wl,--export-memory
-        -Wl,--stack-first
-        -Wl,-z,stack-size=262144
-    )
+    if(PHYSICS_THREADS)
+        target_link_options(axrone_physics_wasm PRIVATE
+            -nostdlib
+            -flto
+            -Wl,--no-entry
+            -Wl,--gc-sections
+            -Wl,--shared-memory
+            -Wl,--import-memory
+            -Wl,--max-memory=268435456
+            -Wl,--stack-first
+            -Wl,-z,stack-size=262144
+        )
+    else()
+        target_link_options(axrone_physics_wasm PRIVATE
+            -nostdlib
+            -flto
+            -Wl,--no-entry
+            -Wl,--gc-sections
+            -Wl,--export-memory
+            -Wl,--stack-first
+            -Wl,-z,stack-size=262144
+        )
+    endif()
 
     set_target_properties(axrone_physics_wasm PROPERTIES
         PREFIX ""
