@@ -4,6 +4,7 @@
 #include "core/events.h"
 #include "core/query.h"
 #include "core/world.h"
+#include "platform/job_system.h"
 #include "platform/memory.h"
 #include "platform/wasm.h"
 #include "runtime/arena.h"
@@ -1354,4 +1355,33 @@ AXRONE_PHYSICS_EXPORT(constraintGetKind) int32_t constraintGetKind(int32_t id) {
 AXRONE_PHYSICS_EXPORT(constraint_get_kind) int32_t constraint_get_kind(int32_t id) {
     return constraintGetKind(id);
 }
+
+#if defined(__wasm_atomics__)
+namespace {
+axrone::physics::JobSystem g_wasmJobSystem;
+}
+
+AXRONE_PHYSICS_EXPORT(worldSetThreadCount) int32_t worldSetThreadCount(int32_t count) {
+    if (!g_world.initialized) {
+        return -1;
+    }
+    if (count <= 1) {
+        g_wasmJobSystem.workerCount = 1;
+        g_world.jobSystem = nullptr;
+        return 1;
+    }
+    g_wasmJobSystem.init(count);
+    g_world.jobSystem = &g_wasmJobSystem;
+    return g_wasmJobSystem.workerCount;
+}
+
+AXRONE_PHYSICS_EXPORT(wasmWorkerLoop) void wasmWorkerLoop(int32_t workerIndex) {
+    g_wasmJobSystem.workerLoop(workerIndex);
+}
+
+AXRONE_PHYSICS_EXPORT(wasmShutdownThreads) void wasmShutdownThreads(void) {
+    g_wasmJobSystem.shutdown();
+    g_world.jobSystem = nullptr;
+}
+#endif
 
