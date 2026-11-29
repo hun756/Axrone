@@ -23,6 +23,11 @@ const REBALANCE_INTERVAL = 256;
 
 export class DynamicAABBTree2D<TUserData = ShapeId> {
     private _nodes: TreeNode<TUserData>[];
+    private _minX: Float64Array;
+    private _minY: Float64Array;
+    private _maxX: Float64Array;
+    private _maxY: Float64Array;
+    private _queryStack = new Int32Array(256);
     private _root: number = NULL_NODE;
     private _freeList: number = 0;
     private _nodeCount: number = 0;
@@ -35,12 +40,13 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
     /** Cumulative mutation counter; triggers rebalance when it exceeds threshold. */
     private _opCount: number = 0;
 
-    private readonly _tmpCombinedAABB = new AABB2D();
-    private readonly _tmpChildUnionAABB = new AABB2D();
-
     constructor(initialCapacity: number = 1024) {
         this._nodeCapacity = initialCapacity;
         this._nodes = new Array<TreeNode<TUserData>>(initialCapacity);
+        this._minX = new Float64Array(initialCapacity);
+        this._minY = new Float64Array(initialCapacity);
+        this._maxX = new Float64Array(initialCapacity);
+        this._maxY = new Float64Array(initialCapacity);
 
         for (let i = 0; i < initialCapacity - 1; ++i) {
             this._nodes[i] = {
@@ -67,10 +73,19 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
     createProxy(aabb: AABB2D, userData: TUserData): number {
         const proxyId = this._allocateNode();
 
-        const fattenedAABB = aabb.clone() as AABB2D;
-        fattenedAABB.expand(0.1, fattenedAABB);
-
-        this._nodes[proxyId].aabb.copy(fattenedAABB);
+        const minX = aabb.min.x - 0.1;
+        const minY = aabb.min.y - 0.1;
+        const maxX = aabb.max.x + 0.1;
+        const maxY = aabb.max.y + 0.1;
+        this._minX[proxyId] = minX;
+        this._minY[proxyId] = minY;
+        this._maxX[proxyId] = maxX;
+        this._maxY[proxyId] = maxY;
+        const nodeAabb = this._nodes[proxyId].aabb;
+        nodeAabb.min.x = minX;
+        nodeAabb.min.y = minY;
+        nodeAabb.max.x = maxX;
+        nodeAabb.max.y = maxY;
         this._nodes[proxyId].userData = userData;
         this._nodes[proxyId].height = 0;
 
@@ -91,48 +106,103 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
     }
 
     moveProxy(proxyId: number, aabb: AABB2D, displacement: IVec2Like): boolean {
-        const node = this._nodes[proxyId];
+        const aMinX = aabb.min.x;
+        const aMinY = aabb.min.y;
+        const aMaxX = aabb.max.x;
+        const aMaxY = aabb.max.y;
 
-        if (node.aabb.containsAABB(aabb)) {
+        if (
+            aMinX >= this._minX[proxyId] &&
+            aMinY >= this._minY[proxyId] &&
+            aMaxX <= this._maxX[proxyId] &&
+            aMaxY <= this._maxY[proxyId]
+        ) {
             return false;
         }
 
         this._removeLeaf(proxyId);
 
-        const fattenedAABB = aabb.expand(0.1) as AABB2D;
-
         const dx = displacement.x * 2.0;
         const dy = displacement.y * 2.0;
 
-        const minX = fattenedAABB.min.x + (dx < 0 ? dx : 0);
-        const minY = fattenedAABB.min.y + (dy < 0 ? dy : 0);
-        const maxX = fattenedAABB.max.x + (dx > 0 ? dx : 0);
-        const maxY = fattenedAABB.max.y + (dy > 0 ? dy : 0);
+        const minX = aMinX - 0.1 + (dx < 0 ? dx : 0);
+        const minY = aMinY - 0.1 + (dy < 0 ? dy : 0);
+        const maxX = aMaxX + 0.1 + (dx > 0 ? dx : 0);
+        const maxY = aMaxY + 0.1 + (dy > 0 ? dy : 0);
 
-        const predictedAABB = new AABB2D({ x: minX, y: minY }, { x: maxX, y: maxY });
-        node.aabb.copy(predictedAABB);
+        this._minX[proxyId] = minX;
+        this._minY[proxyId] = minY;
+        this._maxX[proxyId] = maxX;
+        this._maxY[proxyId] = maxY;
+        const nodeAabb = this._nodes[proxyId].aabb;
+        nodeAabb.min.x = minX;
+        nodeAabb.min.y = minY;
+        nodeAabb.max.x = maxX;
+        nodeAabb.max.y = maxY;
 
         this._insertLeaf(proxyId);
         return true;
     }
 
     query(callback: (proxyId: number) => boolean, aabb: AABB2D): void {
-        const stack: number[] = [this._root];
+        if (this._root === NULL_NODE) return;
+        const qMinX = aabb.min.x;
+        const qMinY = aabb.min.y;
+        const qMaxX = aabb.max.x;
+        const qMaxY = aabb.max.y;
+        this._queryBounds(callback, qMinX, qMinY, qMaxX, qMaxY);
+    }
 
-        while (stack.length > 0) {
-            const nodeId = stack.pop()!;
+    queryByProxy(proxyId: number, callback: (otherProxyId: number) => boolean): void {
+        if (this._root === NULL_NODE) return;
+        this._queryBounds(
+            callback,
+            this._minX[proxyId],
+            this._minY[proxyId],
+            this._maxX[proxyId],
+            this._maxY[proxyId]
+        );
+    }
+
+    private _queryBounds(
+        callback: (proxyId: number) => boolean,
+        qMinX: number,
+        qMinY: number,
+        qMaxX: number,
+        qMaxY: number
+    ): void {
+        let stack = this._queryStack;
+        let sp = 0;
+        stack[sp++] = this._root;
+        const minX = this._minX;
+        const minY = this._minY;
+        const maxX = this._maxX;
+        const maxY = this._maxY;
+        const nodes = this._nodes;
+
+        while (sp > 0) {
+            const nodeId = stack[--sp];
             if (nodeId === NULL_NODE) continue;
-
-            const node = this._nodes[nodeId];
-            if (node.aabb.intersectsAABB(aabb)) {
-                if (node.child1 === NULL_NODE) {
-                    // Leaf
-                    const proceed = callback(nodeId);
-                    if (!proceed) return;
-                } else {
-                    stack.push(node.child1);
-                    stack.push(node.child2);
+            if (
+                maxX[nodeId] < qMinX ||
+                minX[nodeId] > qMaxX ||
+                maxY[nodeId] < qMinY ||
+                minY[nodeId] > qMaxY
+            ) {
+                continue;
+            }
+            const node = nodes[nodeId];
+            if (node.child1 === NULL_NODE) {
+                if (!callback(nodeId)) return;
+            } else {
+                if (sp + 2 > stack.length) {
+                    const next = new Int32Array(stack.length * 2);
+                    next.set(stack);
+                    stack = next;
+                    this._queryStack = next;
                 }
+                stack[sp++] = node.child1;
+                stack[sp++] = node.child2;
             }
         }
     }
@@ -301,7 +371,16 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
         this._nodes[internalId].child2 = rightId;
         this._nodes[internalId].height =
             1 + Math.max(this._nodes[leftId].height, this._nodes[rightId].height);
-        this._nodes[leftId].aabb.getUnion(this._nodes[rightId].aabb, this._nodes[internalId].aabb);
+        const uMinX = Math.min(this._minX[leftId], this._minX[rightId]);
+        const uMinY = Math.min(this._minY[leftId], this._minY[rightId]);
+        const uMaxX = Math.max(this._maxX[leftId], this._maxX[rightId]);
+        const uMaxY = Math.max(this._maxY[leftId], this._maxY[rightId]);
+        this._minX[internalId] = uMinX;
+        this._minY[internalId] = uMinY;
+        this._maxX[internalId] = uMaxX;
+        this._maxY[internalId] = uMaxY;
+        const ia = this._nodes[internalId].aabb;
+        ia.min.x = uMinX; ia.min.y = uMinY; ia.max.x = uMaxX; ia.max.y = uMaxY;
 
         return internalId;
     }
@@ -344,6 +423,10 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
             };
 
             this._nodes = newNodes;
+            const nMinX = new Float64Array(this._nodeCapacity); nMinX.set(this._minX); this._minX = nMinX;
+            const nMinY = new Float64Array(this._nodeCapacity); nMinY.set(this._minY); this._minY = nMinY;
+            const nMaxX = new Float64Array(this._nodeCapacity); nMaxX.set(this._maxX); this._maxX = nMaxX;
+            const nMaxY = new Float64Array(this._nodeCapacity); nMaxY.set(this._maxY); this._maxY = nMaxY;
             this._freeList = oldCapacity;
         }
 
@@ -372,100 +455,122 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
             return;
         }
 
-        const leafAABB = this._nodes[leaf].aabb;
+        const minX = this._minX;
+        const minY = this._minY;
+        const maxX = this._maxX;
+        const maxY = this._maxY;
+        const nodes = this._nodes;
+
+        const lMinX = minX[leaf];
+        const lMinY = minY[leaf];
+        const lMaxX = maxX[leaf];
+        const lMaxY = maxY[leaf];
         let index = this._root;
 
-        while (this._nodes[index].child1 !== NULL_NODE) {
-            const node = this._nodes[index];
+        while (nodes[index].child1 !== NULL_NODE) {
+            const node = nodes[index];
             const child1 = node.child1;
             const child2 = node.child2;
 
-            const area = node.aabb.surfaceArea;
+            const iMinX = minX[index], iMinY = minY[index], iMaxX = maxX[index], iMaxY = maxY[index];
+            const area = 2.0 * ((iMaxX - iMinX) + (iMaxY - iMinY));
 
-            node.aabb.getUnion(leafAABB, this._tmpCombinedAABB);
-            const combinedArea = this._tmpCombinedAABB.surfaceArea;
+            const cMinX = iMinX < lMinX ? iMinX : lMinX;
+            const cMinY = iMinY < lMinY ? iMinY : lMinY;
+            const cMaxX = iMaxX > lMaxX ? iMaxX : lMaxX;
+            const cMaxY = iMaxY > lMaxY ? iMaxY : lMaxY;
+            const combinedArea = 2.0 * ((cMaxX - cMinX) + (cMaxY - cMinY));
 
             const cost = 2.0 * combinedArea;
-
             const inheritanceCost = 2.0 * (combinedArea - area);
 
-            let cost1: number;
-            this._nodes[child1].aabb.getUnion(leafAABB, this._tmpCombinedAABB);
-            if (this._nodes[child1].child1 === NULL_NODE) {
-                cost1 = this._tmpCombinedAABB.surfaceArea + inheritanceCost;
-            } else {
-                cost1 =
-                    this._tmpCombinedAABB.surfaceArea -
-                    this._nodes[child1].aabb.surfaceArea +
-                    inheritanceCost;
-            }
+            const c1MinX = minX[child1], c1MinY = minY[child1], c1MaxX = maxX[child1], c1MaxY = maxY[child1];
+            const u1MinX = c1MinX < lMinX ? c1MinX : lMinX;
+            const u1MinY = c1MinY < lMinY ? c1MinY : lMinY;
+            const u1MaxX = c1MaxX > lMaxX ? c1MaxX : lMaxX;
+            const u1MaxY = c1MaxY > lMaxY ? c1MaxY : lMaxY;
+            const u1Area = 2.0 * ((u1MaxX - u1MinX) + (u1MaxY - u1MinY));
+            const cost1 = nodes[child1].child1 === NULL_NODE
+                ? u1Area + inheritanceCost
+                : (u1Area - 2.0 * ((c1MaxX - c1MinX) + (c1MaxY - c1MinY))) + inheritanceCost;
 
-            let cost2: number;
-            this._nodes[child2].aabb.getUnion(leafAABB, this._tmpChildUnionAABB);
-            if (this._nodes[child2].child1 === NULL_NODE) {
-                cost2 = this._tmpChildUnionAABB.surfaceArea + inheritanceCost;
-            } else {
-                cost2 =
-                    this._tmpChildUnionAABB.surfaceArea -
-                    this._nodes[child2].aabb.surfaceArea +
-                    inheritanceCost;
-            }
+            const c2MinX = minX[child2], c2MinY = minY[child2], c2MaxX = maxX[child2], c2MaxY = maxY[child2];
+            const u2MinX = c2MinX < lMinX ? c2MinX : lMinX;
+            const u2MinY = c2MinY < lMinY ? c2MinY : lMinY;
+            const u2MaxX = c2MaxX > lMaxX ? c2MaxX : lMaxX;
+            const u2MaxY = c2MaxY > lMaxY ? c2MaxY : lMaxY;
+            const u2Area = 2.0 * ((u2MaxX - u2MinX) + (u2MaxY - u2MinY));
+            const cost2 = nodes[child2].child1 === NULL_NODE
+                ? u2Area + inheritanceCost
+                : (u2Area - 2.0 * ((c2MaxX - c2MinX) + (c2MaxY - c2MinY))) + inheritanceCost;
 
             if (cost < cost1 && cost < cost2) {
                 break;
             }
 
-            if (cost1 < cost2) {
-                index = child1;
-            } else {
-                index = child2;
-            }
+            index = cost1 < cost2 ? child1 : child2;
         }
 
         const sibling = index;
 
-        const oldParent = this._nodes[sibling].parent;
+        const oldParent = nodes[sibling].parent;
         const newParent = this._allocateNode();
+        const curNodes = this._nodes;
+        const cMinX = this._minX;
+        const cMinY = this._minY;
+        const cMaxX = this._maxX;
+        const cMaxY = this._maxY;
 
-        this._nodes[newParent].parent = oldParent;
-        this._nodes[newParent].userData = null;
-        this._nodes[newParent].aabb.getUnion(leafAABB, this._nodes[newParent].aabb);
-        this._nodes[newParent].aabb.getUnion(
-            this._nodes[sibling].aabb,
-            this._nodes[newParent].aabb
-        );
-        this._nodes[newParent].height = this._nodes[sibling].height + 1;
+        curNodes[newParent].parent = oldParent;
+        curNodes[newParent].userData = null;
+        const npMinX = lMinX < cMinX[sibling] ? lMinX : cMinX[sibling];
+        const npMinY = lMinY < cMinY[sibling] ? lMinY : cMinY[sibling];
+        const npMaxX = lMaxX > cMaxX[sibling] ? lMaxX : cMaxX[sibling];
+        const npMaxY = lMaxY > cMaxY[sibling] ? lMaxY : cMaxY[sibling];
+        cMinX[newParent] = npMinX;
+        cMinY[newParent] = npMinY;
+        cMaxX[newParent] = npMaxX;
+        cMaxY[newParent] = npMaxY;
+        const npAabb = curNodes[newParent].aabb;
+        npAabb.min.x = npMinX; npAabb.min.y = npMinY; npAabb.max.x = npMaxX; npAabb.max.y = npMaxY;
+        curNodes[newParent].height = curNodes[sibling].height + 1;
 
         if (oldParent !== NULL_NODE) {
-            if (this._nodes[oldParent].child1 === sibling) {
-                this._nodes[oldParent].child1 = newParent;
+            if (curNodes[oldParent].child1 === sibling) {
+                curNodes[oldParent].child1 = newParent;
             } else {
-                this._nodes[oldParent].child2 = newParent;
+                curNodes[oldParent].child2 = newParent;
             }
 
-            this._nodes[newParent].child1 = sibling;
-            this._nodes[newParent].child2 = leaf;
-            this._nodes[sibling].parent = newParent;
-            this._nodes[leaf].parent = newParent;
+            curNodes[newParent].child1 = sibling;
+            curNodes[newParent].child2 = leaf;
+            curNodes[sibling].parent = newParent;
+            curNodes[leaf].parent = newParent;
         } else {
-            this._nodes[newParent].child1 = sibling;
-            this._nodes[newParent].child2 = leaf;
-            this._nodes[sibling].parent = newParent;
-            this._nodes[leaf].parent = newParent;
+            curNodes[newParent].child1 = sibling;
+            curNodes[newParent].child2 = leaf;
+            curNodes[sibling].parent = newParent;
+            curNodes[leaf].parent = newParent;
             this._root = newParent;
         }
 
-        let walkIndex = this._nodes[leaf].parent;
+        let walkIndex = curNodes[leaf].parent;
         while (walkIndex !== NULL_NODE) {
-            const walkNode = this._nodes[walkIndex];
+            const walkNode = curNodes[walkIndex];
             const child1 = walkNode.child1;
             const child2 = walkNode.child2;
 
-            walkNode.child1 = child1;
-            walkNode.child2 = child2;
-
-            walkNode.height = 1 + Math.max(this._nodes[child1].height, this._nodes[child2].height);
-            this._nodes[child1].aabb.getUnion(this._nodes[child2].aabb, walkNode.aabb);
+            walkNode.height = 1 + Math.max(curNodes[child1].height, curNodes[child2].height);
+            const wMinX = cMinX[child1] < cMinX[child2] ? cMinX[child1] : cMinX[child2];
+            const wMinY = cMinY[child1] < cMinY[child2] ? cMinY[child1] : cMinY[child2];
+            const wMaxX = cMaxX[child1] > cMaxX[child2] ? cMaxX[child1] : cMaxX[child2];
+            const wMaxY = cMaxY[child1] > cMaxY[child2] ? cMaxY[child1] : cMaxY[child2];
+            cMinX[walkIndex] = wMinX;
+            cMinY[walkIndex] = wMinY;
+            cMaxX[walkIndex] = wMaxX;
+            cMaxY[walkIndex] = wMaxY;
+            const wa = walkNode.aabb;
+            wa.min.x = wMinX; wa.min.y = wMinY; wa.max.x = wMaxX; wa.max.y = wMaxY;
 
             walkIndex = walkNode.parent;
         }
@@ -477,36 +582,50 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
             return;
         }
 
-        const parent = this._nodes[leaf].parent;
-        const grandParent = this._nodes[parent].parent;
+        const nodes = this._nodes;
+        const minX = this._minX;
+        const minY = this._minY;
+        const maxX = this._maxX;
+        const maxY = this._maxY;
+        const parent = nodes[leaf].parent;
+        const grandParent = nodes[parent].parent;
         const sibling =
-            this._nodes[parent].child1 === leaf
-                ? this._nodes[parent].child2
-                : this._nodes[parent].child1;
+            nodes[parent].child1 === leaf
+                ? nodes[parent].child2
+                : nodes[parent].child1;
 
         if (grandParent !== NULL_NODE) {
-            if (this._nodes[grandParent].child1 === parent) {
-                this._nodes[grandParent].child1 = sibling;
+            if (nodes[grandParent].child1 === parent) {
+                nodes[grandParent].child1 = sibling;
             } else {
-                this._nodes[grandParent].child2 = sibling;
+                nodes[grandParent].child2 = sibling;
             }
-            this._nodes[sibling].parent = grandParent;
+            nodes[sibling].parent = grandParent;
             this._freeNode(parent);
 
             let index = grandParent;
             while (index !== NULL_NODE) {
-                const node = this._nodes[index];
+                const node = nodes[index];
                 const child1 = node.child1;
                 const child2 = node.child2;
 
-                this._nodes[child1].aabb.getUnion(this._nodes[child2].aabb, node.aabb);
-                node.height = 1 + Math.max(this._nodes[child1].height, this._nodes[child2].height);
+                const wMinX = minX[child1] < minX[child2] ? minX[child1] : minX[child2];
+                const wMinY = minY[child1] < minY[child2] ? minY[child1] : minY[child2];
+                const wMaxX = maxX[child1] > maxX[child2] ? maxX[child1] : maxX[child2];
+                const wMaxY = maxY[child1] > maxY[child2] ? maxY[child1] : maxY[child2];
+                minX[index] = wMinX;
+                minY[index] = wMinY;
+                maxX[index] = wMaxX;
+                maxY[index] = wMaxY;
+                const na = node.aabb;
+                na.min.x = wMinX; na.min.y = wMinY; na.max.x = wMaxX; na.max.y = wMaxY;
+                node.height = 1 + Math.max(nodes[child1].height, nodes[child2].height);
 
                 index = node.parent;
             }
         } else {
             this._root = sibling;
-            this._nodes[sibling].parent = NULL_NODE;
+            nodes[sibling].parent = NULL_NODE;
             this._freeNode(parent);
         }
     }
