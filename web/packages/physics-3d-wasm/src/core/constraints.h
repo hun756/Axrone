@@ -88,6 +88,8 @@ void buildSuppressedPairTable(World& world);
 void releaseConstraintsForBody(World& world, int32_t bodyId);
 
 void prepareConstraints(World& world, float dt);
+void solveSingleConstraintVelocity(World& world, int32_t slot);
+void solveSingleConstraintPosition(World& world, int32_t slot);
 void solveConstraintVelocityPass(World& world);
 void solveConstraintPositionPass(World& world);
 

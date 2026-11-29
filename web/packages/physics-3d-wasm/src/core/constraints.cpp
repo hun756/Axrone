@@ -471,45 +471,98 @@ void prepareConstraints(World& world, float dt) {
     }
 }
 
+void solveSingleConstraintVelocity(World& world, int32_t slot) {
+    Constraint& constraint = world.constraints[slot];
+    if (!constraintUsable(world, constraint) || constraint.kind == kConstraintSpring) {
+        return;
+    }
+    for (int32_t row = 0; row < kMaxJointRows; ++row) {
+        const JointRow& jointRow = constraint.rows[row];
+        if (jointRow.mass == 0.0f) {
+            continue;
+        }
+        const Vec3 velocityA = world.velocities[constraint.bodyA];
+        const Vec3 angularA = world.angularVelocities[constraint.bodyA];
+        const Vec3 velocityB = world.velocities[constraint.bodyB];
+        const Vec3 angularB = world.angularVelocities[constraint.bodyB];
+        const float jacobianVelocity = dot(jointRow.j1Linear, velocityA) +
+            dot(jointRow.j1Angular, angularA) +
+            dot(jointRow.j2Linear, velocityB) +
+            dot(jointRow.j2Angular, angularB);
+        float lambda = -jointRow.mass * (jacobianVelocity + jointRow.bias);
+        const float previous = constraint.impulses[row];
+        float total = previous + lambda;
+        if (total < jointRow.lower) {
+            total = jointRow.lower;
+        }
+        if (total > jointRow.upper) {
+            total = jointRow.upper;
+        }
+        lambda = total - previous;
+        if (lambda == 0.0f) {
+            constraint.impulses[row] = total;
+            continue;
+        }
+        constraint.impulses[row] = total;
+        applyRowVelocityDelta(world, constraint, jointRow, lambda);
+    }
+}
+
 void solveConstraintVelocityPass(World& world) {
     if (world.constraintCount == 0) {
         return;
     }
     for (int32_t slot = 0; slot < world.maxConstraints; ++slot) {
-        Constraint& constraint = world.constraints[slot];
-        if (!constraintUsable(world, constraint) || constraint.kind == kConstraintSpring) {
+        solveSingleConstraintVelocity(world, slot);
+    }
+}
+
+void solveSingleConstraintPosition(World& world, int32_t slot) {
+    Constraint& constraint = world.constraints[slot];
+    if (!constraintUsable(world, constraint) || constraint.kind == kConstraintSpring) {
+        return;
+    }
+    const Vec3 anchorA = worldAnchor(world, constraint.bodyA, constraint.localAnchorA);
+    const Vec3 anchorB = worldAnchor(world, constraint.bodyB, constraint.localAnchorB);
+    Vec3 axis = Vec3();
+    if (constraint.kind == kConstraintHinge) {
+        const Vec3 axisA = worldAxis(world, constraint.bodyA, constraint.localAxisA);
+        const Vec3 axisB = worldAxis(world, constraint.bodyB, constraint.localAxisB);
+        const Vec3 summed = axisA + axisB;
+        axis = lengthSq(summed) > kEps ? normalize(summed) : axisA;
+    } else if (constraint.kind == kConstraintSlider) {
+        axis = worldAxis(world, constraint.bodyA, constraint.localAxisA);
+    }
+
+    for (int32_t row = 0; row < kMaxJointRows; ++row) {
+        const JointRow& jointRow = constraint.rows[row];
+        if (jointRow.mass == 0.0f || jointRow.positionMode == kJointPositionNone) {
             continue;
         }
-        for (int32_t row = 0; row < kMaxJointRows; ++row) {
-            const JointRow& jointRow = constraint.rows[row];
-            if (jointRow.mass == 0.0f) {
+        if (jointRow.positionMode == kJointPositionPoint) {
+            const Vec3 direction = jointRow.j2Linear;
+            const float error = dot(direction, anchorB - anchorA);
+            if (fabsf(error) <= kEps) {
                 continue;
             }
-            const Vec3 velocityA = world.velocities[constraint.bodyA];
-            const Vec3 angularA = world.angularVelocities[constraint.bodyA];
-            const Vec3 velocityB = world.velocities[constraint.bodyB];
-            const Vec3 angularB = world.angularVelocities[constraint.bodyB];
-            const float jacobianVelocity = dot(jointRow.j1Linear, velocityA) +
-                dot(jointRow.j1Angular, angularA) +
-                dot(jointRow.j2Linear, velocityB) +
-                dot(jointRow.j2Angular, angularB);
-            float lambda = -jointRow.mass * (jacobianVelocity + jointRow.bias);
-            const float previous = constraint.impulses[row];
-            float total = previous + lambda;
-            if (total < jointRow.lower) {
-                total = jointRow.lower;
-            }
-            if (total > jointRow.upper) {
-                total = jointRow.upper;
-            }
-            lambda = total - previous;
-            if (lambda == 0.0f) {
-                constraint.impulses[row] = total;
-                continue;
-            }
-            constraint.impulses[row] = total;
-            applyRowVelocityDelta(world, constraint, jointRow, lambda);
+            const float lambda = -kJointPositionFactor * error * jointRow.mass;
+            applyRowPositionDelta(world, constraint.bodyA, jointRow.j1Linear, jointRow.j1Angular, lambda);
+            applyRowPositionDelta(world, constraint.bodyB, jointRow.j2Linear, jointRow.j2Angular, lambda);
+            continue;
         }
+        const float translation = dot(anchorB - anchorA, axis);
+        float error = 0.0f;
+        if (translation > constraint.upper) {
+            error = translation - constraint.upper;
+        } else if (translation < constraint.lower) {
+            error = translation - constraint.lower;
+        }
+        if (error == 0.0f) {
+            continue;
+        }
+        const float lambda = -kJointPositionFactor * error * jointRow.mass;
+        applyRowPositionDelta(world, constraint.bodyA, jointRow.j1Linear, jointRow.j1Angular, lambda);
+        applyRowPositionDelta(world, constraint.bodyB, jointRow.j2Linear, jointRow.j2Angular, lambda);
     }
 }
 
@@ -518,52 +571,7 @@ void solveConstraintPositionPass(World& world) {
         return;
     }
     for (int32_t slot = 0; slot < world.maxConstraints; ++slot) {
-        Constraint& constraint = world.constraints[slot];
-        if (!constraintUsable(world, constraint) || constraint.kind == kConstraintSpring) {
-            continue;
-        }
-        const Vec3 anchorA = worldAnchor(world, constraint.bodyA, constraint.localAnchorA);
-        const Vec3 anchorB = worldAnchor(world, constraint.bodyB, constraint.localAnchorB);
-        Vec3 axis = Vec3();
-        if (constraint.kind == kConstraintHinge) {
-            const Vec3 axisA = worldAxis(world, constraint.bodyA, constraint.localAxisA);
-            const Vec3 axisB = worldAxis(world, constraint.bodyB, constraint.localAxisB);
-            const Vec3 summed = axisA + axisB;
-            axis = lengthSq(summed) > kEps ? normalize(summed) : axisA;
-        } else if (constraint.kind == kConstraintSlider) {
-            axis = worldAxis(world, constraint.bodyA, constraint.localAxisA);
-        }
-
-        for (int32_t row = 0; row < kMaxJointRows; ++row) {
-            const JointRow& jointRow = constraint.rows[row];
-            if (jointRow.mass == 0.0f || jointRow.positionMode == kJointPositionNone) {
-                continue;
-            }
-            if (jointRow.positionMode == kJointPositionPoint) {
-                const Vec3 direction = jointRow.j2Linear;
-                const float error = dot(direction, anchorB - anchorA);
-                if (fabsf(error) <= kEps) {
-                    continue;
-                }
-                const float lambda = -kJointPositionFactor * error * jointRow.mass;
-                applyRowPositionDelta(world, constraint.bodyA, jointRow.j1Linear, jointRow.j1Angular, lambda);
-                applyRowPositionDelta(world, constraint.bodyB, jointRow.j2Linear, jointRow.j2Angular, lambda);
-                continue;
-            }
-            const float translation = dot(anchorB - anchorA, axis);
-            float error = 0.0f;
-            if (translation > constraint.upper) {
-                error = translation - constraint.upper;
-            } else if (translation < constraint.lower) {
-                error = translation - constraint.lower;
-            }
-            if (error == 0.0f) {
-                continue;
-            }
-            const float lambda = -kJointPositionFactor * error * jointRow.mass;
-            applyRowPositionDelta(world, constraint.bodyA, jointRow.j1Linear, jointRow.j1Angular, lambda);
-            applyRowPositionDelta(world, constraint.bodyB, jointRow.j2Linear, jointRow.j2Angular, lambda);
-        }
+        solveSingleConstraintPosition(world, slot);
     }
 }
 
