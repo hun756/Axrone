@@ -1,4 +1,9 @@
-import { WASM_BASE64, WASM_BYTE_LENGTH } from "./generated/wasm";
+import {
+    WASM_BASE64,
+    WASM_BYTE_LENGTH,
+    WASM_SIMD_BASE64,
+    WASM_SIMD_BYTE_LENGTH
+} from "./generated/wasm";
 import {
     PHYSICS_CLOCK_NAMES,
     REQUIRED_PHYSICS_EXPORTS as SHARED_REQUIRED_PHYSICS_EXPORTS,
@@ -545,11 +550,36 @@ export async function instantiateWasm(bytes: Uint8Array): Promise<WasmPhysicsExp
 
 let embeddedModulePromise: Promise<WebAssembly.Module> | null = null;
 
+// Minimal valid WASM module containing a v128.const instruction to probe runtime SIMD128 support.
+const WASM_SIMD_PROBE = new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b,
+    0x03, 0x02, 0x01, 0x00,
+    0x0a, 0x16, 0x01, 0x14, 0x00,
+    0xfd, 0x0c,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x0b
+]);
+
+function supportsWasmSimd128(): boolean {
+    try {
+        return typeof WebAssembly !== "undefined" &&
+            typeof WebAssembly.validate === "function" &&
+            WebAssembly.validate(WASM_SIMD_PROBE);
+    } catch {
+        return false;
+    }
+}
+
 export async function loadEmbeddedWasm(): Promise<WasmPhysicsExports> {
     if (embeddedModulePromise === null) {
-        const bytes = decodeBase64(WASM_BASE64);
-        if (bytes.byteLength !== WASM_BYTE_LENGTH) {
-            throw new Error(`physics wasm length mismatch: ${bytes.byteLength} !== ${WASM_BYTE_LENGTH}`);
+        const useSimd = WASM_SIMD_BYTE_LENGTH > 0 && WASM_SIMD_BASE64.length > 0 && supportsWasmSimd128();
+        const encoded = useSimd ? WASM_SIMD_BASE64 : WASM_BASE64;
+        const expectedBytes = useSimd ? WASM_SIMD_BYTE_LENGTH : WASM_BYTE_LENGTH;
+        const bytes = decodeBase64(encoded);
+        if (bytes.byteLength !== expectedBytes) {
+            throw new Error(`physics wasm length mismatch: ${bytes.byteLength} !== ${expectedBytes}`);
         }
         embeddedModulePromise = WebAssembly.compile(bytes as BufferSource);
     }
