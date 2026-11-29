@@ -1280,6 +1280,126 @@ export class Mat4 implements IMat4Like<number[]>, ICloneable<Mat4>, Equatable {
     }
 }
 
+/**
+ * Writes a row-major 4x4 TRS matrix directly into a flat numeric buffer at
+ * `offset` with zero heap allocations. Matches `Mat4.fromTRS` layout.
+ */
+export const writeRowMajorTRSMatrix = (
+    out: Float32Array | number[],
+    offset: number,
+    tx: number,
+    ty: number,
+    tz: number,
+    qx: number,
+    qy: number,
+    qz: number,
+    qw: number,
+    sx: number,
+    sy: number,
+    sz: number
+): void => {
+    const lenSq = qx * qx + qy * qy + qz * qz + qw * qw;
+    const invLen = lenSq > EPSILON ? 1 / Math.sqrt(lenSq) : 1;
+    const nx = qx * invLen;
+    const ny = qy * invLen;
+    const nz = qz * invLen;
+    const nw = qw * invLen;
+
+    const x2 = nx + nx;
+    const y2 = ny + ny;
+    const z2 = nz + nz;
+    const xx = nx * x2;
+    const xy = nx * y2;
+    const xz = nx * z2;
+    const yy = ny * y2;
+    const yz = ny * z2;
+    const zz = nz * z2;
+    const wx = nw * x2;
+    const wy = nw * y2;
+    const wz = nw * z2;
+
+    out[offset] = (1 - (yy + zz)) * sx;
+    out[offset + 1] = (xy - wz) * sy;
+    out[offset + 2] = (xz + wy) * sz;
+    out[offset + 3] = tx;
+    out[offset + 4] = (xy + wz) * sx;
+    out[offset + 5] = (1 - (xx + zz)) * sy;
+    out[offset + 6] = (yz - wx) * sz;
+    out[offset + 7] = ty;
+    out[offset + 8] = (xz - wy) * sx;
+    out[offset + 9] = (yz + wx) * sy;
+    out[offset + 10] = (1 - (xx + yy)) * sz;
+    out[offset + 11] = tz;
+    out[offset + 12] = 0;
+    out[offset + 13] = 0;
+    out[offset + 14] = 0;
+    out[offset + 15] = 1;
+};
+
+/**
+ * Writes a row-major 4x4 TRS matrix from Euler angles (radians, matching
+ * `Quat.fromEuler`) directly into a flat numeric buffer with zero allocations.
+ */
+export const writeRowMajorTRSMatrixEuler = (
+    out: Float32Array | number[],
+    offset: number,
+    tx: number,
+    ty: number,
+    tz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number
+): void => {
+    const halfX = rx * 0.5;
+    const halfY = ry * 0.5;
+    const halfZ = rz * 0.5;
+
+    const sinX = Math.sin(halfX);
+    const cosX = Math.cos(halfX);
+    const sinY = Math.sin(halfY);
+    const cosY = Math.cos(halfY);
+    const sinZ = Math.sin(halfZ);
+    const cosZ = Math.cos(halfZ);
+
+    const qw = cosX * cosY * cosZ + sinX * sinY * sinZ;
+    const qx = sinX * cosY * cosZ - cosX * sinY * sinZ;
+    const qy = cosX * sinY * cosZ + sinX * cosY * sinZ;
+    const qz = cosX * cosY * sinZ - sinX * sinY * cosZ;
+
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wx = qw * x2;
+    const wy = qw * y2;
+    const wz = qw * z2;
+
+    out[offset] = (1 - (yy + zz)) * sx;
+    out[offset + 1] = (xy - wz) * sy;
+    out[offset + 2] = (xz + wy) * sz;
+    out[offset + 3] = tx;
+    out[offset + 4] = (xy + wz) * sx;
+    out[offset + 5] = (1 - (xx + zz)) * sy;
+    out[offset + 6] = (yz - wx) * sz;
+    out[offset + 7] = ty;
+    out[offset + 8] = (xz - wy) * sx;
+    out[offset + 9] = (yz + wx) * sy;
+    out[offset + 10] = (1 - (xx + yy)) * sz;
+    out[offset + 11] = tz;
+    out[offset + 12] = 0;
+    out[offset + 13] = 0;
+    out[offset + 14] = 0;
+    out[offset + 15] = 1;
+};
+
 export enum Mat4ComparisonMode {
     FROBENIUS_NORM,
     DETERMINANT,
