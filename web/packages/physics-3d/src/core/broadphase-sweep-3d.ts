@@ -10,17 +10,20 @@ export interface ISweepBoxSource {
 
 export class SweepAndPrune3D {
     private readonly _axis: SweepAxis3D;
-    private _lo: number[] = [];
-    private _hi: number[] = [];
-    private _firstMin: number[] = [];
-    private _firstMax: number[] = [];
-    private _secondMin: number[] = [];
-    private _secondMax: number[] = [];
-    private _liveStamp: number[] = [];
-    private _queuedStamp: number[] = [];
-    private _live: number[] = [];
-    private _order: number[] = [];
-    private _active: number[] = [];
+    private _capacity = 256;
+    private _lo = new Float64Array(256);
+    private _hi = new Float64Array(256);
+    private _firstMin = new Float64Array(256);
+    private _firstMax = new Float64Array(256);
+    private _secondMin = new Float64Array(256);
+    private _secondMax = new Float64Array(256);
+    private _liveStamp = new Int32Array(256);
+    private _queuedStamp = new Int32Array(256);
+    private _live = new Int32Array(256);
+    private _liveCount = 0;
+    private _order = new Int32Array(256);
+    private _orderCount = 0;
+    private _active = new Int32Array(256);
     private _leafScratch: number[] = [];
     private _stamp = 0;
     boxTests = 0;
@@ -31,7 +34,25 @@ export class SweepAndPrune3D {
     }
 
     get proxyCount(): number {
-        return this._live.length;
+        return this._liveCount;
+    }
+
+    private _ensureCapacity(id: number): void {
+        if (id < this._capacity) return;
+        let next = this._capacity;
+        while (next <= id) next *= 2;
+        const nLo = new Float64Array(next); nLo.set(this._lo); this._lo = nLo;
+        const nHi = new Float64Array(next); nHi.set(this._hi); this._hi = nHi;
+        const nFMin = new Float64Array(next); nFMin.set(this._firstMin); this._firstMin = nFMin;
+        const nFMax = new Float64Array(next); nFMax.set(this._firstMax); this._firstMax = nFMax;
+        const nSMin = new Float64Array(next); nSMin.set(this._secondMin); this._secondMin = nSMin;
+        const nSMax = new Float64Array(next); nSMax.set(this._secondMax); this._secondMax = nSMax;
+        const nLiveStamp = new Int32Array(next); nLiveStamp.set(this._liveStamp); this._liveStamp = nLiveStamp;
+        const nQueuedStamp = new Int32Array(next); nQueuedStamp.set(this._queuedStamp); this._queuedStamp = nQueuedStamp;
+        const nLive = new Int32Array(next); nLive.set(this._live); this._live = nLive;
+        const nOrder = new Int32Array(next); nOrder.set(this._order); this._order = nOrder;
+        const nActive = new Int32Array(next); nActive.set(this._active); this._active = nActive;
+        this._capacity = next;
     }
 
     sync(source: ISweepBoxSource): number {
@@ -39,65 +60,62 @@ export class SweepAndPrune3D {
         const ids = this._leafScratch;
         const count = source.collectLeafIds(ids);
 
-        const live = this._live;
-        live.length = 0;
-        const marked = this._liveStamp;
-        const queued = this._queuedStamp;
-        const lo = this._lo;
-        const hi = this._hi;
-        const firstMin = this._firstMin;
-        const firstMax = this._firstMax;
-        const secondMin = this._secondMin;
-        const secondMax = this._secondMax;
+        let liveCount = 0;
         const axis = this._axis;
 
         for (let i = 0; i < count; i++) {
             const id = ids[i];
-            if (marked[id] === stamp) continue;
-            marked[id] = stamp;
-            live.push(id);
+            this._ensureCapacity(id);
+            if (this._liveStamp[id] === stamp) continue;
+            this._liveStamp[id] = stamp;
+            this._live[liveCount++] = id;
             const box = source.getAABB(id);
             if (axis === 'x') {
-                lo[id] = box.min.x;
-                hi[id] = box.max.x;
-                firstMin[id] = box.min.y;
-                firstMax[id] = box.max.y;
-                secondMin[id] = box.min.z;
-                secondMax[id] = box.max.z;
+                this._lo[id] = box.min.x;
+                this._hi[id] = box.max.x;
+                this._firstMin[id] = box.min.y;
+                this._firstMax[id] = box.max.y;
+                this._secondMin[id] = box.min.z;
+                this._secondMax[id] = box.max.z;
             } else if (axis === 'y') {
-                lo[id] = box.min.y;
-                hi[id] = box.max.y;
-                firstMin[id] = box.min.x;
-                firstMax[id] = box.max.x;
-                secondMin[id] = box.min.z;
-                secondMax[id] = box.max.z;
+                this._lo[id] = box.min.y;
+                this._hi[id] = box.max.y;
+                this._firstMin[id] = box.min.x;
+                this._firstMax[id] = box.max.x;
+                this._secondMin[id] = box.min.z;
+                this._secondMax[id] = box.max.z;
             } else {
-                lo[id] = box.min.z;
-                hi[id] = box.max.z;
-                firstMin[id] = box.min.x;
-                firstMax[id] = box.max.x;
-                secondMin[id] = box.min.y;
-                secondMax[id] = box.max.y;
+                this._lo[id] = box.min.z;
+                this._hi[id] = box.max.z;
+                this._firstMin[id] = box.min.x;
+                this._firstMax[id] = box.max.x;
+                this._secondMin[id] = box.min.y;
+                this._secondMax[id] = box.max.y;
             }
         }
+        this._liveCount = liveCount;
 
         const order = this._order;
+        const marked = this._liveStamp;
+        const queued = this._queuedStamp;
+        const live = this._live;
         let write = 0;
-        for (let r = 0, n = order.length; r < n; r++) {
+        for (let r = 0, n = this._orderCount; r < n; r++) {
             const id = order[r];
             if (marked[id] !== stamp || queued[id] === stamp) continue;
             queued[id] = stamp;
             order[write++] = id;
         }
-        for (let r = 0, n = live.length; r < n; r++) {
+        for (let r = 0; r < liveCount; r++) {
             const id = live[r];
             if (queued[id] === stamp) continue;
             queued[id] = stamp;
             order[write++] = id;
         }
-        order.length = write;
+        this._orderCount = write;
 
-        for (let i = 1, n = order.length; i < n; i++) {
+        const lo = this._lo;
+        for (let i = 1; i < write; i++) {
             const moving = order[i];
             const key = lo[moving];
             let j = i - 1;
@@ -108,7 +126,7 @@ export class SweepAndPrune3D {
             order[j + 1] = moving;
         }
 
-        return order.length;
+        return write;
     }
 
     queryPairs(callback: (proxyIdA: number, proxyIdB: number) => boolean): void {
@@ -124,7 +142,7 @@ export class SweepAndPrune3D {
         const secondMax = this._secondMax;
         let n = 0;
 
-        for (let i = 0, len = order.length; i < len; i++) {
+        for (let i = 0, len = this._orderCount; i < len; i++) {
             const b = order[i];
             const bLo = lo[b];
             let w = 0;

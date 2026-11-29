@@ -45,7 +45,10 @@ export function getDefaultBroadphaseStrategy(): BroadphaseStrategy3D {
 
 export class PhysicsWorld3DBroadphase {
     private readonly _shapeProxyMap = new Map<ShapeId3D, number>();
-    private readonly _shapePreviousCenter = new Map<ShapeId3D, IVec3Like>();
+    private _prevCenterX = new Float64Array(256);
+    private _prevCenterY = new Float64Array(256);
+    private _prevCenterZ = new Float64Array(256);
+    private _hasPrevCenter = new Uint8Array(256);
     private readonly _candidateRecords: ICandidateRecord3D[] = [];
     private readonly _candidatePool: ICandidateRecord3D[] = [];
     private _candidateCount = 0;
@@ -59,6 +62,24 @@ export class PhysicsWorld3DBroadphase {
     };
     private readonly _scratchCenter: IVec3Like = { x: 0, y: 0, z: 0 };
     private readonly _scratchDisp: IVec3Like = { x: 0, y: 0, z: 0 };
+
+    private _ensurePrevCenterCapacity(proxyId: number): void {
+        if (proxyId < this._hasPrevCenter.length) return;
+        let nextCap = this._hasPrevCenter.length;
+        while (nextCap <= proxyId) nextCap *= 2;
+        const nx = new Float64Array(nextCap);
+        const ny = new Float64Array(nextCap);
+        const nz = new Float64Array(nextCap);
+        const nh = new Uint8Array(nextCap);
+        nx.set(this._prevCenterX);
+        ny.set(this._prevCenterY);
+        nz.set(this._prevCenterZ);
+        nh.set(this._hasPrevCenter);
+        this._prevCenterX = nx;
+        this._prevCenterY = ny;
+        this._prevCenterZ = nz;
+        this._hasPrevCenter = nh;
+    }
 
     constructor(
         private readonly _broadphase: DynamicAABBTree3D<ShapeId3D>,
@@ -109,11 +130,10 @@ export class PhysicsWorld3DBroadphase {
             let proxyId: number;
             if (existing !== undefined) {
                 proxyId = existing;
-                const prev = this._shapePreviousCenter.get(d.id);
-                if (prev) {
-                    this._scratchDisp.x = this._scratchCenter.x - prev.x;
-                    this._scratchDisp.y = this._scratchCenter.y - prev.y;
-                    this._scratchDisp.z = this._scratchCenter.z - prev.z;
+                if (this._hasPrevCenter[proxyId]) {
+                    this._scratchDisp.x = this._scratchCenter.x - this._prevCenterX[proxyId];
+                    this._scratchDisp.y = this._scratchCenter.y - this._prevCenterY[proxyId];
+                    this._scratchDisp.z = this._scratchCenter.z - this._prevCenterZ[proxyId];
                 } else {
                     this._scratchDisp.x = 0;
                     this._scratchDisp.y = 0;
@@ -127,22 +147,15 @@ export class PhysicsWorld3DBroadphase {
             } else {
                 proxyId = this._broadphase.createProxy(this._scratchAabb, d.id);
                 this._shapeProxyMap.set(d.id, proxyId);
+                this._ensurePrevCenterCapacity(proxyId);
                 if (traced) diag.proxiesCreated++;
             }
             this._proxyDescriptors[proxyId] = d;
             this._proxyNumericIds[proxyId] = Number(d.id);
-            const prevCenter = this._shapePreviousCenter.get(d.id);
-            if (prevCenter) {
-                prevCenter.x = this._scratchCenter.x;
-                prevCenter.y = this._scratchCenter.y;
-                prevCenter.z = this._scratchCenter.z;
-            } else {
-                this._shapePreviousCenter.set(d.id, {
-                    x: this._scratchCenter.x,
-                    y: this._scratchCenter.y,
-                    z: this._scratchCenter.z,
-                });
-            }
+            this._prevCenterX[proxyId] = this._scratchCenter.x;
+            this._prevCenterY[proxyId] = this._scratchCenter.y;
+            this._prevCenterZ[proxyId] = this._scratchCenter.z;
+            this._hasPrevCenter[proxyId] = 1;
         }
 
         const pairStart = traced ? performance.now() : 0;
@@ -228,7 +241,9 @@ export class PhysicsWorld3DBroadphase {
             this._broadphase.destroyProxy(proxy);
             this._shapeProxyMap.delete(shapeId);
             this._proxyDescriptors[proxy] = undefined;
+            if (proxy < this._hasPrevCenter.length) {
+                this._hasPrevCenter[proxy] = 0;
+            }
         }
-        this._shapePreviousCenter.delete(shapeId);
     }
 }
