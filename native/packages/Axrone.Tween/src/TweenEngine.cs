@@ -158,6 +158,15 @@ public sealed class TweenEngine : IDisposable
     }
 
     /// <summary>
+    /// Bulk pull of the live tween values, four lanes each in tick order; returns the number of
+    /// tweens written. Consumers that only need the current value should sample here rather than
+    /// carry one OnUpdate closure per tween: the closure indirection is per-tween work that grows
+    /// with the set, while this is one sequential read of the store's own lane array. A destination
+    /// shorter than ActiveCount * 4 truncates, so one buffer sized up front lasts the whole run.
+    /// </summary>
+    public int SampleCurrents(Span<float> destination) => _store.SampleCurrents(destination);
+
+    /// <summary>
     /// Awaits termination: true for natural completion, false for cancel/fault/unknown outcome.
     /// Awaiting an already-settled tween consults a bounded recent-settled record; older history
     /// reports false. Continuations never run on the tick thread.
@@ -218,7 +227,10 @@ public sealed class TweenEngine : IDisposable
                 _recentlySettled.Dequeue();
             }
 
-            if (_awaiters.Remove(id, out list))
+            // Probing the dictionary is pure overhead when nobody ever awaited, which is the normal
+            // case for a bulk schedule. The recent-settled ring above stays unconditional: AwaitAsync
+            // consults it for a tween that settled before the caller arrived.
+            if (_awaiters.Count != 0 && _awaiters.Remove(id, out list))
             {
                 for (int i = 0; i < list.Count; i++)
                 {
