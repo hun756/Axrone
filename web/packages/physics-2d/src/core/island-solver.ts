@@ -659,33 +659,90 @@ export class IslandSolver2D {
     }
 
     private _solveVelocityConstraints(): void {
-        for (const vc of this._velocityConstraints) {
-            for (let j = 0; j < vc.pointCount; j++) {
-                const vcp = vc.points[j];
+        const vel = this._velocities;
+        const invMassArr = this._invMass;
+        const invIArr = this._invI;
+        const list = this._velocityConstraints;
+        for (let i = 0, len = list.length; i < len; i++) {
+            const vc = list[i];
+            const idxA = vc.indexA;
+            const idxB = vc.indexB;
+            const offA = idxA * 3;
+            const offB = idxB * 3;
+            const invMassA = invMassArr[idxA];
+            const invMassB = invMassArr[idxB];
+            const invIA = invIArr[idxA];
+            const invIB = invIArr[idxB];
+            const nx = vc.normal.x;
+            const ny = vc.normal.y;
+            const tx = vc.tangent.x;
+            const ty = vc.tangent.y;
+            const friction = vc.friction;
 
-                const dvB = this._getPointVelocity(vc.indexB, vcp.rB, this._tmpVelocityA);
-                const dvA = this._getPointVelocity(vc.indexA, vcp.rA, this._tmpVelocityB);
-                const vRelTangent = Vec2.dot(dvB, vc.tangent) - Vec2.dot(dvA, vc.tangent);
+            let vAx = vel[offA];
+            let vAy = vel[offA + 1];
+            let wA = vel[offA + 2];
+            let vBx = vel[offB];
+            let vBy = vel[offB + 1];
+            let wB = vel[offB + 2];
+
+            const points = vc.points;
+            const pointCount = vc.pointCount;
+            for (let j = 0; j < pointCount; j++) {
+                const vcp = points[j];
+                const rAx = vcp.rA.x;
+                const rAy = vcp.rA.y;
+                const rBx = vcp.rB.x;
+                const rBy = vcp.rB.y;
+
+                const dvx = (vBx - wB * rBy) - (vAx - wA * rAy);
+                const dvy = (vBy + wB * rBx) - (vAy + wA * rAx);
+                const vRelTangent = dvx * tx + dvy * ty;
 
                 let dTangent = -vcp.tangentMass * vRelTangent;
-                const maxFriction = vc.friction * vcp.normalImpulse;
+                const maxFriction = friction * vcp.normalImpulse;
                 const newTangentImpulse = clamp(vcp.tangentImpulse + dTangent, -maxFriction, maxFriction);
                 dTangent = newTangentImpulse - vcp.tangentImpulse;
                 vcp.tangentImpulse = newTangentImpulse;
 
-                this._applyImpulse(vc.indexA, vc.indexB, dTangent * vc.tangent.x, dTangent * vc.tangent.y, vcp.rA, vcp.rB);
+                if (dTangent !== 0) {
+                    const px = dTangent * tx;
+                    const py = dTangent * ty;
+                    vAx -= invMassA * px;
+                    vAy -= invMassA * py;
+                    wA -= invIA * (rAx * py - rAy * px);
+                    vBx += invMassB * px;
+                    vBy += invMassB * py;
+                    wB += invIB * (rBx * py - rBy * px);
+                }
 
-                const dvB2 = this._getPointVelocity(vc.indexB, vcp.rB, this._tmpVelocityA);
-                const dvA2 = this._getPointVelocity(vc.indexA, vcp.rA, this._tmpVelocityB);
-                const vRelNormal = Vec2.dot(dvB2, vc.normal) - Vec2.dot(dvA2, vc.normal);
+                const dvx2 = (vBx - wB * rBy) - (vAx - wA * rAy);
+                const dvy2 = (vBy + wB * rBx) - (vAy + wA * rAx);
+                const vRelNormal = dvx2 * nx + dvy2 * ny;
 
                 let dNormal = -vcp.normalMass * (vRelNormal + vcp.velocityBias);
                 const newNormalImpulse = Math.max(vcp.normalImpulse + dNormal, 0);
                 dNormal = newNormalImpulse - vcp.normalImpulse;
                 vcp.normalImpulse = newNormalImpulse;
 
-                this._applyImpulse(vc.indexA, vc.indexB, dNormal * vc.normal.x, dNormal * vc.normal.y, vcp.rA, vcp.rB);
+                if (dNormal !== 0) {
+                    const px = dNormal * nx;
+                    const py = dNormal * ny;
+                    vAx -= invMassA * px;
+                    vAy -= invMassA * py;
+                    wA -= invIA * (rAx * py - rAy * px);
+                    vBx += invMassB * px;
+                    vBy += invMassB * py;
+                    wB += invIB * (rBx * py - rBy * px);
+                }
             }
+
+            vel[offA] = vAx;
+            vel[offA + 1] = vAy;
+            vel[offA + 2] = wA;
+            vel[offB] = vBx;
+            vel[offB + 1] = vBy;
+            vel[offB + 2] = wB;
         }
     }
 
@@ -775,50 +832,83 @@ export class IslandSolver2D {
 
     private _solvePositionConstraints(): number {
         let minSeparation = 0;
+        const pos = this._positions;
+        const list = this._positionConstraints;
 
-        for (const pc of this._positionConstraints) {
-            const centerA = Vec2.fromArray(this._positions, pc.indexA * 3);
-            const centerB = Vec2.fromArray(this._positions, pc.indexB * 3);
-            const rotA = this._positions[pc.indexA * 3 + 2];
-            const rotB = this._positions[pc.indexB * 3 + 2];
-            const normal = pc.normal;
+        for (let i = 0, len = list.length; i < len; i++) {
+            const pc = list[i];
+            const offA = pc.indexA * 3;
+            const offB = pc.indexB * 3;
+            let cAx = pos[offA];
+            let cAy = pos[offA + 1];
+            let rotA = pos[offA + 2];
+            let cBx = pos[offB];
+            let cBy = pos[offB + 1];
+            let rotB = pos[offB + 2];
 
-            for (let j = 0; j < pc.pointCount; j++) {
-                const pcp = pc.points[j];
+            const nx = pc.normal.x;
+            const ny = pc.normal.y;
+            const invMassA = pc.invMassA;
+            const invMassB = pc.invMassB;
+            const invIA = pc.invIA;
+            const invIB = pc.invIB;
+            const lcAx = pc.localCenterA.x;
+            const lcAy = pc.localCenterA.y;
+            const lcBx = pc.localCenterB.x;
+            const lcBy = pc.localCenterB.y;
+            const points = pc.points;
+            const pointCount = pc.pointCount;
 
-                const rA = Vec2.rotate(Vec2.subtract(pcp.localAnchorA, pc.localCenterA), rotA);
-                const pointA = Vec2.add(centerA, rA);
-                const rB = Vec2.rotate(Vec2.subtract(pcp.localAnchorB, pc.localCenterB), rotB);
-                const pointB = Vec2.add(centerB, rB);
+            for (let j = 0; j < pointCount; j++) {
+                const pcp = points[j];
+                const cosA = Math.cos(rotA);
+                const sinA = Math.sin(rotA);
+                const cosB = Math.cos(rotB);
+                const sinB = Math.sin(rotB);
 
-                const separation = Vec2.dot(Vec2.subtract(pointB, pointA), normal);
+                const laAx = pcp.localAnchorA.x - lcAx;
+                const laAy = pcp.localAnchorA.y - lcAy;
+                const rAx = laAx * cosA - laAy * sinA;
+                const rAy = laAx * sinA + laAy * cosA;
+
+                const laBx = pcp.localAnchorB.x - lcBx;
+                const laBy = pcp.localAnchorB.y - lcBy;
+                const rBx = laBx * cosB - laBy * sinB;
+                const rBy = laBx * sinB + laBy * cosB;
+
+                const separation = ((cBx + rBx) - (cAx + rAx)) * nx + ((cBy + rBy) - (cAy + rAy)) * ny;
                 if (separation < minSeparation) {
                     minSeparation = separation;
                 }
 
-                const k = pc.invMassA + pc.invMassB +
-                    pc.invIA * Vec2.cross(rA, normal) ** 2 +
-                    pc.invIB * Vec2.cross(rB, normal) ** 2;
+                const rnA = rAx * ny - rAy * nx;
+                const rnB = rBx * ny - rBy * nx;
+                const k = invMassA + invMassB + invIA * rnA * rnA + invIB * rnB * rnB;
                 const normalMass = k > 0 ? 1 / k : 0;
 
                 let c = separation + POSITION_SLOP;
                 if (c > 0) c = 0;
-                c = Math.max(c, -MAX_LINEAR_CORRECTION);
+                if (c < -MAX_LINEAR_CORRECTION) c = -MAX_LINEAR_CORRECTION;
 
                 const impulse = -normalMass * c;
-                const px = impulse * normal.x;
-                const py = impulse * normal.y;
+                const px = impulse * nx;
+                const py = impulse * ny;
 
-                const offsetA = pc.indexA * 3;
-                this._positions[offsetA] -= pc.invMassA * px;
-                this._positions[offsetA + 1] -= pc.invMassA * py;
-                this._positions[offsetA + 2] -= pc.invIA * Vec2.cross(rA, { x: px, y: py });
+                cAx -= invMassA * px;
+                cAy -= invMassA * py;
+                rotA -= invIA * (rAx * py - rAy * px);
 
-                const offsetB = pc.indexB * 3;
-                this._positions[offsetB] += pc.invMassB * px;
-                this._positions[offsetB + 1] += pc.invMassB * py;
-                this._positions[offsetB + 2] += pc.invIB * Vec2.cross(rB, { x: px, y: py });
+                cBx += invMassB * px;
+                cBy += invMassB * py;
+                rotB += invIB * (rBx * py - rBy * px);
             }
+
+            pos[offA] = cAx;
+            pos[offA + 1] = cAy;
+            pos[offA + 2] = rotA;
+            pos[offB] = cBx;
+            pos[offB + 1] = cBy;
+            pos[offB + 2] = rotB;
         }
 
         return minSeparation;
