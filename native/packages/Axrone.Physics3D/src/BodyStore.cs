@@ -135,6 +135,9 @@ public sealed class BodyStore
         return new RigidTransform3D(body.Position, body.Rotation);
     }
 
+    /// <summary>True when a dynamic body transform was modified externally since the world last synced.</summary>
+    internal bool HasExternalDynamicMove;
+
     /// <summary>
     /// Moves a body without touching its velocities; wakes it. A static or
     /// kinematic placement is recorded as a pending relocation so the owning
@@ -152,6 +155,10 @@ public sealed class BodyStore
         if (body.Type != BodyType.Dynamic)
         {
             MarkRelocated(slot);
+        }
+        else
+        {
+            HasExternalDynamicMove = true;
         }
     }
 
@@ -741,6 +748,10 @@ public sealed class BodyStore
     /// <summary>Internal slot access for the world and the solver; validated.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ref BodyState Slot(BodyId id) => ref _bodies[Validate(id)];
+
+    /// <summary>Unchecked slot access for callers that already hold a validated slot index.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal ref BodyState SlotByIndex(int slot) => ref _bodies[slot];
 
     /// <summary>Raw slot of an identity without validation; the caller holds the invariant.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
