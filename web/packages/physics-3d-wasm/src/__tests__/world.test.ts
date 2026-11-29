@@ -368,8 +368,8 @@ describe('WasmPhysicsWorld3D', () => {
             world.step(DT, { velocityIterations: 8, positionIterations: 3 });
         }
 
-        expect(world.fingerprint()).toBe('5d828f20ece8af81');
-        expect(world.contactCount).toBe(1177);
+        expect(world.fingerprint()).toBe('c7f50ee4e2a21933');
+        expect(world.contactCount).toBe(1101);
         world.dispose();
     });
 

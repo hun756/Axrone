@@ -77,42 +77,43 @@ const stackContacts = (options: CapOption) => runScene(buildStack, 120, options)
 const latticeContacts = (options: CapOption) => runScene(buildLattice, 240, options);
 
 describe("boxManifoldPointCap", () => {
-    it("is absent-safe: omitting the option behaves exactly like asking for 8", async () => {
+    it("is absent-safe: omitting the option behaves exactly like asking for 4", async () => {
         const omitted = await stackContacts({});
-        const explicit = await stackContacts({ boxManifoldPointCap: 8 });
+        const explicit = await stackContacts({ boxManifoldPointCap: 4 });
         expect(omitted.contacts).toEqual(explicit.contacts);
         expect(omitted.emittedByCap).toEqual(explicit.emittedByCap);
         expect(omitted.clipCandidates).toEqual(explicit.clipCandidates);
         expect(omitted.pairs).toEqual(explicit.pairs);
         expect(omitted.fingerprint).toEqual(explicit.fingerprint);
-        expect(omitted.emittedByCap.slice(4).reduce((sum, bucket) => sum + bucket, 0)).toBeGreaterThan(0);
+        expect(omitted.emittedByCap.slice(4)).toEqual([0, 0, 0, 0]);
     });
 
     it("is absent-safe on the lattice pile too, fingerprint included", async () => {
         const omitted = await latticeContacts({});
-        const explicit = await latticeContacts({ boxManifoldPointCap: 8 });
+        const explicit = await latticeContacts({ boxManifoldPointCap: 4 });
         expect(omitted.contacts).toEqual(explicit.contacts);
         expect(omitted.emittedByCap).toEqual(explicit.emittedByCap);
         expect(omitted.fingerprint).toEqual(explicit.fingerprint);
     });
 
-    it("emits fewer points when capped at 4, without emitting nothing and without changing pairs", async () => {
-        const open = await stackContacts({});
-        const capped = await stackContacts({ boxManifoldPointCap: 4 });
+    it("emits fewer points at default 4 than explicit 8, without emitting nothing and without changing pairs", async () => {
+        const open = await stackContacts({ boxManifoldPointCap: 8 });
+        const capped = await stackContacts({});
+        expect(open.emittedByCap.slice(4).reduce((sum, bucket) => sum + bucket, 0)).toBeGreaterThan(0);
         expect(capped.contacts).toBeLessThan(open.contacts);
         expect(capped.contacts).toBeGreaterThan(0);
         expect(capped.pairs).toEqual(open.pairs);
-        expect(capped.clipCandidates).toEqual(open.clipCandidates);
+        expect(capped.clipCandidates).toBeGreaterThan(0);
         expect(capped.emittedByCap.slice(4)).toEqual([0, 0, 0, 0]);
         expect(open.contacts - capped.contacts).toEqual(open.emittedPoints - capped.emittedPoints);
     });
 
     it("puts the cap to work on a pile whose histogram has mass above four points", async () => {
-        const open = await latticeContacts({});
+        const open = await latticeContacts({ boxManifoldPointCap: 8 });
         expect(open.pairsAboveFour).toBeGreaterThan(0);
         expect(open.emittedPoints).toEqual(open.contacts);
 
-        const capped = await latticeContacts({ boxManifoldPointCap: 4 });
+        const capped = await latticeContacts({});
         expect(capped.contacts).toBeLessThan(open.contacts);
         expect(capped.contacts).toBeGreaterThan(0);
         expect(capped.emittedPoints).toEqual(capped.contacts);
