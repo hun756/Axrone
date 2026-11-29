@@ -7,6 +7,8 @@ import {
     TerrainHeightmap,
     applyTerrainFoliageDensityStamp,
     buildTerrainFoliageBatchMesh,
+    buildTerrainFoliageInstanceChunks,
+    buildTerrainFoliageInstanceMatrices,
     createTerrainFoliageCardMesh,
     createTerrainFoliageDensityBuffer,
     decodeTerrainFoliageDensity,
@@ -460,5 +462,40 @@ describe('buildTerrainFoliageBatchMesh', () => {
         expect(mesh.positions[9]).toBeCloseTo(-5);
         expect(mesh.positions[10]).toBeCloseTo(3);
         expect(mesh.positions[12]).toBeCloseTo(-3);
+    });
+
+    it('packs GPU instance matrices with alignToNormal and spatial chunks', () => {
+        const tilted = Math.SQRT1_2;
+        const instances = [
+            { x: -12, y: 1, z: -12, normalX: tilted, normalY: tilted, normalZ: 0, rotationY: 0, scale: 2 },
+            { x: 14, y: 2, z: 14, normalX: 0, normalY: 1, normalZ: 0, rotationY: Math.PI / 2, scale: 1.5 },
+        ];
+
+        const colMajor = buildTerrainFoliageInstanceMatrices(instances, { alignToNormal: true });
+        expect(colMajor.length).toBe(32);
+        // Instance 0 column 1 (up) = normal * scale = (sqrt(2), sqrt(2), 0)
+        expect(colMajor[4]).toBeCloseTo(tilted * 2, 5);
+        expect(colMajor[5]).toBeCloseTo(tilted * 2, 5);
+        expect(colMajor[6]).toBeCloseTo(0, 5);
+        // Translation in column 3
+        expect(colMajor[12]).toBeCloseTo(-12, 5);
+        expect(colMajor[13]).toBeCloseTo(1, 5);
+        expect(colMajor[14]).toBeCloseTo(-12, 5);
+
+        const rowMajor = buildTerrainFoliageInstanceMatrices(instances, {
+            alignToNormal: true,
+            rowMajor: true,
+        });
+        // Translation in column 3 (indices 3, 7, 11)
+        expect(rowMajor[3]).toBeCloseTo(-12, 5);
+        expect(rowMajor[7]).toBeCloseTo(1, 5);
+        expect(rowMajor[11]).toBeCloseTo(-12, 5);
+
+        const chunks = buildTerrainFoliageInstanceChunks(instances, {
+            chunkSize: 20,
+            alignToNormal: true,
+        });
+        expect(chunks.length).toBe(2);
+        expect(chunks.reduce((sum, c) => sum + c.instanceCount, 0)).toBe(2);
     });
 });
