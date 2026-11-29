@@ -24,6 +24,12 @@ import type { SceneSkinningUniformBinder } from '../skinning-uniform-binder';
 import type { SceneUniformWriteTarget } from '../uniform-writer';
 import type { SceneUniformValue } from '../types';
 import type { SceneShaderVariantResolver } from '../scene-shader-variant-resolver';
+import { SCENE_ATTRIBUTE_LOCATIONS } from '../scene-vertex-layout';
+import { SCENE_INSTANCE_MATRIX_LOCATION } from './scene-instanced-mesh-shader';
+import {
+    compileSceneInstancedShader,
+    type SceneInstancedShaderResource,
+} from './scene-instanced-mesh-program';
 
 export interface SceneDrawExecutorContext {
     readonly renderPass: SceneRenderPassResource;
@@ -64,6 +70,7 @@ interface SceneDrawExecutorResources {
     };
     readonly shaders: {
         get(id: string): SceneShaderResource | undefined;
+        getDefinition?(id: string): import('../types').SceneShaderDefinition | undefined;
     };
     readonly textures: {
         get(textureId: string): import('../texture-registry').SceneTextureResource | undefined;
@@ -169,6 +176,23 @@ export class SceneDrawExecutor {
         SceneShaderResource,
         SceneShaderUniformState
     >();
+    private readonly _instancedShaderCache = new WeakMap<
+        SceneShaderResource,
+        SceneInstancedShaderResource | null
+    >();
+    private readonly _instancedBatchCache = new WeakMap<
+        import('../components/mesh-renderer').MeshRenderer,
+        {
+            vao: WebGLVertexArrayObject;
+            matrixBuffer: WebGLBuffer;
+            capacityBytes: number;
+            scratch: Float32Array | null;
+            mesh: SceneMeshResource;
+            shader: SceneInstancedShaderResource;
+            version: number;
+            worldSig: string;
+        }
+    >();
     private readonly _mvpScratch = new Mat4();
     /**
      * Texture binding state for the current draw pass.
@@ -246,6 +270,21 @@ export class SceneDrawExecutor {
             return;
         }
         const materialPassShaderId = materialPass?.shaderId;
+        const instanceMatrices = item.renderer.instanceMatrices;
+        if (instanceMatrices && instanceMatrices.length >= 16) {
+            this._executeInstancedBatch(
+                item,
+                mesh,
+                material,
+                materialPass,
+                materialPassShaderId,
+                instanceMatrices,
+                context,
+                frameState
+            );
+            return;
+        }
+
         const reuseBindings =
             cached !== null &&
             cached.frame === context.frame &&
@@ -586,5 +625,260 @@ export class SceneDrawExecutor {
         }
 
         return resolver.resolve(targetShaderId, enabledKeywords);
+    }
+
+    private _resolveInstancedShader(
+        baseShader: SceneShaderResource
+    ): SceneInstancedShaderResource | null {
+        if (this._instancedShaderCache.has(baseShader)) {
+            return this._instancedShaderCache.get(baseShader) ?? null;
+        }
+
+        const definition = this._dependencies.resources.shaders.getDefinition?.(baseShader.id);
+        if (!definition) {
+            this._instancedShaderCache.set(baseShader, null);
+            return null;
+        }
+
+        const compiled = compileSceneInstancedShader(this._dependencies.gl, definition);
+        this._instancedShaderCache.set(baseShader, compiled);
+        return compiled;
+    }
+
+    private _executeInstancedBatch(
+        item: SceneRenderItem,
+        mesh: SceneMeshResource,
+        material: SceneMaterialResource,
+        materialPass: ReturnType<typeof resolveSceneMaterialPass>,
+        materialPassShaderId: string | undefined,
+        instanceMatrices: Float32Array,
+        context: SceneDrawExecutorContext,
+        frameState: SceneRenderFrameState
+    ): void {
+        const baseShader = this._resolveShader(material, context.fog, materialPassShaderId);
+        if (!baseShader) {
+            return;
+        }
+
+        const instancedShader = this._resolveInstancedShader(baseShader);
+        if (!instancedShader) {
+            return;
+        }
+
+        const gl = this._dependencies.gl;
+        const instanceCount = Math.floor(instanceMatrices.length / 16);
+        if (instanceCount <= 0) {
+            return;
+        }
+
+        const worldMatrix = item.transform.worldMatrix.data;
+        const isIdentity =
+            worldMatrix[0] === 1 &&
+            worldMatrix[1] === 0 &&
+            worldMatrix[2] === 0 &&
+            worldMatrix[3] === 0 &&
+            worldMatrix[4] === 0 &&
+            worldMatrix[5] === 1 &&
+            worldMatrix[6] === 0 &&
+            worldMatrix[7] === 0 &&
+            worldMatrix[8] === 0 &&
+            worldMatrix[9] === 0 &&
+            worldMatrix[10] === 1 &&
+            worldMatrix[11] === 0 &&
+            worldMatrix[12] === 0 &&
+            worldMatrix[13] === 0 &&
+            worldMatrix[14] === 0 &&
+            worldMatrix[15] === 1;
+        const worldSig = isIdentity ? 'I' : Array.prototype.join.call(worldMatrix, ',');
+
+        let cache = this._instancedBatchCache.get(item.renderer);
+        const version = item.renderer.instanceMatricesVersion;
+
+        if (!cache || cache.mesh !== mesh || cache.shader !== instancedShader) {
+            if (cache) {
+                gl.deleteVertexArray(cache.vao);
+                gl.deleteBuffer(cache.matrixBuffer);
+            }
+            const vao = gl.createVertexArray();
+            const matrixBuffer = gl.createBuffer();
+            if (!vao || !matrixBuffer) {
+                if (vao) gl.deleteVertexArray(vao);
+                if (matrixBuffer) gl.deleteBuffer(matrixBuffer);
+                return;
+            }
+
+            const definition = this._dependencies.resources.meshes.getDefinition(mesh.id);
+            gl.bindVertexArray(vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vertexBuffer);
+            if (definition) {
+                for (let index = 0; index < definition.attributes.length; index += 1) {
+                    const attribute = definition.attributes[index]!;
+                    const location = SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
+                    const attributeType = attribute.type ?? gl.FLOAT;
+                    gl.enableVertexAttribArray(location);
+                    if (attribute.integer && typeof gl.vertexAttribIPointer === 'function') {
+                        gl.vertexAttribIPointer(
+                            location,
+                            attribute.componentCount,
+                            attributeType,
+                            attribute.stride,
+                            attribute.offset
+                        );
+                    } else {
+                        gl.vertexAttribPointer(
+                            location,
+                            attribute.componentCount,
+                            attributeType,
+                            attribute.normalized ?? false,
+                            attribute.stride,
+                            attribute.offset
+                        );
+                    }
+                }
+            }
+            if (mesh.indexBuffer) {
+                gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+            }
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, matrixBuffer);
+            for (let column = 0; column < 4; column += 1) {
+                const location = SCENE_INSTANCE_MATRIX_LOCATION + column;
+                gl.enableVertexAttribArray(location);
+                gl.vertexAttribPointer(location, 4, gl.FLOAT, false, 64, column * 16);
+                gl.vertexAttribDivisor(location, 1);
+            }
+            gl.bindVertexArray(null);
+
+            cache = {
+                vao,
+                matrixBuffer,
+                capacityBytes: 0,
+                scratch: null,
+                mesh,
+                shader: instancedShader,
+                version: -1,
+                worldSig: '',
+            };
+            this._instancedBatchCache.set(item.renderer, cache);
+        }
+
+        if (cache.version !== version || cache.worldSig !== worldSig) {
+            const requiredFloats = instanceCount * 16;
+            const requiredBytes = requiredFloats * 4;
+            let uploadData = instanceMatrices;
+            if (!isIdentity) {
+                if (!cache.scratch || cache.scratch.length < requiredFloats) {
+                    cache.scratch = new Float32Array(requiredFloats);
+                }
+                uploadData = cache.scratch;
+                const w0 = worldMatrix[0]!;
+                const w1 = worldMatrix[1]!;
+                const w2 = worldMatrix[2]!;
+                const w3 = worldMatrix[3]!;
+                const w4 = worldMatrix[4]!;
+                const w5 = worldMatrix[5]!;
+                const w6 = worldMatrix[6]!;
+                const w7 = worldMatrix[7]!;
+                const w8 = worldMatrix[8]!;
+                const w9 = worldMatrix[9]!;
+                const w10 = worldMatrix[10]!;
+                const w11 = worldMatrix[11]!;
+                const w12 = worldMatrix[12]!;
+                const w13 = worldMatrix[13]!;
+                const w14 = worldMatrix[14]!;
+                const w15 = worldMatrix[15]!;
+                for (let i = 0; i < instanceCount; i += 1) {
+                    const o = i * 16;
+                    for (let c = 0; c < 4; c += 1) {
+                        const b0 = instanceMatrices[o + c]!;
+                        const b1 = instanceMatrices[o + 4 + c]!;
+                        const b2 = instanceMatrices[o + 8 + c]!;
+                        const b3 = instanceMatrices[o + 12 + c]!;
+                        uploadData[o + c] = w0 * b0 + w1 * b1 + w2 * b2 + w3 * b3;
+                        uploadData[o + 4 + c] = w4 * b0 + w5 * b1 + w6 * b2 + w7 * b3;
+                        uploadData[o + 8 + c] = w8 * b0 + w9 * b1 + w10 * b2 + w11 * b3;
+                        uploadData[o + 12 + c] = w12 * b0 + w13 * b1 + w14 * b2 + w15 * b3;
+                    }
+                }
+            }
+            gl.bindBuffer(gl.ARRAY_BUFFER, cache.matrixBuffer);
+            if (requiredBytes > cache.capacityBytes) {
+                cache.capacityBytes = Math.max(requiredBytes, cache.capacityBytes * 2);
+                gl.bufferData(gl.ARRAY_BUFFER, cache.capacityBytes, gl.DYNAMIC_DRAW);
+            }
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, uploadData, 0, requiredFloats);
+            cache.version = version;
+            cache.worldSig = worldSig;
+        }
+
+        this._dependencies.renderStateApplier.apply(instancedShader, context.renderPass, materialPass);
+        gl.useProgram(instancedShader.program);
+        gl.bindVertexArray(cache.vao);
+
+        const uniformState = this._prepareUniformState(instancedShader, context);
+        this._applyFrameUniforms(instancedShader, item, context, uniformState);
+
+        const lightingFlag = item.renderer.receiveLighting ? 1 : 2;
+        if (uniformState.lightingWrittenFlag !== lightingFlag) {
+            this._dependencies.lightingUniformBinder.apply(
+                instancedShader,
+                item.renderer,
+                context.lighting,
+                context.lightingValues
+            );
+            uniformState.lightingWrittenFlag = lightingFlag;
+        }
+
+        if (!uniformState.fogWritten) {
+            this._dependencies.fogUniformBinder.apply(instancedShader, context.fog);
+            uniformState.fogWritten = true;
+        }
+
+        const textured = this._materialHasTextures(material);
+        if (textured) {
+            this._bindMaterialTextures(instancedShader, material);
+        } else if (this._boundTextureUnits.length > 0) {
+            this._releaseTextureBindings();
+        }
+
+        for (const [name, value] of material.uniforms) {
+            this._dependencies.uniformWriter.write(instancedShader, name, value);
+        }
+
+        item.renderer.forEachUniformEntry((name, value) => {
+            this._dependencies.uniformWriter.write(
+                instancedShader,
+                name,
+                value as SceneUniformValue | null | undefined
+            );
+        });
+
+        const primitiveMode =
+            this._dependencies.renderStateApplier.resolvePrimitiveMode?.(mesh.mode, materialPass) ??
+            mesh.mode;
+
+        if (mesh.indexBuffer && mesh.indexType !== null && mesh.indexCount > 0) {
+            gl.drawElementsInstanced(
+                primitiveMode,
+                mesh.indexCount,
+                mesh.indexType,
+                0,
+                instanceCount
+            );
+        } else {
+            gl.drawArraysInstanced(primitiveMode, 0, mesh.vertexCount, instanceCount);
+        }
+
+        frameState.recordDraw({
+            topology: materialPass?.primitive
+                ? (this._dependencies.renderStateApplier.resolvePrimitiveTopology?.(
+                      materialPass.primitive
+                  ) ?? mesh.topology)
+                : mesh.topology,
+            indexCount: mesh.indexCount * instanceCount,
+            vertexCount: mesh.vertexCount * instanceCount,
+        });
+
+        this._lastDrawState = null;
     }
 }

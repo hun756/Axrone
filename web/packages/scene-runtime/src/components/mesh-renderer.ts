@@ -34,6 +34,8 @@ export interface MeshRendererConfig {
     readonly receiveLighting?: boolean;
     readonly morph?: MeshRendererMorphConfig | null;
     readonly skin?: MeshRendererSkinConfig | null;
+    /** Row-major 4x4 transform matrices (16 floats per instance) for GPU instanced drawing. */
+    readonly instanceMatrices?: Float32Array | null;
 }
 
 const toFloat32Array = (
@@ -121,6 +123,8 @@ export class MeshRenderer extends Component {
     private _morph: MeshRendererMorphState | null;
     private _morphVersion = 0;
     private _skin: MeshRendererSkinState | null;
+    private _instanceMatrices: Float32Array | null;
+    private _instanceMatricesVersion = 0;
     private _resolvedSkinInstanceId: string | null = null;
     private _resolvedJointTransforms: readonly (Transform | null)[] | null = null;
     private _resolvedJointWorldMatrices: ArrayLike<number>[] | null = null;
@@ -138,6 +142,10 @@ export class MeshRenderer extends Component {
         this._receiveLighting = config.receiveLighting ?? true;
         this._morph = normalizeMorph(config.morph);
         this._skin = normalizeSkin(config.skin);
+        this._instanceMatrices =
+            config.instanceMatrices && config.instanceMatrices.length >= 16
+                ? config.instanceMatrices
+                : null;
     }
 
     get meshId(): string | null {
@@ -216,6 +224,32 @@ export class MeshRenderer extends Component {
 
         this._receiveLighting = value;
         this.touch();
+    }
+
+    get instanceMatrices(): Float32Array | null {
+        return this._instanceMatrices;
+    }
+
+    set instanceMatrices(value: Float32Array | null) {
+        const normalized = value && value.length >= 16 ? value : null;
+        if (this._instanceMatrices === normalized) {
+            return;
+        }
+
+        this._instanceMatrices = normalized;
+        this._instanceMatricesVersion += 1;
+        this.touch();
+    }
+
+    get instanceMatricesVersion(): number {
+        return this._instanceMatricesVersion;
+    }
+
+    /** Marks the in-place `instanceMatrices` buffer dirty without reallocating it. */
+    markInstanceMatricesDirty(): this {
+        this._instanceMatricesVersion += 1;
+        this.touch();
+        return this;
     }
 
     get morph(): MeshRendererMorphConfig | null {

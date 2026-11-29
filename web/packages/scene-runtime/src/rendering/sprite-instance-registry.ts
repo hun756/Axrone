@@ -72,7 +72,7 @@ interface SceneSpriteInstanceExcludedEntry {
 }
 
 export type SceneSpriteInstanceSyncStatus = 'ready' | 'empty' | 'ineligible';
-type SceneSpriteInstanceReclassify = 'ok' | 'ineligible';
+type SceneSpriteInstanceReclassify = 'ok' | 'reorder' | 'ineligible';
 
 const createEntry = (): SceneSpriteInstanceEntry => ({
     entity: null as unknown as Entity,
@@ -367,7 +367,11 @@ export class SceneSpriteInstanceRegistry implements SceneSpriteInstanceDrawView 
                     return false;
                 }
                 staticsDirty = true;
-                orderDirty = true;
+                if (result === 'reorder') {
+                    orderDirty = true;
+                } else if (!entry.hidden && !entry.culled) {
+                    this._writeStatic(entry, statics);
+                }
             }
             if (entry.hidden) {
                 continue;
@@ -743,6 +747,7 @@ export class SceneSpriteInstanceRegistry implements SceneSpriteInstanceDrawView 
     private _reclassifyRenderer(entry: SceneSpriteInstanceEntry): SceneSpriteInstanceReclassify {
         const renderer = entry.renderer;
         entry.rendererRevision = renderer.revision;
+        const wasHidden = entry.hidden;
 
         if (
             !renderer.enabled ||
@@ -751,7 +756,7 @@ export class SceneSpriteInstanceRegistry implements SceneSpriteInstanceDrawView 
             renderer.passId !== this._passId
         ) {
             entry.hidden = true;
-            return 'ok';
+            return wasHidden ? 'ok' : 'reorder';
         }
 
         if (renderer.materialId !== null || renderer.textureId === null) {
@@ -763,11 +768,15 @@ export class SceneSpriteInstanceRegistry implements SceneSpriteInstanceDrawView 
         if (entry.entity.getComponent(SpriteMask)) {
             return 'ineligible';
         }
-        // A texture swap no longer rebuilds the pass: the entry adopts the new
-        // id and the group/slot layout is recomputed with the order stream.
-        entry.textureId = renderer.textureId;
 
-        if (entry.hidden) {
+        const prevTextureId = entry.textureId;
+        const prevSortingLayer = entry.sortingLayer;
+        const prevRenderOrder = entry.renderOrder;
+        entry.textureId = renderer.textureId;
+        entry.sortingLayer = renderer.sortingLayer;
+        entry.renderOrder = renderer.renderOrder;
+
+        if (wasHidden) {
             entry.hidden = false;
             // Force a transform + cull refresh for the newly visible sprite.
             entry.transformRevision = -1;
@@ -775,6 +784,16 @@ export class SceneSpriteInstanceRegistry implements SceneSpriteInstanceDrawView 
         }
 
         this._refreshStatic(entry);
+
+        if (
+            wasHidden ||
+            prevTextureId !== entry.textureId ||
+            prevSortingLayer !== entry.sortingLayer ||
+            prevRenderOrder !== entry.renderOrder
+        ) {
+            return 'reorder';
+        }
+
         return 'ok';
     }
 

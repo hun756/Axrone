@@ -595,7 +595,7 @@ export class SceneInstancedMeshRuntime {
         if (meshId === null || materialId === null) {
             return null;
         }
-        if (renderer.hasSkin || renderer.hasMorphWeights) {
+        if (renderer.hasSkin || renderer.hasMorphWeights || renderer.instanceMatrices) {
             return null;
         }
 
