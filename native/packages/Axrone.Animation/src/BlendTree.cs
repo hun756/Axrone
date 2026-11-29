@@ -564,9 +564,14 @@ public sealed class Blend2DMotionNode : MotionNode
             return 0.0f;
         }
 
-        Span<float> weights = childCount <= AnimationConstants.MaxStackScratchFrames
-            ? stackalloc float[childCount]
-            : new float[childCount];
+        // Cached per node like Evaluate's scratch: childCount is frozen at construction, so the
+        // buffer never needs a resize and the stack path below keeps small fan-outs as they were.
+        float[]? weightArray = childCount > AnimationConstants.MaxStackScratchFrames
+            ? _weightScratch ??= new float[childCount]
+            : null;
+        Span<float> weights = weightArray is not null
+            ? weightArray.AsSpan(0, childCount)
+            : stackalloc float[childCount];
 
         int exact = ComputeWeights(ReadInput(parameters), weights);
         if (exact >= 0)
@@ -603,9 +608,12 @@ public sealed class Blend2DMotionNode : MotionNode
             return;
         }
 
-        Span<float> weights = childCount <= AnimationConstants.MaxStackScratchFrames
-            ? stackalloc float[childCount]
-            : new float[childCount];
+        float[]? deltaWeightArray = childCount > AnimationConstants.MaxStackScratchFrames
+            ? _weightScratch ??= new float[childCount]
+            : null;
+        Span<float> weights = deltaWeightArray is not null
+            ? deltaWeightArray.AsSpan(0, childCount)
+            : stackalloc float[childCount];
 
         int exact = ComputeWeights(ReadInput(parameters), weights);
         if (exact >= 0)
@@ -857,9 +865,12 @@ public sealed class DirectMotionNode : MotionNode
     {
         ArgumentNullException.ThrowIfNull(parameters);
         int childCount = _children.Length;
-        Span<float> weights = childCount <= AnimationConstants.MaxStackScratchFrames
-            ? stackalloc float[childCount]
-            : new float[childCount];
+        float[]? durationWeightArray = childCount > AnimationConstants.MaxStackScratchFrames
+            ? _weightScratch ??= new float[childCount]
+            : null;
+        Span<float> weights = durationWeightArray is not null
+            ? durationWeightArray.AsSpan(0, childCount)
+            : stackalloc float[childCount];
         ReadWeights(parameters, weights);
 
         float total = 0.0f;
@@ -884,9 +895,12 @@ public sealed class DirectMotionNode : MotionNode
     {
         ArgumentNullException.ThrowIfNull(parameters);
         int childCount = _children.Length;
-        Span<float> weights = childCount <= AnimationConstants.MaxStackScratchFrames
-            ? stackalloc float[childCount]
-            : new float[childCount];
+        float[]? rootDeltaWeightArray = childCount > AnimationConstants.MaxStackScratchFrames
+            ? _weightScratch ??= new float[childCount]
+            : null;
+        Span<float> weights = rootDeltaWeightArray is not null
+            ? rootDeltaWeightArray.AsSpan(0, childCount)
+            : stackalloc float[childCount];
         ReadWeights(parameters, weights);
         MotionDispatcher.CombineWeightedRootDeltas(_children, weights, prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
     }
