@@ -90,6 +90,14 @@ bool raycastClosest(
     int32_t maskBits,
     RayHit& hit);
 
+bool raycastClosestExcludingBody(
+    const World& world,
+    int32_t excludeBody,
+    Vec3 origin,
+    Vec3 direction,
+    float maxDistance,
+    RayHit& hit);
+
 int32_t overlapSphere(
     const World& world,
     Vec3 center,

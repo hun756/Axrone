@@ -1,5 +1,6 @@
 #include "core/query.h"
 
+#include "core/bvh4.h"
 #include "core/polytope.h"
 #include "core/world.h"
 
@@ -687,6 +688,22 @@ struct RaycastClosestSink final : RaycastSinkBase<RaycastClosestSink> {
     }
 };
 
+struct RaycastClosestExcludingSink final : RaycastSinkBase<RaycastClosestExcludingSink> {
+    RayHit* best;
+    int32_t excludeBody;
+    bool found;
+
+    void onHit(const RayHit& candidate) {
+        if (candidate.body == excludeBody) {
+            return;
+        }
+        if (!found || hitBefore(candidate, *best)) {
+            *best = candidate;
+            found = true;
+        }
+    }
+};
+
 template <typename Sink>
 void traverseRaycast(
     const World& world,
@@ -703,6 +720,61 @@ void traverseRaycast(
     if (!makeQueryRay(origin, direction, maxDistance, ray)) {
         return;
     }
+
+    if (world.bvhRoot != kBvh4Invalid && !world.bvhDirty) {
+        const float invX = fabsf(ray.dir.x) > 1e-12f ? (1.0f / ray.dir.x) : (ray.dir.x >= 0.0f ? 1e12f : -1e12f);
+        const float invY = fabsf(ray.dir.y) > 1e-12f ? (1.0f / ray.dir.y) : (ray.dir.y >= 0.0f ? 1e12f : -1e12f);
+        const float invZ = fabsf(ray.dir.z) > 1e-12f ? (1.0f / ray.dir.z) : (ray.dir.z >= 0.0f ? 1e12f : -1e12f);
+        const simd::Float4 ox = simd::Float4::splat(ray.origin.x);
+        const simd::Float4 oy = simd::Float4::splat(ray.origin.y);
+        const simd::Float4 oz = simd::Float4::splat(ray.origin.z);
+        const simd::Float4 idx = simd::Float4::splat(invX);
+        const simd::Float4 idy = simd::Float4::splat(invY);
+        const simd::Float4 idz = simd::Float4::splat(invZ);
+        const simd::Float4 maxD = simd::Float4::splat(ray.maxDistance);
+
+        int32_t stack[128];
+        int32_t sp = 0;
+        stack[sp++] = world.bvhRoot;
+        while (sp > 0) {
+            const int32_t nodeIdx = stack[--sp];
+            const Bvh4Node& node = world.bvhNodes[nodeIdx];
+            uint32_t mask = bvh4RayIntersect4(node, ox, oy, oz, idx, idy, idz, maxD);
+            while (mask != 0u) {
+                const uint32_t c = static_cast<uint32_t>(__builtin_ctz(mask));
+                mask &= mask - 1u;
+                const int32_t child = node.children[c];
+                if (child == kBvh4Invalid) {
+                    continue;
+                }
+                if (child >= 0) {
+                    if (sp < 128) {
+                        stack[sp++] = child;
+                    }
+                } else {
+                    const int32_t id = -(child + 1);
+                    const Body& body = world.bodies[id];
+                    if (!bodyQueryable(body)) {
+                        continue;
+                    }
+                    const Vec3 position = transformPosition(world.transforms[id]);
+                    const int32_t slots = shapeSlots(body);
+                    for (int32_t slot = 0; slot < slots; ++slot) {
+                        const Shape& shape = body.shapes[slot];
+                        if (!shapeValid(shape) || !queryShapePassesFilter(shape, categoryBits, maskBits)) {
+                            continue;
+                        }
+                        RayHit candidate;
+                        if (testShape(world, id, slot, body, position, shape, ray, candidate)) {
+                            sink.collect(candidate);
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+
     for (int32_t id = 0; id < world.highWater; ++id) {
         const Body& body = world.bodies[id];
         if (!bodyQueryable(body)) {
@@ -777,6 +849,18 @@ bool raycastClosest(
     return sink.found;
 }
 
+bool raycastClosestExcludingBody(
+    const World& world,
+    int32_t excludeBody,
+    Vec3 origin,
+    Vec3 direction,
+    float maxDistance,
+    RayHit& hit) {
+    RaycastClosestExcludingSink sink{ {}, &hit, excludeBody, false };
+    traverseRaycast(world, origin, direction, maxDistance, 0, 0, sink);
+    return sink.found;
+}
+
 int32_t overlapSphere(
     const World& world,
     Vec3 center,
@@ -799,6 +883,54 @@ int32_t overlapSphere(
     }
     const float radiusSq = radius * radius;
     int32_t count = 0;
+    if (world.bvhRoot != kBvh4Invalid && !world.bvhDirty) {
+        const simd::Float4 qMinX = simd::Float4::splat(center.x - radius);
+        const simd::Float4 qMinY = simd::Float4::splat(center.y - radius);
+        const simd::Float4 qMinZ = simd::Float4::splat(center.z - radius);
+        const simd::Float4 qMaxX = simd::Float4::splat(center.x + radius);
+        const simd::Float4 qMaxY = simd::Float4::splat(center.y + radius);
+        const simd::Float4 qMaxZ = simd::Float4::splat(center.z + radius);
+
+        int32_t stack[128];
+        int32_t sp = 0;
+        stack[sp++] = world.bvhRoot;
+        while (sp > 0 && count < capacity) {
+            const int32_t nodeIdx = stack[--sp];
+            const Bvh4Node& node = world.bvhNodes[nodeIdx];
+            uint32_t mask = bvh4Overlap4(node, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ);
+            while (mask != 0u) {
+                const uint32_t c = static_cast<uint32_t>(__builtin_ctz(mask));
+                mask &= mask - 1u;
+                const int32_t child = node.children[c];
+                if (child == kBvh4Invalid) {
+                    continue;
+                }
+                if (child >= 0) {
+                    if (sp < 128) {
+                        stack[sp++] = child;
+                    }
+                } else {
+                    const int32_t id = -(child + 1);
+                    const Body& body = world.bodies[id];
+                    if (!bodyQueryable(body)) {
+                        continue;
+                    }
+                    const AABB& aabb = body.aabb;
+                    if (center.x + radius < aabb.minX || center.x - radius > aabb.maxX ||
+                        center.y + radius < aabb.minY || center.y - radius > aabb.maxY ||
+                        center.z + radius < aabb.minZ || center.z - radius > aabb.maxZ) {
+                        continue;
+                    }
+                    bodies[count++] = id;
+                    if (count >= capacity) {
+                        break;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
     for (int32_t id = 0; id < world.highWater; ++id) {
         const Body& body = world.bodies[id];
         if (!bodyQueryable(body)) {
@@ -959,6 +1091,46 @@ int32_t overlapBoxAll(
         return 0;
     }
     int32_t count = 0;
+    if (world.bvhRoot != kBvh4Invalid && !world.bvhDirty) {
+        const simd::Float4 qMinX = simd::Float4::splat(bounds.minX);
+        const simd::Float4 qMinY = simd::Float4::splat(bounds.minY);
+        const simd::Float4 qMinZ = simd::Float4::splat(bounds.minZ);
+        const simd::Float4 qMaxX = simd::Float4::splat(bounds.maxX);
+        const simd::Float4 qMaxY = simd::Float4::splat(bounds.maxY);
+        const simd::Float4 qMaxZ = simd::Float4::splat(bounds.maxZ);
+
+        int32_t stack[128];
+        int32_t sp = 0;
+        stack[sp++] = world.bvhRoot;
+        while (sp > 0 && count < capacity) {
+            const int32_t nodeIdx = stack[--sp];
+            const Bvh4Node& node = world.bvhNodes[nodeIdx];
+            uint32_t mask = bvh4Overlap4(node, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ);
+            while (mask != 0u) {
+                const uint32_t c = static_cast<uint32_t>(__builtin_ctz(mask));
+                mask &= mask - 1u;
+                const int32_t child = node.children[c];
+                if (child == kBvh4Invalid) {
+                    continue;
+                }
+                if (child >= 0) {
+                    if (sp < 128) {
+                        stack[sp++] = child;
+                    }
+                } else {
+                    const int32_t id = -(child + 1);
+                    if (bodyQueryable(world.bodies[id])) {
+                        bodies[count++] = id;
+                        if (count >= capacity) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
     for (int32_t id = 0; id < world.highWater; ++id) {
         const Body& body = world.bodies[id];
         if (!bodyQueryable(body)) {

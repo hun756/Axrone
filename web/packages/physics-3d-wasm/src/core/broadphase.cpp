@@ -1,7 +1,11 @@
 #include "core/broadphase.h"
 
+#include "core/bvh4.h"
 #include "core/narrowphase.h"
+#include "platform/job_system.h"
 #include "platform/math.h"
+#include "platform/simd.h"
+#include "runtime/arena.h"
 
 namespace axrone::physics {
 
@@ -31,8 +35,8 @@ float selectExtent(const Vec3& half, int32_t axis) {
 
 }
 
-void updateBounds(World& world) {
-    for (int32_t i = 0; i < world.highWater; ++i) {
+void updateBoundsRange(World& world, int32_t start, int32_t end) {
+    for (int32_t i = start; i < end; ++i) {
         Body& body = world.bodies[i];
         SweepRecord& record = world.sweepRecords[i];
         const int32_t slots = shapeSlots(body);
@@ -142,6 +146,28 @@ void updateBounds(World& world) {
     }
 }
 
+#if !defined(__wasm__) || defined(__wasm_atomics__)
+namespace {
+void updateBoundsWorker(void* rawCtx, int32_t workerIndex, int32_t workerCount) noexcept {
+    World& world = *static_cast<World*>(rawCtx);
+    const int32_t n = world.highWater;
+    const int32_t start = static_cast<int32_t>((static_cast<int64_t>(workerIndex) * n) / workerCount);
+    const int32_t end = static_cast<int32_t>((static_cast<int64_t>(workerIndex + 1) * n) / workerCount);
+    updateBoundsRange(world, start, end);
+}
+} // namespace
+#endif
+
+void updateBounds(World& world) {
+#if !defined(__wasm__) || defined(__wasm_atomics__)
+    if (world.jobSystem != nullptr && world.jobSystem->workerCount > 1 && world.highWater >= 256) {
+        world.jobSystem->dispatch(&updateBoundsWorker, &world);
+        return;
+    }
+#endif
+    updateBoundsRange(world, 0, world.highWater);
+}
+
 int32_t buildSweep(World& world) {
     int32_t count = 0;
     for (int32_t i = 0; i < world.highWater; ++i) {
@@ -166,47 +192,229 @@ int32_t buildSweep(World& world) {
     return count;
 }
 
+#if !defined(__wasm__) || defined(__wasm_atomics__)
+namespace {
+
+struct BroadphaseJobContext {
+    World* world;
+    int32_t count;
+    NarrowphaseScratch* scratches;
+    Contact* contactsPool;
+    int32_t contactCapPerWorker;
+};
+
+void broadphasePairsWorker(void* rawCtx, int32_t workerIndex, int32_t workerCount) noexcept {
+    auto* ctx = static_cast<BroadphaseJobContext*>(rawCtx);
+    World& world = *ctx->world;
+    const int32_t count = ctx->count;
+    const int32_t start = static_cast<int32_t>((static_cast<int64_t>(workerIndex) * count) / workerCount);
+    const int32_t end = static_cast<int32_t>((static_cast<int64_t>(workerIndex + 1) * count) / workerCount);
+
+    World localWorld = world;
+    localWorld.narrowphaseScratch = &ctx->scratches[workerIndex];
+    localWorld.contacts = ctx->contactsPool + (static_cast<size_t>(workerIndex) * static_cast<size_t>(ctx->contactCapPerWorker));
+    localWorld.maxContacts = ctx->contactCapPerWorker;
+    localWorld.contactCount = 0;
+    localWorld.deferCacheStore = true;
+    localWorld.statsShapePairs = 0;
+    localWorld.m_stepStatistics.cacheLookups = 0;
+    localWorld.m_stepStatistics.cacheHits = 0;
+
+    int32_t pairsFound = 0;
+    int32_t stack[128];
+    for (int32_t i = start; i < end; ++i) {
+        const int32_t a = world.sweepOrder[i];
+        const SweepRecord& boundsA = world.sweepRecords[a];
+        const int32_t stateA = sweepFilterState(boundsA.filter);
+        const bool aDynamic = stateA == kBodyDynamic;
+        const bool aKinematic = stateA == kBodyKinematic;
+
+        const simd::Float4 qMinX = simd::Float4::splat(boundsA.minX);
+        const simd::Float4 qMinY = simd::Float4::splat(boundsA.minY);
+        const simd::Float4 qMinZ = simd::Float4::splat(boundsA.minZ);
+        const simd::Float4 qMaxX = simd::Float4::splat(boundsA.maxX);
+        const simd::Float4 qMaxY = simd::Float4::splat(boundsA.maxY);
+        const simd::Float4 qMaxZ = simd::Float4::splat(boundsA.maxZ);
+
+        int32_t sp = 0;
+        stack[sp++] = world.bvhRoot;
+        while (sp > 0) {
+            const int32_t nodeIdx = stack[--sp];
+            const Bvh4Node& node = world.bvhNodes[nodeIdx];
+            uint32_t mask = bvh4Overlap4(node, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ);
+            while (mask != 0u) {
+                const uint32_t c = static_cast<uint32_t>(__builtin_ctz(mask));
+                mask &= mask - 1u;
+                const int32_t child = node.children[c];
+                if (child == kBvh4Invalid) {
+                    continue;
+                }
+                if (child >= 0) {
+                    if (sp < 128) {
+                        stack[sp++] = child;
+                    }
+                } else {
+                    const int32_t b = -(child + 1);
+                    if (b <= a) {
+                        continue;
+                    }
+                    const SweepRecord& boundsB = world.sweepRecords[b];
+                    const int32_t stateB = sweepFilterState(boundsB.filter);
+                    const bool bKinematic = stateB == kBodyKinematic;
+                    if (!aDynamic && stateB != kBodyDynamic && aKinematic == bKinematic) {
+                        continue;
+                    }
+                    ++pairsFound;
+                    collidePair(localWorld, a, b);
+                }
+            }
+        }
+    }
+    world.broadPairCounts[workerIndex] = pairsFound;
+    world.jobSystem->workerContactCounts[workerIndex] = localWorld.contactCount;
+    world.jobSystem->workerShapePairs[workerIndex] = localWorld.statsShapePairs;
+    world.jobSystem->workerCacheLookups[workerIndex] = localWorld.m_stepStatistics.cacheLookups;
+    world.jobSystem->workerCacheHits[workerIndex] = localWorld.m_stepStatistics.cacheHits;
+}
+
+} // namespace
+#endif
+
 void broadphase(World& world) {
-    int32_t count = 0;
     AXRONE_PHASE(sweepSortScope, world.m_phaseNanoseconds.sweepSort);
-    count = buildSweep(world);
+    int32_t count = 0;
+    for (int32_t i = 0; i < world.highWater; ++i) {
+        if (sweepQueryableFilter(world.sweepRecords[i].filter)) {
+            world.sweepOrder[count] = i;
+            world.bvhItems[count] = i;
+            ++count;
+        }
+    }
+    bvh4Build(world, world.bvhItems, count);
+    world.bvhDirty = false;
     AXRONE_PHASE_CLOSE(sweepSortScope);
 
     world.statsShapePairs = 0;
     int64_t broadphasePairs = 0;
 
     AXRONE_PHASE(pairLoopScope, world.m_phaseNanoseconds.pairLoop);
-    for (int32_t i = 0; i < count; ++i) {
-        const int32_t a = world.sweepOrder[i];
-        const SweepRecord& boundsA = world.sweepRecords[a];
-        const int32_t filterA = boundsA.filter;
-        const int32_t stateA = sweepFilterState(filterA);
-        const bool aDynamic = stateA == kBodyDynamic;
-        const bool aKinematic = stateA == kBodyKinematic;
+#if !defined(__wasm__) || defined(__wasm_atomics__)
+    if (world.bvhRoot != kBvh4Invalid && world.jobSystem != nullptr && world.jobSystem->workerCount > 1 && count >= 128) {
+        JobSystem& js = *world.jobSystem;
+        const size_t scratchBytes = sizeof(NarrowphaseScratch) * static_cast<size_t>(JobSystem::kMaxWorkers);
+        const size_t contactBytes = sizeof(Contact) * static_cast<size_t>(JobSystem::kMaxWorkers) * static_cast<size_t>(world.maxContacts);
+        unsigned char* scratchRaw = nullptr;
+        unsigned char* contactRaw = nullptr;
+#if defined(__wasm_atomics__)
+        if (js.narrowScratchPtr == nullptr || js.narrowScratchBytes < scratchBytes) {
+            if (world.bulkArena != nullptr) {
+                js.narrowScratchPtr = static_cast<unsigned char*>(world.bulkArena->alloc(scratchBytes, 64));
+                js.narrowScratchBytes = js.narrowScratchPtr != nullptr ? scratchBytes : 0;
+            }
+        }
+        if (js.workerContactsPtr == nullptr || js.workerContactCap < world.maxContacts) {
+            if (world.bulkArena != nullptr) {
+                js.workerContactsPtr = static_cast<unsigned char*>(world.bulkArena->alloc(contactBytes, 64));
+                js.workerContactCap = js.workerContactsPtr != nullptr ? world.maxContacts : 0;
+            }
+        }
+        scratchRaw = js.narrowScratchPtr;
+        contactRaw = js.workerContactsPtr;
+#else
+        if (js.narrowScratchStorage.size() < scratchBytes) {
+            js.narrowScratchStorage.resize(scratchBytes);
+        }
+        if (js.workerContactCap < world.maxContacts) {
+            js.workerContactCap = world.maxContacts;
+            js.workerContactsStorage.resize(contactBytes);
+        }
+        scratchRaw = js.narrowScratchStorage.data();
+        contactRaw = js.workerContactsStorage.data();
+#endif
+        if (scratchRaw != nullptr && contactRaw != nullptr) {
+            auto* scratches = reinterpret_cast<NarrowphaseScratch*>(scratchRaw);
+            auto* contactsPool = reinterpret_cast<Contact*>(contactRaw);
+            BroadphaseJobContext ctx{ &world, count, scratches, contactsPool, js.workerContactCap };
+            js.dispatch(&broadphasePairsWorker, &ctx);
 
-        for (int32_t j = i + 1; j < count; ++j) {
-            const int32_t b = world.sweepOrder[j];
-            const SweepRecord& boundsB = world.sweepRecords[b];
+            const int32_t workers = js.workerCount;
+            for (int32_t w = 0; w < workers; ++w) {
+                broadphasePairs += world.broadPairCounts[w];
+                world.statsShapePairs += js.workerShapePairs[w];
+                world.m_stepStatistics.cacheLookups += js.workerCacheLookups[w];
+                world.m_stepStatistics.cacheHits += js.workerCacheHits[w];
 
-            if (boundsB.minX > boundsA.maxX) {
-                break;
+                const Contact* src = contactsPool + (static_cast<size_t>(w) * static_cast<size_t>(js.workerContactCap));
+                const int32_t cCount = js.workerContactCounts[w];
+                for (int32_t k = 0; k < cCount && world.contactCount < world.maxContacts; ++k) {
+                    Contact c = src[k];
+                    if (c.sensor == 0) {
+                        c.cacheSlot = world.cacheStore(c.a, c.b, c.cacheSlot, c.impN, c.impT1, c.impT2);
+                    } else {
+                        c.cacheSlot = -1;
+                    }
+                    world.contacts[world.contactCount++] = c;
+                }
             }
-            if (boundsB.minY > boundsA.maxY || boundsB.maxY < boundsA.minY) {
-                continue;
-            }
-            if (boundsB.minZ > boundsA.maxZ || boundsB.maxZ < boundsA.minZ) {
-                continue;
-            }
-            const int32_t stateB = sweepFilterState(boundsB.filter);
-            const bool bKinematic = stateB == kBodyKinematic;
-            if (!aDynamic && stateB != kBodyDynamic && aKinematic == bKinematic) {
-                continue;
-            }
+            AXRONE_PHASE_CLOSE(pairLoopScope);
+            world.statsBroadphasePairs = broadphasePairs;
+            world.statsSerialPlusOne = world.stepSerial + 1;
+            return;
+        }
+    }
+#endif
+    if (world.bvhRoot != kBvh4Invalid) {
+        int32_t stack[128];
+        for (int32_t i = 0; i < count; ++i) {
+            const int32_t a = world.sweepOrder[i];
+            const SweepRecord& boundsA = world.sweepRecords[a];
+            const int32_t stateA = sweepFilterState(boundsA.filter);
+            const bool aDynamic = stateA == kBodyDynamic;
+            const bool aKinematic = stateA == kBodyKinematic;
 
-            ++broadphasePairs;
-            AXRONE_PHASE(collideScope, world.m_phaseNanoseconds.collide);
-            collidePair(world, a, b);
-            AXRONE_PHASE_CLOSE(collideScope);
+            const simd::Float4 qMinX = simd::Float4::splat(boundsA.minX);
+            const simd::Float4 qMinY = simd::Float4::splat(boundsA.minY);
+            const simd::Float4 qMinZ = simd::Float4::splat(boundsA.minZ);
+            const simd::Float4 qMaxX = simd::Float4::splat(boundsA.maxX);
+            const simd::Float4 qMaxY = simd::Float4::splat(boundsA.maxY);
+            const simd::Float4 qMaxZ = simd::Float4::splat(boundsA.maxZ);
+
+            int32_t sp = 0;
+            stack[sp++] = world.bvhRoot;
+            while (sp > 0) {
+                const int32_t nodeIdx = stack[--sp];
+                const Bvh4Node& node = world.bvhNodes[nodeIdx];
+                uint32_t mask = bvh4Overlap4(node, qMinX, qMinY, qMinZ, qMaxX, qMaxY, qMaxZ);
+                while (mask != 0u) {
+                    const uint32_t c = static_cast<uint32_t>(__builtin_ctz(mask));
+                    mask &= mask - 1u;
+                    const int32_t child = node.children[c];
+                    if (child == kBvh4Invalid) {
+                        continue;
+                    }
+                    if (child >= 0) {
+                        if (sp < 128) {
+                            stack[sp++] = child;
+                        }
+                    } else {
+                        const int32_t b = -(child + 1);
+                        if (b <= a) {
+                            continue;
+                        }
+                        const SweepRecord& boundsB = world.sweepRecords[b];
+                        const int32_t stateB = sweepFilterState(boundsB.filter);
+                        const bool bKinematic = stateB == kBodyKinematic;
+                        if (!aDynamic && stateB != kBodyDynamic && aKinematic == bKinematic) {
+                            continue;
+                        }
+
+                        ++broadphasePairs;
+                        AXRONE_PHASE(collideScope, world.m_phaseNanoseconds.collide);
+                        collidePair(world, a, b);
+                        AXRONE_PHASE_CLOSE(collideScope);
+                    }
+                }
+            }
         }
     }
     AXRONE_PHASE_CLOSE(pairLoopScope);
