@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-25T13:09:43.921Z",
+  "generatedAt": "2026-11-26T18:02:34.629Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -1676,7 +1676,12 @@
         "PropertyTypeId",
         "PropertyTypeReference",
         "QueryCache",
+        "QueryChunkCallback",
+        "QueryComponentTuple",
+        "QueryForEachCallback",
+        "QueryPoolTuple",
         "QueryResult",
+        "QueryView",
         "RenderMutationClock",
         "ScriptDecoratorOptions",
         "ScriptMetadata",
@@ -1797,7 +1802,12 @@
             "PropertyMetadata",
             "PropertyTypeId",
             "PropertyTypeReference",
+            "QueryChunkCallback",
+            "QueryComponentTuple",
+            "QueryForEachCallback",
+            "QueryPoolTuple",
             "QueryResult",
+            "QueryView",
             "RenderMutationClock",
             "ScriptDecoratorOptions",
             "ScriptMetadata",
@@ -2076,7 +2086,12 @@
             "PropertyTypeId",
             "PropertyTypeReference",
             "QueryCache",
+            "QueryChunkCallback",
+            "QueryComponentTuple",
+            "QueryForEachCallback",
+            "QueryPoolTuple",
             "QueryResult",
+            "QueryView",
             "RenderMutationClock",
             "ScriptDecoratorOptions",
             "ScriptMetadata",
@@ -3296,7 +3311,9 @@
         "sampleNormalInRange",
         "sampleStandardNormal",
         "sampleUniform",
-        "sampleUniformRange"
+        "sampleUniformRange",
+        "writeRowMajorTRSMatrix",
+        "writeRowMajorTRSMatrixEuler"
       ],
       "typeExports": [
         "BrandedNumber",
@@ -9580,6 +9597,8 @@
         "applyTerrainFoliageDensityStamp",
         "applyTerrainSplatBrushStamp",
         "buildTerrainFoliageBatchMesh",
+        "buildTerrainFoliageInstanceChunks",
+        "buildTerrainFoliageInstanceMatrices",
         "buildTerrainMesh",
         "createTerrainFoliageCardMesh",
         "createTerrainFoliageDensityBuffer",
@@ -9618,9 +9637,13 @@
         "TerrainBrushOptions",
         "TerrainBrushStamp",
         "TerrainDescriptor",
+        "TerrainFoliageBatchOptions",
+        "TerrainFoliageChunk",
+        "TerrainFoliageChunkOptions",
         "TerrainFoliageDensityStamp",
         "TerrainFoliageInstance",
         "TerrainFoliageLayer",
+        "TerrainFoliageMatrixOptions",
         "TerrainFoliageScatterOptions",
         "TerrainFoliageSourceMesh",
         "TerrainHeightfieldSource",
@@ -9676,6 +9699,7 @@
             "TerrainBrushKind",
             "TerrainBrushOptions",
             "TerrainDescriptor",
+            "TerrainFoliageChunk",
             "TerrainFoliageInstance",
             "TerrainFoliageLayer",
             "TerrainHeightfieldSource",
@@ -16921,6 +16945,16 @@
     },
     {
       "name": "buildTerrainFoliageBatchMesh",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "buildTerrainFoliageInstanceChunks",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "buildTerrainFoliageInstanceMatrices",
       "package": "@axrone/terrain",
       "kind": "const"
     },
@@ -32990,6 +33024,16 @@
       "kind": "unknown"
     },
     {
+      "name": "QueryChunkCallback",
+      "package": "@axrone/ecs-runtime",
+      "kind": "type"
+    },
+    {
+      "name": "QueryComponentTuple",
+      "package": "@axrone/ecs-runtime",
+      "kind": "type"
+    },
+    {
       "name": "QueryFactory",
       "package": "@axrone/render-webgl2",
       "kind": "unknown"
@@ -33005,6 +33049,11 @@
       "kind": "interface"
     },
     {
+      "name": "QueryForEachCallback",
+      "package": "@axrone/ecs-runtime",
+      "kind": "type"
+    },
+    {
       "name": "QueryHandle",
       "package": "@axrone/render-webgl2",
       "kind": "unknown"
@@ -33023,11 +33072,21 @@
       "name": "QueryKind",
       "package": "@axrone/scene-3d",
       "kind": "unknown"
+    },
+    {
+      "name": "QueryPoolTuple",
+      "package": "@axrone/ecs-runtime",
+      "kind": "type"
     },
     {
       "name": "QueryResult",
       "package": "@axrone/ecs-runtime",
       "kind": "type"
+    },
+    {
+      "name": "QueryView",
+      "package": "@axrone/ecs-runtime",
+      "kind": "interface"
     },
     {
       "name": "Queue",
@@ -41885,6 +41944,21 @@
       "kind": "unknown"
     },
     {
+      "name": "TerrainFoliageBatchOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "TerrainFoliageChunk",
+      "package": "@axrone/terrain",
+      "kind": "unknown"
+    },
+    {
+      "name": "TerrainFoliageChunkOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
       "name": "TerrainFoliageDensityStamp",
       "package": "@axrone/terrain",
       "kind": "interface"
@@ -41898,6 +41972,11 @@
       "name": "TerrainFoliageLayer",
       "package": "@axrone/terrain",
       "kind": "unknown"
+    },
+    {
+      "name": "TerrainFoliageMatrixOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "TerrainFoliageScatterOptions",
@@ -45015,6 +45094,16 @@
       "kind": "unknown"
     },
     {
+      "name": "writeRowMajorTRSMatrix",
+      "package": "@axrone/numeric",
+      "kind": "const"
+    },
+    {
+      "name": "writeRowMajorTRSMatrixEuler",
+      "package": "@axrone/numeric",
+      "kind": "const"
+    },
+    {
       "name": "writeU16BE",
       "package": "@axrone/hash",
       "kind": "function"
@@ -46709,7 +46798,19 @@
     {
       "name": "buildTerrainFoliageBatchMesh",
       "kind": "const",
-      "code": "declare const buildTerrainFoliageBatchMesh: (instances: readonly TerrainFoliageInstance[], sourceMesh?: TerrainFoliageSourceMesh) => TerrainMeshData;",
+      "code": "declare const buildTerrainFoliageBatchMesh: (instances: readonly TerrainFoliageInstance[], sourceMesh?: TerrainFoliageSourceMesh, options?: TerrainFoliageBatchOptions) => TerrainMeshData;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "buildTerrainFoliageInstanceChunks",
+      "kind": "const",
+      "code": "declare const buildTerrainFoliageInstanceChunks: (instances: readonly TerrainFoliageInstance[], options?: TerrainFoliageChunkOptions) => readonly TerrainFoliageChunk[];",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "buildTerrainFoliageInstanceMatrices",
+      "kind": "const",
+      "code": "declare const buildTerrainFoliageInstanceMatrices: (instances: readonly TerrainFoliageInstance[], options?: TerrainFoliageMatrixOptions) => Float32Array;",
       "package": "@axrone/terrain"
     },
     {
@@ -59345,7 +59446,7 @@
     {
       "name": "WorldQueryExecutionRuntime",
       "kind": "class",
-      "code": "declare class WorldQueryExecutionRuntime<R extends ComponentRegistry, TArchetypeId extends string = ArchetypeId> { constructor(_options: WorldQueryExecutionRuntimeOptions<R, TArchetypeId>); … }",
+      "code": "declare class WorldQueryExecutionRuntime<R extends ComponentRegistry, TArchetypeId extends string = ArchetypeId> { constructor(_options: WorldQueryExecutionRuntimeOptions<R, TArchetypeId>); get structureVersion(): number; invalidateStructure(): void; … }",
       "package": "@axrone/ecs-runtime"
     },
     {
@@ -59389,6 +59490,18 @@
       "kind": "enum",
       "code": "declare enum WrapMode { REPEAT = \"REPEAT\", CLAMP_TO_EDGE = \"CLAMP_TO_EDGE\", CLAMP_TO_BORDER = \"CLAMP_TO_BORDER\", MIRRORED_REPEAT = \"MIRRORED_REPEAT\" }",
       "package": "@axrone/render-webgl2"
+    },
+    {
+      "name": "writeRowMajorTRSMatrix",
+      "kind": "const",
+      "code": "declare const writeRowMajorTRSMatrix: (out: Float32Array | number[], offset: number, tx: number, ty: number, tz: number, qx: number, qy: number, qz: number, qw: number, sx: number, sy: number, sz: number) => void;",
+      "package": "@axrone/numeric"
+    },
+    {
+      "name": "writeRowMajorTRSMatrixEuler",
+      "kind": "const",
+      "code": "declare const writeRowMajorTRSMatrixEuler: (out: Float32Array | number[], offset: number, tx: number, ty: number, tz: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number) => void;",
+      "package": "@axrone/numeric"
     },
     {
       "name": "writeU16BE",
