@@ -113,7 +113,12 @@ export type {
     WorldEvents,
 } from './component-system/types/events';
 export type {
+    QueryChunkCallback,
+    QueryComponentTuple,
+    QueryForEachCallback,
+    QueryPoolTuple,
     QueryResult,
+    QueryView,
     System,
     SystemQuery,
 } from './component-system/types/system';

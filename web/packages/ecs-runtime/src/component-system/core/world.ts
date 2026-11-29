@@ -5,7 +5,12 @@ import type {
     ComponentInstance,
     ComponentConstructor,
 } from '../types/core';
-import type { QueryResult } from '../types/system';
+import type {
+    QueryChunkCallback,
+    QueryForEachCallback,
+    QueryResult,
+    QueryView,
+} from '../types/system';
 import type { EventKey } from '@axrone/event';
 import { OptimizedQueryCache } from '../../query/query-cache';
 import { WorldQueryRuntime } from '../../query/world-query-runtime';
@@ -491,6 +496,70 @@ export class World<R extends ComponentRegistry> {
         }
     }
 
+    /**
+     * Zero-allocation iteration over all entities matching `components`.
+     * Returns the number of entities visited.
+     */
+    forEach<Q extends readonly (keyof R)[]>(
+        components: Q,
+        callback: QueryForEachCallback<R, Q>
+    ): number {
+        this._validateWorldState('forEach');
+
+        if (components.length === 0) {
+            throw new WorldError('Query must specify at least one component', 'forEach');
+        }
+
+        try {
+            return this._queryExecution.forEach(components, callback);
+        } catch (error) {
+            throw new WorldError(
+                'Query forEach execution failed',
+                'forEach',
+                error instanceof Error ? error : new Error(String(error))
+            );
+        }
+    }
+
+    /**
+     * Zero-allocation chunked iteration over matching archetype dense arrays.
+     * Returns the total number of entities visited.
+     */
+    forEachChunk<Q extends readonly (keyof R)[]>(
+        components: Q,
+        callback: QueryChunkCallback<R, Q>
+    ): number {
+        this._validateWorldState('forEachChunk');
+
+        if (components.length === 0) {
+            throw new WorldError('Query must specify at least one component', 'forEachChunk');
+        }
+
+        try {
+            return this._queryExecution.forEachChunk(components, callback);
+        } catch (error) {
+            throw new WorldError(
+                'Query forEachChunk execution failed',
+                'forEachChunk',
+                error instanceof Error ? error : new Error(String(error))
+            );
+        }
+    }
+
+    /**
+     * Creates a persistent, structure-cached {@link QueryView} for per-frame
+     * zero-allocation iteration.
+     */
+    createQuery<Q extends readonly (keyof R)[]>(...components: Q): QueryView<R, Q> {
+        this._validateWorldState('createQuery');
+
+        if (components.length === 0) {
+            throw new WorldError('Query must specify at least one component', 'createQuery');
+        }
+
+        return this._queryExecution.createQueryView(components);
+    }
+
     registerEntity(entityId: EntityId, entity: Entity): void {
         this._validateWorldState('registerEntity');
         this._validateEntity(entityId, 'registerEntity');
@@ -837,6 +906,7 @@ export class World<R extends ComponentRegistry> {
         }
 
         this._queryCache.invalidate();
+        this._queryExecution.invalidateStructure();
     }
 
     toString(): string {
