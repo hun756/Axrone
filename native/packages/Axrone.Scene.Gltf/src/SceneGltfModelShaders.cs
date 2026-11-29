@@ -4,12 +4,12 @@ using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// Built-in GLSL 330 core Material Contract v2 shaders (<c>gltf/toon-outline</c>,
+/// Built-in GLSL 330 core Material Contract model shaders (<c>gltf/toon-outline</c>,
 /// <c>gltf/hair</c>, <c>gltf/cloth</c>, <c>gltf/water</c>, <c>gltf/foliage</c>,
 /// <c>gltf/particle</c>, <c>gltf/decal</c>, <c>post-process/contract</c>,
 /// and <c>gltf/volume</c>).
 /// </summary>
-public static class SceneGltfShadersV2
+public static class SceneGltfModelShaders
 {
     /// <summary>Shader id of the toon outline pass companion shader.</summary>
     public const string ToonOutlineShaderName = "gltf/toon-outline";
@@ -30,7 +30,7 @@ public static class SceneGltfShadersV2
     /// <summary>Shader id of the raymarched volumetric model family.</summary>
     public const string VolumeShaderName = "gltf/volume";
 
-    private static readonly string[] V2BaseNames =
+    private static readonly string[] ModelBaseNames =
     [
         ToonOutlineShaderName,
         HairShaderName,
@@ -76,7 +76,7 @@ public static class SceneGltfShadersV2
 
     private static readonly FrozenDictionary<string, SceneShaderDefinition> Cache = BuildCache();
 
-    /// <summary>Ordered property catalog for a built-in V2 shader base name.</summary>
+    /// <summary>Ordered property catalog for a built-in model shader base name.</summary>
     public static ReadOnlySpan<SceneGltfShaderProperty> GetProperties(string baseName)
     {
         ArgumentNullException.ThrowIfNull(baseName);
@@ -85,16 +85,16 @@ public static class SceneGltfShadersV2
             : ReadOnlySpan<SceneGltfShaderProperty>.Empty;
     }
 
-    /// <summary>Checks whether a base shader id is one of the 9 built-in V2 shaders.</summary>
+    /// <summary>Checks whether a base shader id is one of the 9 built-in model shaders.</summary>
     /// <param name="id">Shader id to classify, with or without a variant suffix.</param>
-    /// <param name="baseName">The matched V2 base shader id, or <see langword="null"/> when unmatched.</param>
-    /// <returns><see langword="true"/> when <paramref name="id"/> belongs to a built-in V2 shader family.</returns>
+    /// <param name="baseName">The matched model base shader id, or <see langword="null"/> when unmatched.</param>
+    /// <returns><see langword="true"/> when <paramref name="id"/> belongs to a built-in model shader family.</returns>
     public static bool TryClassify(string id, [NotNullWhen(true)] out string? baseName)
     {
         ArgumentNullException.ThrowIfNull(id);
-        for (int i = 0; i < V2BaseNames.Length; i++)
+        for (int i = 0; i < ModelBaseNames.Length; i++)
         {
-            string candidate = V2BaseNames[i];
+            string candidate = ModelBaseNames[i];
             if (string.Equals(id, candidate, StringComparison.Ordinal) ||
                 (id.Length > candidate.Length &&
                     id.StartsWith(candidate, StringComparison.Ordinal) &&
@@ -109,11 +109,11 @@ public static class SceneGltfShadersV2
         return false;
     }
 
-    /// <summary>Resolves a built-in V2 shader definition by base id or variant suffix.</summary>
+    /// <summary>Resolves a built-in model shader definition by base id or variant suffix.</summary>
     /// <param name="id">Shader id, optionally carrying <c>/blend</c> or <c>/double-sided</c> variants.</param>
     /// <param name="names">Name table used when interning uniform and attribute names; <see langword="null"/> takes the shared cache.</param>
     /// <param name="definition">The resolved shader definition when this method returns <see langword="true"/>.</param>
-    /// <returns><see langword="true"/> when <paramref name="id"/> resolves to a built-in V2 shader.</returns>
+    /// <returns><see langword="true"/> when <paramref name="id"/> resolves to a built-in model shader.</returns>
     public static bool TryCreate(
         string id,
         SceneNameTable? names,
@@ -154,9 +154,9 @@ public static class SceneGltfShadersV2
     private static FrozenDictionary<string, SceneShaderDefinition> BuildCache()
     {
         var cache = new Dictionary<string, SceneShaderDefinition>(StringComparer.Ordinal);
-        for (int i = 0; i < V2BaseNames.Length; i++)
+        for (int i = 0; i < ModelBaseNames.Length; i++)
         {
-            string baseName = V2BaseNames[i];
+            string baseName = ModelBaseNames[i];
             cache.Add(baseName, CreateCore(baseName, baseName, blend: false, doubleSided: false, names: null));
             for (int variant = 1; variant < 4; variant++)
             {
@@ -454,7 +454,7 @@ public static class SceneGltfShadersV2
     {
         var map = new Dictionary<string, SceneGltfShaderProperty[]>(StringComparer.Ordinal);
         map[ToonOutlineShaderName] = BuildOutlineProperties();
-        map[HairShaderName] = BuildSurfaceV2Properties(
+        map[HairShaderName] = BuildSurfaceModelProperties(
             MatFrag("_HairSpecularShift", SceneGltfShaderPropertyType.Float),
             MatFrag("_HairSecondaryShift", SceneGltfShaderPropertyType.Float),
             MatFrag("_HairPrimaryColor", SceneGltfShaderPropertyType.Vec3),
@@ -462,13 +462,13 @@ public static class SceneGltfShadersV2
             MatFrag("_HairRoughness", SceneGltfShaderPropertyType.Float),
             MatFrag("_HairScatterColor", SceneGltfShaderPropertyType.Vec3),
             MatFrag("_HairStrandDirection", SceneGltfShaderPropertyType.Vec3));
-        map[ClothShaderName] = BuildSurfaceV2Properties(
+        map[ClothShaderName] = BuildSurfaceModelProperties(
             MatFrag("_ClothFuzzColor", SceneGltfShaderPropertyType.Vec3),
             MatFrag("_ClothFuzzRoughness", SceneGltfShaderPropertyType.Float),
             MatFrag("_ClothSheenScale", SceneGltfShaderPropertyType.Float),
             MatFrag("_SubsurfaceFactor", SceneGltfShaderPropertyType.Float),
             MatFrag("_SubsurfaceColorFactor", SceneGltfShaderPropertyType.Vec3));
-        map[WaterShaderName] = BuildSurfaceV2Properties(
+        map[WaterShaderName] = BuildSurfaceModelProperties(
             MatBoth("_WaterWaveAmplitude", SceneGltfShaderPropertyType.Float),
             MatBoth("_WaterWaveFrequency", SceneGltfShaderPropertyType.Float),
             MatBoth("_WaterWaveSpeed", SceneGltfShaderPropertyType.Float),
@@ -478,27 +478,27 @@ public static class SceneGltfShadersV2
             MatFrag("_WaterRippleSpeed", SceneGltfShaderPropertyType.Float),
             MatFrag("_WaterFoamColor", SceneGltfShaderPropertyType.Vec3),
             MatFrag("_WaterFoamThreshold", SceneGltfShaderPropertyType.Float));
-        map[FoliageShaderName] = BuildSurfaceV2Properties(
+        map[FoliageShaderName] = BuildSurfaceModelProperties(
             MatBoth("_WindStrength", SceneGltfShaderPropertyType.Float),
             MatBoth("_WindSpeed", SceneGltfShaderPropertyType.Float),
             MatBoth("_WindTurbulence", SceneGltfShaderPropertyType.Float),
             MatFrag("_FoliageTranslucency", SceneGltfShaderPropertyType.Float),
             MatFrag("_SubsurfaceColorFactor", SceneGltfShaderPropertyType.Vec3),
             MatFrag("_FoliageSubsurfacePower", SceneGltfShaderPropertyType.Float));
-        map[ParticleShaderName] = BuildSurfaceV2Properties(
+        map[ParticleShaderName] = BuildSurfaceModelProperties(
             MatFrag("_ParticleSoftness", SceneGltfShaderPropertyType.Float),
             MatFrag("_FlipbookProgress", SceneGltfShaderPropertyType.Float),
             MatFrag("_ParticleAdditiveMix", SceneGltfShaderPropertyType.Float));
-        map[DecalShaderName] = BuildSurfaceV2Properties(
+        map[DecalShaderName] = BuildSurfaceModelProperties(
             MatFrag("_DecalBlend", SceneGltfShaderPropertyType.Float),
             MatFrag("_DecalAngleFade", SceneGltfShaderPropertyType.Float));
-        map[PostProcessShaderName] = BuildSurfaceV2Properties(
+        map[PostProcessShaderName] = BuildSurfaceModelProperties(
             MatFrag("_PostTintColor", SceneGltfShaderPropertyType.Vec3),
             MatFrag("_PostVignetteIntensity", SceneGltfShaderPropertyType.Float),
             MatFrag("_PostSaturation", SceneGltfShaderPropertyType.Float),
             MatFrag("_PostContrast", SceneGltfShaderPropertyType.Float),
             MatFrag("_PostBlendFactor", SceneGltfShaderPropertyType.Float));
-        map[VolumeShaderName] = BuildSurfaceV2Properties(
+        map[VolumeShaderName] = BuildSurfaceModelProperties(
             MatFrag("_VolumeDensity", SceneGltfShaderPropertyType.Float),
             MatFrag("_VolumeAbsorption", SceneGltfShaderPropertyType.Float),
             MatFrag("_VolumeScatterColor", SceneGltfShaderPropertyType.Vec3),
@@ -515,7 +515,7 @@ public static class SceneGltfShadersV2
         return [.. list];
     }
 
-    private static SceneGltfShaderProperty[] BuildSurfaceV2Properties(params SceneGltfShaderProperty[] extra)
+    private static SceneGltfShaderProperty[] BuildSurfaceModelProperties(params SceneGltfShaderProperty[] extra)
     {
         var list = new List<SceneGltfShaderProperty>(96);
         AppendCommonProperties(list);

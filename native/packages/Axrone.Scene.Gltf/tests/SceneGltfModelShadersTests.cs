@@ -4,7 +4,7 @@ using Axrone.Scene.Assets;
 using FluentAssertions;
 using Xunit;
 
-public sealed class SceneGltfShadersV2Tests
+public sealed class SceneGltfModelShadersTests
 {
     [Theory]
     [InlineData("gltf/toon-outline")]
@@ -16,7 +16,7 @@ public sealed class SceneGltfShadersV2Tests
     [InlineData("gltf/decal")]
     [InlineData("post-process/contract")]
     [InlineData("gltf/volume")]
-    public void TryCreate_ResolvesAllBuiltInV2ShadersAndVariants(string shaderId)
+    public void TryCreate_ResolvesAllBuiltInModelShadersAndVariants(string shaderId)
     {
         SceneGltfShaders.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
         shader!.VertexSource.Should().Contain("#version 330 core");
@@ -33,12 +33,12 @@ public sealed class SceneGltfShadersV2Tests
     [Fact]
     public void VolumeShader_DeclaresRaymarchUniforms()
     {
-        SceneGltfShadersV2.TryClassify("gltf/volume", out string? baseName).Should().BeTrue();
+        SceneGltfModelShaders.TryClassify("gltf/volume", out string? baseName).Should().BeTrue();
         baseName.Should().Be("gltf/volume");
-        SceneGltfShadersV2.TryClassify("gltf/volume/blend", out baseName).Should().BeTrue();
+        SceneGltfModelShaders.TryClassify("gltf/volume/blend", out baseName).Should().BeTrue();
         baseName.Should().Be("gltf/volume");
 
-        ReadOnlySpan<SceneGltfShaderProperty> properties = SceneGltfShadersV2.GetProperties("gltf/volume");
+        ReadOnlySpan<SceneGltfShaderProperty> properties = SceneGltfModelShaders.GetProperties("gltf/volume");
         properties.ToArray().Select(property => property.Name).Should().Contain(
             ["_VolumeDensity", "_VolumeAbsorption", "_VolumeScatterColor", "_VolumeAnisotropy"]);
         properties.ToArray().Single(property => property.Name == "_VolumeScatterColor").Type
@@ -50,8 +50,8 @@ public sealed class SceneGltfShadersV2Tests
     [Fact]
     public void VolumeShader_EmitsBeerLambertAndHenyeyGreensteinRaymarch()
     {
-        SceneGltfShadersV2.TryCreate(
-            SceneGltfShadersV2.VolumeShaderName,
+        SceneGltfModelShaders.TryCreate(
+            SceneGltfModelShaders.VolumeShaderName,
             names: null,
             out SceneShaderDefinition? shader).Should().BeTrue();
 
@@ -73,8 +73,8 @@ public sealed class SceneGltfShadersV2Tests
     [Fact]
     public void VolumeShader_AuthorsDepthTestFrontCullAndBlendDefaults()
     {
-        SceneGltfShadersV2.TryCreate(
-            SceneGltfShadersV2.VolumeShaderName,
+        SceneGltfModelShaders.TryCreate(
+            SceneGltfModelShaders.VolumeShaderName,
             names: null,
             out SceneShaderDefinition? shader).Should().BeTrue();
 
@@ -82,8 +82,8 @@ public sealed class SceneGltfShadersV2Tests
         shader.Cull.Should().BeTrue();
         shader.Blend.Should().BeTrue();
 
-        SceneGltfShadersV2.TryCreate(
-            SceneGltfShaders.ResolveVariantId(SceneGltfShadersV2.VolumeShaderName, blend: false, doubleSided: true),
+        SceneGltfModelShaders.TryCreate(
+            SceneGltfShaders.ResolveVariantId(SceneGltfModelShaders.VolumeShaderName, blend: false, doubleSided: true),
             names: null,
             out SceneShaderDefinition? doubleSided).Should().BeTrue();
         doubleSided!.Cull.Should().BeFalse();
@@ -91,7 +91,7 @@ public sealed class SceneGltfShadersV2Tests
     }
 
     [Fact]
-    public void Properties_V2UniformsAreKnownToImporter()
+    public void Properties_ModelUniformsAreKnownToImporter()
     {
         SceneGltfShaderProperties.IsKnownMaterialProperty("_HairSpecularShift").Should().BeTrue();
         SceneGltfShaderProperties.IsKnownMaterialProperty("_ClothFuzzColor").Should().BeTrue();

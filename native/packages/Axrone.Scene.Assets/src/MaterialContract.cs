@@ -2,7 +2,7 @@ namespace Axrone.Scene.Assets;
 
 using System.Collections.Frozen;
 
-/// <summary>Render domain targeted by a Material Contract v2 definition.</summary>
+/// <summary>Render domain targeted by a Material Contract definition.</summary>
 public enum MaterialDomainId : byte
 {
     Surface = 0,
@@ -11,7 +11,7 @@ public enum MaterialDomainId : byte
     Volume = 3
 }
 
-/// <summary>Canonical Material Contract v2 model families.</summary>
+/// <summary>Canonical Material Contract model families.</summary>
 public enum MaterialModelId : byte
 {
     Pbr = 0,
@@ -52,8 +52,8 @@ public enum MaterialStageId : byte
     Fragment = 1
 }
 
-/// <summary>Material Contract v2 Output Slot specification on Material Root.</summary>
-public sealed record MaterialOutputSlotV2(
+/// <summary>Material Contract Output Slot specification on Material Root.</summary>
+public sealed record MaterialOutputSlot(
     string Key,
     string Label,
     MaterialStageId Stage,
@@ -66,8 +66,8 @@ public sealed record MaterialOutputSlotV2(
     bool Advanced = false,
     MaterialCapabilityStatus Capability = MaterialCapabilityStatus.Supported);
 
-/// <summary>Material Contract v2 pass plan entry.</summary>
-public sealed record MaterialPassPlanEntryV2(
+/// <summary>Material Contract pass plan entry.</summary>
+public sealed record MaterialPassPlanEntry(
     string Id,
     string Phase,
     string? ShaderId = null,
@@ -79,14 +79,14 @@ public sealed record MaterialPassPlanEntryV2(
     string? EnabledWhenUniformNonZero = null);
 
 /// <summary>Capability verdict across all three Render Profiles.</summary>
-public sealed record MaterialProfileCapabilitiesV2(
+public sealed record MaterialProfileCapabilities(
     MaterialCapabilityStatus WebGl2Standard,
     MaterialCapabilityStatus WebGl2Minimal,
     MaterialCapabilityStatus Native,
     string Notes);
 
-/// <summary>Single-source native definition of one Material Contract v2 model.</summary>
-public sealed record MaterialModelDefinitionV2(
+/// <summary>Single-source native definition of one Material Contract model.</summary>
+public sealed record MaterialModelDefinition(
     MaterialModelId ModelId,
     string Id,
     string Label,
@@ -94,16 +94,16 @@ public sealed record MaterialModelDefinitionV2(
     SceneMaterialShadingModel ShadingModel,
     string DefaultShaderId,
     string DefaultTemplateId,
-    IReadOnlyList<MaterialOutputSlotV2> OutputSlots,
-    IReadOnlyList<MaterialPassPlanEntryV2> PassPlan,
-    MaterialProfileCapabilitiesV2 Capabilities);
+    IReadOnlyList<MaterialOutputSlot> OutputSlots,
+    IReadOnlyList<MaterialPassPlanEntry> PassPlan,
+    MaterialProfileCapabilities Capabilities);
 
 /// <summary>
-/// AOT-safe single-source definition of one Material Contract v2 render domain.
+/// AOT-safe single-source definition of one Material Contract render domain.
 /// Carries the domain-level offset execution capability so callers never have to
 /// probe the model slot tables to learn whether a domain can offset at all.
 /// </summary>
-public sealed record MaterialDomainDefinitionV2(
+public sealed record MaterialDomainDefinition(
     MaterialDomainId DomainId,
     string Id,
     string Label,
@@ -111,39 +111,39 @@ public sealed record MaterialDomainDefinitionV2(
     MaterialModelId? DefaultModelId,
     bool SupportsVertexOffset,
     bool SupportsDepthOffset,
-    MaterialProfileCapabilitiesV2 Capabilities);
+    MaterialProfileCapabilities Capabilities);
 
 /// <summary>
-/// AOT-safe single-source Material Contract v2 registry mirroring
-/// <c>@axrone/render-core/material-contract-v2</c> across native C# engine packages and Native Editor.
+/// AOT-safe single-source Material Contract registry mirroring
+/// <c>@axrone/render-core/material-contract</c> across native C# engine packages and Native Editor.
 /// </summary>
-public static class MaterialContractV2
+public static class MaterialContract
 {
     /// <summary>Schema/contract version identifier.</summary>
     public const int ContractVersion = 2;
 
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> StandardPbrSlots = BuildPbrSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> UnlitSlots = BuildUnlitSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> ToonSlots = BuildToonSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> HairSlots = BuildHairSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> ClothSlots = BuildClothSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> WaterSlots = BuildWaterSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> FoliageSlots = BuildFoliageSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> SpriteSlots = BuildSpriteSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> ParticleSlots = BuildParticleSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> ComposableSlots = BuildComposableSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> DecalSlots = BuildDecalSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> PostProcessSlots = BuildPostProcessSlots();
-    private static readonly IReadOnlyList<MaterialOutputSlotV2> VolumeSlots = BuildVolumeSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> StandardPbrSlots = BuildPbrSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> UnlitSlots = BuildUnlitSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> ToonSlots = BuildToonSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> HairSlots = BuildHairSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> ClothSlots = BuildClothSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> WaterSlots = BuildWaterSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> FoliageSlots = BuildFoliageSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> SpriteSlots = BuildSpriteSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> ParticleSlots = BuildParticleSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> ComposableSlots = BuildComposableSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> DecalSlots = BuildDecalSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> PostProcessSlots = BuildPostProcessSlots();
+    private static readonly IReadOnlyList<MaterialOutputSlot> VolumeSlots = BuildVolumeSlots();
 
-    private static readonly MaterialPassPlanEntryV2[] StandardSurfacePassPlan =
+    private static readonly MaterialPassPlanEntry[] StandardSurfacePassPlan =
     [
         new("main", "default", Required: true),
         new("forward-add", "forward-add"),
         new("shadow-caster", "shadow-caster"),
     ];
 
-    private static readonly MaterialPassPlanEntryV2[] PbrSurfacePassPlan =
+    private static readonly MaterialPassPlanEntry[] PbrSurfacePassPlan =
     [
         .. StandardSurfacePassPlan,
         new(
@@ -163,7 +163,7 @@ public static class MaterialContractV2
             EnabledWhenUniformNonZero: "_SubsurfaceFactor"),
     ];
 
-    private static readonly MaterialModelDefinitionV2[] ModelList =
+    private static readonly MaterialModelDefinition[] ModelList =
     [
         new(
             MaterialModelId.Pbr,
@@ -337,7 +337,7 @@ public static class MaterialContractV2
                 "16-step volumetric raymarch, Beer-Lambert optical absorption, and phase scattering execute via gltf/volume.")),
     ];
 
-    private static readonly MaterialDomainDefinitionV2[] DomainList =
+    private static readonly MaterialDomainDefinition[] DomainList =
     [
         new(
             MaterialDomainId.Surface,
@@ -381,26 +381,26 @@ public static class MaterialContractV2
                 "Volumetric raymarch pass executes Beer-Lambert density and anisotropic scattering via gltf/volume.")),
     ];
 
-    private static readonly FrozenDictionary<MaterialDomainId, MaterialDomainDefinitionV2> DomainsByEnum =
+    private static readonly FrozenDictionary<MaterialDomainId, MaterialDomainDefinition> DomainsByEnum =
         DomainList.ToFrozenDictionary(static d => d.DomainId);
 
-    private static readonly FrozenDictionary<string, MaterialDomainDefinitionV2> DomainsById =
+    private static readonly FrozenDictionary<string, MaterialDomainDefinition> DomainsById =
         DomainList.ToFrozenDictionary(static d => d.Id, StringComparer.OrdinalIgnoreCase);
 
-    private static readonly FrozenDictionary<MaterialModelId, MaterialModelDefinitionV2> ModelsByEnum =
+    private static readonly FrozenDictionary<MaterialModelId, MaterialModelDefinition> ModelsByEnum =
         ModelList.ToFrozenDictionary(static m => m.ModelId);
 
-    private static readonly FrozenDictionary<string, MaterialModelDefinitionV2> ModelsById =
+    private static readonly FrozenDictionary<string, MaterialModelDefinition> ModelsById =
         ModelList.ToFrozenDictionary(static m => m.Id, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Ordered catalog of all 13 built-in Material Contract v2 models.</summary>
-    public static IReadOnlyList<MaterialModelDefinitionV2> Models => ModelList;
+    /// <summary>Ordered catalog of all 13 built-in Material Contract models.</summary>
+    public static IReadOnlyList<MaterialModelDefinition> Models => ModelList;
 
     /// <summary>Returns the definition for <paramref name="modelId"/>.</summary>
-    public static MaterialModelDefinitionV2 GetModel(MaterialModelId modelId) => ModelsByEnum[modelId];
+    public static MaterialModelDefinition GetModel(MaterialModelId modelId) => ModelsByEnum[modelId];
 
     /// <summary>Resolves a model definition by its lowercase wire identifier (e.g. "pbr", "post-process").</summary>
-    public static bool TryGetModel(string id, out MaterialModelDefinitionV2? model)
+    public static bool TryGetModel(string id, out MaterialModelDefinition? model)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -411,14 +411,14 @@ public static class MaterialContractV2
         return ModelsById.TryGetValue(id.Trim(), out model);
     }
 
-    /// <summary>Ordered catalog of the 4 Material Contract v2 render domains.</summary>
-    public static IReadOnlyList<MaterialDomainDefinitionV2> Domains => DomainList;
+    /// <summary>Ordered catalog of the 4 Material Contract render domains.</summary>
+    public static IReadOnlyList<MaterialDomainDefinition> Domains => DomainList;
 
     /// <summary>Returns the domain definition for <paramref name="domain"/>.</summary>
-    public static MaterialDomainDefinitionV2 GetDomain(MaterialDomainId domain) => DomainsByEnum[domain];
+    public static MaterialDomainDefinition GetDomain(MaterialDomainId domain) => DomainsByEnum[domain];
 
     /// <summary>Resolves a domain definition by its lowercase wire identifier (e.g. "surface", "post-process").</summary>
-    public static bool TryGetDomain(string id, out MaterialDomainDefinitionV2? domain)
+    public static bool TryGetDomain(string id, out MaterialDomainDefinition? domain)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -462,7 +462,7 @@ public static class MaterialContractV2
     /// Builds a domain capability row from <see cref="ResolveDomainCapability"/> instead of storing a
     /// second hand-typed matrix, so a domain can never report two different capability truths.
     /// </summary>
-    private static MaterialProfileCapabilitiesV2 DomainCapabilities(MaterialDomainId domain, string notes) =>
+    private static MaterialProfileCapabilities DomainCapabilities(MaterialDomainId domain, string notes) =>
         new(
             ResolveDomainCapability(domain, MaterialRenderProfileId.WebGl2Standard),
             ResolveDomainCapability(domain, MaterialRenderProfileId.WebGl2Minimal),
@@ -492,7 +492,7 @@ public static class MaterialContractV2
         MaterialModelId modelId,
         MaterialRenderProfileId profile)
     {
-        MaterialModelDefinitionV2 def = GetModel(modelId);
+        MaterialModelDefinition def = GetModel(modelId);
         return profile switch
         {
             MaterialRenderProfileId.WebGl2Standard => def.Capabilities.WebGl2Standard,
@@ -508,8 +508,8 @@ public static class MaterialContractV2
         string slotKey,
         MaterialRenderProfileId profile)
     {
-        MaterialModelDefinitionV2 def = GetModel(modelId);
-        MaterialOutputSlotV2? slot = null;
+        MaterialModelDefinition def = GetModel(modelId);
+        MaterialOutputSlot? slot = null;
         for (int i = 0; i < def.OutputSlots.Count; i++)
         {
             if (string.Equals(def.OutputSlots[i].Key, slotKey, StringComparison.Ordinal))
@@ -545,11 +545,11 @@ public static class MaterialContractV2
     /// <summary>Converts the model's Pass Plan into runtime <see cref="SceneMaterialPass"/> instances.</summary>
     public static SceneMaterialPass[] BuildPassesFromPlan(MaterialModelId modelId, string? primaryShaderOverride = null)
     {
-        MaterialModelDefinitionV2 def = GetModel(modelId);
+        MaterialModelDefinition def = GetModel(modelId);
         var passes = new SceneMaterialPass[def.PassPlan.Count];
         for (int i = 0; i < def.PassPlan.Count; i++)
         {
-            MaterialPassPlanEntryV2 entry = def.PassPlan[i];
+            MaterialPassPlanEntry entry = def.PassPlan[i];
             string? shaderId = entry.Phase == "default" && !string.IsNullOrWhiteSpace(primaryShaderOverride)
                 ? primaryShaderOverride
                 : entry.ShaderId ?? (entry.Phase == "default" ? def.DefaultShaderId : null);
@@ -585,7 +585,7 @@ public static class MaterialContractV2
         _ => MaterialRenderProfileId.WebGl2Standard
     };
 
-    private static MaterialOutputSlotV2 Slot(
+    private static MaterialOutputSlot Slot(
         string key,
         string label,
         MaterialStageId stage,
@@ -599,17 +599,17 @@ public static class MaterialContractV2
         MaterialCapabilityStatus capability = MaterialCapabilityStatus.Supported) =>
         new(key, label, stage, section, valueType, semantic, bindingKey, defaultValue, optional, advanced, capability);
 
-    private static MaterialOutputSlotV2 VertexOffsetSlot() =>
+    private static MaterialOutputSlot VertexOffsetSlot() =>
         Slot("vertexOffset", "Vertex Offset", MaterialStageId.Vertex, "vertex", "vec3", "vertex.offset",
             "_VertexOffset", "[0, 0, 0]", optional: true, capability: MaterialCapabilityStatus.Partial);
 
-    private static MaterialOutputSlotV2 DepthOffsetSlot(string section = "advanced") =>
+    private static MaterialOutputSlot DepthOffsetSlot(string section = "advanced") =>
         Slot("depthOffset", "Depth Offset", MaterialStageId.Fragment, section, "float", "fragment.depthOffset",
             "_DepthOffset", "0", optional: true, advanced: section == "advanced", capability: MaterialCapabilityStatus.Partial);
 
-    private static List<MaterialOutputSlotV2> BaseSurfaceSlots(bool includeNormal = true, bool includeOcclusion = true, bool includeOpacityMask = true)
+    private static List<MaterialOutputSlot> BaseSurfaceSlots(bool includeNormal = true, bool includeOcclusion = true, bool includeOpacityMask = true)
     {
-        var list = new List<MaterialOutputSlotV2>
+        var list = new List<MaterialOutputSlot>
         {
             Slot("baseColor", "Base Color", MaterialStageId.Fragment, "surface", "vec3", "surface.baseColor", "_BaseColorFactor", "[1, 1, 1]")
         };
@@ -632,9 +632,9 @@ public static class MaterialContractV2
         return list;
     }
 
-    private static MaterialOutputSlotV2[] BuildPbrSlots()
+    private static MaterialOutputSlot[] BuildPbrSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots();
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots();
         slots.Add(Slot("metallic", "Metallic", MaterialStageId.Fragment, "surface", "float", "surface.metallic", "_MetallicFactor", "0", optional: true));
         slots.Add(Slot("roughness", "Roughness", MaterialStageId.Fragment, "surface", "float", "surface.roughness", "_RoughnessFactor", "0.5", optional: true));
         slots.Add(Slot("clearcoat", "Clearcoat", MaterialStageId.Fragment, "advanced", "float", "pbr.clearcoat", "_ClearcoatFactor", "0", optional: true, advanced: true));
@@ -659,17 +659,17 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildUnlitSlots()
+    private static MaterialOutputSlot[] BuildUnlitSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots(includeNormal: false, includeOcclusion: false);
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots(includeNormal: false, includeOcclusion: false);
         slots.Add(DepthOffsetSlot());
         slots.Add(VertexOffsetSlot());
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildToonSlots()
+    private static MaterialOutputSlot[] BuildToonSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots();
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots();
         slots.Add(Slot("shadowColor", "Shadow Color", MaterialStageId.Fragment, "toon", "vec3", "toon.shadowColor", "_ShadowColor", "[0.16, 0.14, 0.24]", optional: true));
         slots.Add(Slot("shadowThreshold", "Shadow Threshold", MaterialStageId.Fragment, "toon", "float", "toon.shadowThreshold", "_ShadowThreshold", "0.52", optional: true));
         slots.Add(Slot("shadowSmoothness", "Shadow Smoothness", MaterialStageId.Fragment, "toon", "float", "toon.shadowSmoothness", "_ShadowSmoothness", "0.06", optional: true));
@@ -685,9 +685,9 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildHairSlots()
+    private static MaterialOutputSlot[] BuildHairSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots();
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots();
         slots.Add(Slot("roughness", "Roughness", MaterialStageId.Fragment, "surface", "float", "surface.roughness", "_RoughnessFactor", "0.38", optional: true));
         slots.Add(Slot("specularTint", "Primary Specular Tint", MaterialStageId.Fragment, "hair", "vec3", "hair.specularTint", "_HairSpecularTint", "[0.95, 0.85, 0.72]", optional: true));
         slots.Add(Slot("secondarySpecularTint", "Secondary Specular Tint", MaterialStageId.Fragment, "hair", "vec3", "hair.secondarySpecularTint", "_HairSecondarySpecularTint", "[0.75, 0.52, 0.36]", optional: true));
@@ -699,9 +699,9 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildClothSlots()
+    private static MaterialOutputSlot[] BuildClothSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots();
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots();
         slots.Add(Slot("roughness", "Roughness", MaterialStageId.Fragment, "surface", "float", "surface.roughness", "_RoughnessFactor", "0.75", optional: true));
         slots.Add(Slot("sheenColor", "Fuzz / Sheen Color", MaterialStageId.Fragment, "cloth", "vec3", "cloth.sheenColor", "_SheenColorFactor", "[0.85, 0.82, 0.9]", optional: true));
         slots.Add(Slot("sheenRoughness", "Fuzz Roughness", MaterialStageId.Fragment, "cloth", "float", "cloth.sheenRoughness", "_SheenRoughnessFactor", "0.55", optional: true));
@@ -712,9 +712,9 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildWaterSlots()
+    private static MaterialOutputSlot[] BuildWaterSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots(includeOcclusion: false, includeOpacityMask: false);
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots(includeOcclusion: false, includeOpacityMask: false);
         slots.Add(Slot("roughness", "Surface Roughness", MaterialStageId.Fragment, "surface", "float", "surface.roughness", "_RoughnessFactor", "0.08", optional: true));
         slots.Add(Slot("deepColor", "Deep Color", MaterialStageId.Fragment, "water", "vec3", "water.deepColor", "_WaterDeepColor", "[0.03, 0.16, 0.28]", optional: true));
         slots.Add(Slot("shallowColor", "Shallow Color", MaterialStageId.Fragment, "water", "vec3", "water.shallowColor", "_WaterShallowColor", "[0.12, 0.56, 0.64]", optional: true));
@@ -727,9 +727,9 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static MaterialOutputSlotV2[] BuildFoliageSlots()
+    private static MaterialOutputSlot[] BuildFoliageSlots()
     {
-        List<MaterialOutputSlotV2> slots = BaseSurfaceSlots();
+        List<MaterialOutputSlot> slots = BaseSurfaceSlots();
         slots.Add(Slot("roughness", "Roughness", MaterialStageId.Fragment, "surface", "float", "surface.roughness", "_RoughnessFactor", "0.65", optional: true));
         slots.Add(Slot("translucencyColor", "Translucency Color", MaterialStageId.Fragment, "foliage", "vec3", "foliage.translucencyColor", "_SubsurfaceColorFactor", "[0.48, 0.85, 0.28]", optional: true));
         slots.Add(Slot("translucencyStrength", "Translucency", MaterialStageId.Fragment, "foliage", "float", "foliage.translucency", "_SubsurfaceFactor", "0.55", optional: true));
@@ -740,7 +740,7 @@ public static class MaterialContractV2
         return [.. slots];
     }
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildSpriteSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildSpriteSlots() =>
     [
         ..BaseSurfaceSlots(includeNormal: false, includeOcclusion: false),
         Slot("uvScale", "UV Scale", MaterialStageId.Fragment, "sprite", "vec2", "sprite.uvScale", "_SpriteUvScale", "[1, 1]", optional: true),
@@ -748,7 +748,7 @@ public static class MaterialContractV2
         VertexOffsetSlot(),
     ];
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildParticleSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildParticleSlots() =>
     [
         ..BaseSurfaceSlots(includeNormal: false, includeOcclusion: false),
         Slot("softParticleFade", "Soft Edge Fade", MaterialStageId.Fragment, "particle", "float", "particle.softFade", "_ParticleSoftFade", "1", optional: true),
@@ -756,13 +756,13 @@ public static class MaterialContractV2
         VertexOffsetSlot(),
     ];
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildComposableSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildComposableSlots() =>
     [
         Slot("surfaceAttributes", "Surface Attributes", MaterialStageId.Fragment, "composable", "surfaceAttributes", "surface.attributes", "_SurfaceAttributes", optional: true),
         ..BuildPbrSlots(),
     ];
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildDecalSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildDecalSlots() =>
     [
         ..BaseSurfaceSlots(includeOcclusion: true, includeOpacityMask: true),
         Slot("metallic", "Metallic", MaterialStageId.Fragment, "surface", "float", "surface.metallic", "_MetallicFactor", "0", optional: true),
@@ -773,7 +773,7 @@ public static class MaterialContractV2
         VertexOffsetSlot(),
     ];
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildPostProcessSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildPostProcessSlots() =>
     [
         ..BaseSurfaceSlots(includeNormal: false, includeOcclusion: false, includeOpacityMask: false),
         Slot("postTintColor", "Grade Tint", MaterialStageId.Fragment, "post-process", "vec3", "postProcess.tintColor", "_PostTintColor", "[1, 1, 1]", optional: true),
@@ -784,7 +784,7 @@ public static class MaterialContractV2
         DepthOffsetSlot("post-process"),
     ];
 
-    private static IReadOnlyList<MaterialOutputSlotV2> BuildVolumeSlots() =>
+    private static IReadOnlyList<MaterialOutputSlot> BuildVolumeSlots() =>
     [
         Slot("vertexOffset", "Vertex Offset", MaterialStageId.Vertex, "vertex", "vec3", "vertex.offset",
             "_VertexOffset", "[0, 0, 0]", optional: true, capability: MaterialCapabilityStatus.Unsupported),

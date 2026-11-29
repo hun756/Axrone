@@ -5,11 +5,11 @@ using FluentAssertions;
 using Xunit;
 
 /// <summary>
-/// Locks the engine-owned ("external") uniform declarations every built-in Material Contract v2
+/// Locks the engine-owned ("external") uniform declarations every built-in Material Contract model
 /// shader must publish, so authored GLSL can read render target size, world object bounds, and the
 /// main directional light without the material having to supply them.
 /// </summary>
-public sealed class SceneGltfShaderV2ExternalUniformTests
+public sealed class SceneGltfModelShaderExternalUniformTests
 {
     private static readonly string[] ExternalUniforms =
     [
@@ -30,9 +30,9 @@ public sealed class SceneGltfShaderV2ExternalUniformTests
     [InlineData("gltf/decal")]
     [InlineData("post-process/contract")]
     [InlineData("gltf/volume")]
-    public void EveryBuiltInV2Shader_UniformCatalogCarriesEveryExternalUniform(string shaderId)
+    public void EveryBuiltInModelShader_UniformCatalogCarriesEveryExternalUniform(string shaderId)
     {
-        SceneGltfShadersV2.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
+        SceneGltfModelShaders.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
 
         shader!.Uniforms.Should().Contain(ExternalUniforms);
     }
@@ -42,9 +42,9 @@ public sealed class SceneGltfShaderV2ExternalUniformTests
     [InlineData("post-process/contract")]
     [InlineData("gltf/decal")]
     [InlineData("gltf/water")]
-    public void EveryBuiltInV2Shader_EmitsTypedExternalDeclarationsInFragmentStage(string shaderId)
+    public void EveryBuiltInModelShader_EmitsTypedExternalDeclarationsInFragmentStage(string shaderId)
     {
-        SceneGltfShadersV2.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
+        SceneGltfModelShaders.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
 
         string fragment = shader!.FragmentSource;
         fragment.Should().Contain("uniform vec2 _RenderTargetSize;");
@@ -60,7 +60,7 @@ public sealed class SceneGltfShaderV2ExternalUniformTests
     [InlineData("gltf/toon-outline")]
     public void VertexStage_ReceivesObjectBoundsButNotScreenOrLightState(string shaderId)
     {
-        SceneGltfShadersV2.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
+        SceneGltfModelShaders.TryCreate(shaderId, names: null, out SceneShaderDefinition? shader).Should().BeTrue();
 
         string vertex = shader!.VertexSource;
         vertex.Should().Contain("uniform vec3 _ObjectBoundsCenter;");
@@ -81,7 +81,7 @@ public sealed class SceneGltfShaderV2ExternalUniformTests
         SceneGltfShaderPropertyType expectedType,
         SceneGltfShaderScope expectedScope)
     {
-        SceneGltfShaderProperty[] properties = SceneGltfShadersV2.GetProperties(SceneGltfShadersV2.VolumeShaderName).ToArray();
+        SceneGltfShaderProperty[] properties = SceneGltfModelShaders.GetProperties(SceneGltfModelShaders.VolumeShaderName).ToArray();
 
         SceneGltfShaderProperty property = properties.Single(candidate => candidate.Name == name);
         property.Type.Should().Be(expectedType);
@@ -92,7 +92,7 @@ public sealed class SceneGltfShaderV2ExternalUniformTests
     [Fact]
     public void ObjectBounds_AreDeclaredInBothStagesSoVertexAndFragmentEffectsCanUseThem()
     {
-        SceneGltfShaderProperty[] properties = SceneGltfShadersV2.GetProperties(SceneGltfShadersV2.WaterShaderName).ToArray();
+        SceneGltfShaderProperty[] properties = SceneGltfModelShaders.GetProperties(SceneGltfModelShaders.WaterShaderName).ToArray();
 
         foreach (string name in new[] { "_ObjectBoundsCenter", "_ObjectBoundsSize" })
         {
