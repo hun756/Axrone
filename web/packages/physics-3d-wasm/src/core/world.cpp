@@ -1,8 +1,11 @@
 #include "core/world.h"
 
+#include "axrone/physics_wasm.h"
 #include "core/broadphase.h"
+#include "core/bvh4.h"
 #include "core/narrowphase.h"
 #include "core/polytope.h"
+#include "core/query.h"
 #include "core/solver.h"
 #include "platform/memory.h"
 #include "runtime/arena.h"
@@ -316,15 +319,60 @@ void integrateBodies(World& world, float dt, bool sleepEnabled) {
         }
 
         Transform& transform = world.transforms[i];
-        if ((flags & kBodyFreezePositionX) == 0) {
-            transform.px += velocity.x * dt;
+        const Vec3 prevPos = transformPosition(transform);
+        Vec3 disp(
+            (flags & kBodyFreezePositionX) == 0 ? velocity.x * dt : 0.0f,
+            (flags & kBodyFreezePositionY) == 0 ? velocity.y * dt : 0.0f,
+            (flags & kBodyFreezePositionZ) == 0 ? velocity.z * dt : 0.0f
+        );
+        if ((flags & AXRONE_PHYSICS_BODY_BULLET) != 0) {
+            const float distSq = lengthSq(disp);
+            if (distSq > 1e-10f) {
+                const float dist = sqrtf(distSq);
+                const Vec3 dir = disp * (1.0f / dist);
+                float supportRadius = 0.0f;
+                const int32_t slots = shapeSlots(body);
+                for (int32_t s = 0; s < slots; ++s) {
+                    const Shape& sh = body.shapes[s];
+                    float r = 0.0f;
+                    if (sh.kind == kShapeSphere) {
+                        r = sh.extents.x;
+                    } else if (sh.kind == kShapeBox) {
+                        r = sh.extents.x < sh.extents.y ? sh.extents.x : sh.extents.y;
+                        r = r < sh.extents.z ? r : sh.extents.z;
+                    } else if (sh.kind == kShapeCapsule || sh.kind == kShapeCylinder || sh.kind == kShapeCone) {
+                        r = sh.extents.x;
+                    }
+                    if (r > supportRadius) {
+                        supportRadius = r;
+                    }
+                }
+                RayHit ccdHit;
+                if (raycastClosestExcludingBody(world, i, prevPos, dir, dist + supportRadius, ccdHit)) {
+                    float toiDist = ccdHit.t - supportRadius;
+                    if (toiDist < 0.0f) {
+                        toiDist = 0.0f;
+                    }
+                    if (toiDist < dist) {
+                        disp = dir * toiDist;
+                        const Vec3 hitNormal(ccdHit.nx, ccdHit.ny, ccdHit.nz);
+                        const float vn = dot(velocity, hitNormal);
+                        if (vn < 0.0f) {
+                            const float otherRest = (ccdHit.body >= 0 && ccdHit.body < world.highWater)
+                                ? world.bodies[ccdHit.body].restitution
+                                : 0.0f;
+                            const float restitution = body.restitution > otherRest ? body.restitution : otherRest;
+                            velocity -= hitNormal * ((1.0f + restitution) * vn);
+                            body.awake = 1;
+                            body.sleepTime = 0.0f;
+                        }
+                    }
+                }
+            }
         }
-        if ((flags & kBodyFreezePositionY) == 0) {
-            transform.py += velocity.y * dt;
-        }
-        if ((flags & kBodyFreezePositionZ) == 0) {
-            transform.pz += velocity.z * dt;
-        }
+        transform.px += disp.x;
+        transform.py += disp.y;
+        transform.pz += disp.z;
         integrateRotation(transform, angularVelocity, dt);
         refreshBodyRotation(world, i);
     }
@@ -511,8 +559,19 @@ bool World::init(Arena& arena, int32_t bodyCapacity, int32_t contactCapacity, Ve
     slotGen = allocateArray<uint16_t>(arena, maxBodies * kMaxShapesPerBody);
     sweepOrder = allocateArray<int32_t>(arena, maxBodies);
     sweepRecords = allocateArray<SweepRecord>(arena, maxBodies);
+    bvhNodeCapacity = maxBodies + 4;
+    bvhNodes = allocateArray<Bvh4Node>(arena, bvhNodeCapacity);
+    bvhItems = allocateArray<int32_t>(arena, maxBodies);
+    bvhNodeCount = 0;
+    bvhRoot = kBvh4Invalid;
+    bvhDirty = true;
     freeIds = allocateArray<int32_t>(arena, maxBodies);
     contacts = allocateArray<Contact>(arena, maxContacts);
+    solverContacts = allocateArray<SolverContact>(arena, maxContacts);
+    solverBatchCapacity = (maxContacts / 2) + 256;
+    solverBatches = allocateArray<SolverBatch4>(arena, solverBatchCapacity);
+    solverBatchOverflow = allocateArray<int32_t>(arena, maxContacts);
+    bodyColorMask = allocateArray<uint32_t>(arena, maxBodies);
     int32_t constraintCapacity = maxBodies * 2;
     if (constraintCapacity < 256) {
         constraintCapacity = 256;
@@ -520,6 +579,20 @@ bool World::init(Arena& arena, int32_t bodyCapacity, int32_t contactCapacity, Ve
     if (constraintCapacity > kMaxConstraints) {
         constraintCapacity = kMaxConstraints;
     }
+    const int32_t islandCapacity = maxContacts + constraintCapacity;
+    islandParent = allocateArray<int32_t>(arena, maxBodies);
+    islandRootToId = allocateArray<int32_t>(arena, maxBodies);
+    islandItem = allocateArray<int32_t>(arena, islandCapacity);
+    islandOffsets = allocateArray<int32_t>(arena, islandCapacity + 1);
+    islandOrdered = allocateArray<int32_t>(arena, islandCapacity);
+    islandCursor = allocateArray<int32_t>(arena, islandCapacity);
+    islandBatchStart = allocateArray<int32_t>(arena, islandCapacity);
+    islandBatchEnd = allocateArray<int32_t>(arena, islandCapacity);
+    islandOverflowStart = allocateArray<int32_t>(arena, islandCapacity);
+    islandOverflowEnd = allocateArray<int32_t>(arena, islandCapacity);
+    lastIslandCount = 0;
+    broadPairWorkerCap = maxContacts > 4096 ? maxContacts : 4096;
+    broadPairs = allocateArray<BroadPair>(arena, broadPairWorkerCap * 8);
     constraints = allocateArray<Constraint>(arena, constraintCapacity);
     constraintFreeIds = allocateArray<int32_t>(arena, constraintCapacity);
     static_assert(kMaxConstraints <= ((1 << 30) - 1) / 4, "suppressed pair table size must stay representable");
@@ -544,8 +617,14 @@ bool World::init(Arena& arena, int32_t bodyCapacity, int32_t contactCapacity, Ve
 
     if (transforms == nullptr || sleepTransforms == nullptr || velocities == nullptr || angularVelocities == nullptr ||
         packedContacts == nullptr || bodies == nullptr || slotGen == nullptr || sweepOrder == nullptr ||
-        sweepRecords == nullptr ||
-        freeIds == nullptr || contacts == nullptr || constraints == nullptr || constraintFreeIds == nullptr ||
+        sweepRecords == nullptr || bvhNodes == nullptr || bvhItems == nullptr ||
+        freeIds == nullptr || contacts == nullptr || solverContacts == nullptr ||
+        solverBatches == nullptr || solverBatchOverflow == nullptr || bodyColorMask == nullptr ||
+        islandParent == nullptr || islandRootToId == nullptr || islandItem == nullptr ||
+        islandOffsets == nullptr || islandOrdered == nullptr || islandCursor == nullptr ||
+        islandBatchStart == nullptr || islandBatchEnd == nullptr ||
+        islandOverflowStart == nullptr || islandOverflowEnd == nullptr || broadPairs == nullptr ||
+        constraints == nullptr || constraintFreeIds == nullptr ||
         suppressedKeys == nullptr ||
         cachePrev == nullptr || cacheNext == nullptr ||
         cachePrevUsed == nullptr || cacheNextUsed == nullptr ||

@@ -13,8 +13,15 @@
 namespace axrone::physics {
 
 class Arena;
+struct Bvh4Node;
 struct HullBuildScratch;
+struct JobSystem;
 struct NarrowphaseScratch;
+
+struct BroadPair {
+    int32_t a;
+    int32_t b;
+};
 
 struct World {
     bool initialized = false;
@@ -31,7 +38,7 @@ struct World {
     int32_t constraintFreeCount = 0;
     Vec3 gravity = {};
     int32_t allowSleep = 0;
-    int32_t boxManifoldPointCapRaw = 0; // zero means the default cap
+    int32_t boxManifoldPointCapRaw = 0; // zero means the default cap (4)
 
     Arena* bulkArena = nullptr;
     NarrowphaseScratch* narrowphaseScratch = nullptr;
@@ -51,8 +58,35 @@ struct World {
     ShapeBulk** shapeBulks = nullptr;
     int32_t* sweepOrder = nullptr;
     SweepRecord* sweepRecords = nullptr;
+    Bvh4Node* bvhNodes = nullptr;
+    int32_t* bvhItems = nullptr;
+    int32_t bvhNodeCount = 0;
+    int32_t bvhNodeCapacity = 0;
+    int32_t bvhRoot = 0x7FFFFFFF;
+    bool bvhDirty = true;
+    bool deferCacheStore = false;
+    JobSystem* jobSystem = nullptr;
     int32_t* freeIds = nullptr;
     Contact* contacts = nullptr;
+    SolverContact* solverContacts = nullptr;
+    SolverBatch4* solverBatches = nullptr;
+    int32_t solverBatchCapacity = 0;
+    int32_t* solverBatchOverflow = nullptr;
+    uint32_t* bodyColorMask = nullptr;
+    int32_t* islandParent = nullptr;
+    int32_t* islandRootToId = nullptr;
+    int32_t* islandItem = nullptr;
+    int32_t* islandOffsets = nullptr;
+    int32_t* islandOrdered = nullptr;
+    int32_t* islandCursor = nullptr;
+    int32_t* islandBatchStart = nullptr;
+    int32_t* islandBatchEnd = nullptr;
+    int32_t* islandOverflowStart = nullptr;
+    int32_t* islandOverflowEnd = nullptr;
+    int32_t lastIslandCount = 0;
+    BroadPair* broadPairs = nullptr;
+    int32_t broadPairWorkerCap = 0;
+    int32_t broadPairCounts[8] = {};
     Constraint* constraints = nullptr;
     int32_t* constraintFreeIds = nullptr;
     int32_t* suppressedKeys = nullptr;
@@ -276,7 +310,7 @@ struct World {
     uint64_t fingerprint() const;
 
     AXRONE_PHYSICS_INLINE int32_t boxManifoldPointCap() const {
-        return boxManifoldPointCapRaw == 0 ? 8 : boxManifoldPointCapRaw;
+        return boxManifoldPointCapRaw == 0 ? 4 : boxManifoldPointCapRaw;
     }
 
     void invalidateStats() {
