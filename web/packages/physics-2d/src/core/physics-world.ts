@@ -404,6 +404,8 @@ export class PhysicsWorld2D implements IPhysicsWorld2D {
         }
     }
 
+    private readonly _scratchDisp = { x: 0, y: 0 };
+
     private _updateBroadphase(): void {
         for (const [shapeId] of this._shapeStore.entries()) {
             const descriptor = this._shapeStore.getDescriptor(shapeId);
@@ -428,71 +430,71 @@ export class PhysicsWorld2D implements IPhysicsWorld2D {
             const existingProxy = this._shapeProxyMap.get(shapeId);
             if (existingProxy !== undefined) {
                 const prev = this._shapePreviousCenter.get(shapeId);
-                const displacement = {
-                    x: currentCenterX - (prev?.x ?? currentCenterX),
-                    y: currentCenterY - (prev?.y ?? currentCenterY),
-                };
-                this._broadphase.moveProxy(existingProxy, shapeAabb, displacement);
+                if (prev) {
+                    this._scratchDisp.x = currentCenterX - prev.x;
+                    this._scratchDisp.y = currentCenterY - prev.y;
+                    prev.x = currentCenterX;
+                    prev.y = currentCenterY;
+                } else {
+                    this._scratchDisp.x = 0;
+                    this._scratchDisp.y = 0;
+                    this._shapePreviousCenter.set(shapeId, { x: currentCenterX, y: currentCenterY });
+                }
+                this._broadphase.moveProxy(existingProxy, shapeAabb, this._scratchDisp);
             } else {
                 const proxyId = this._broadphase.createProxy(shapeAabb, shapeId);
                 this._shapeProxyMap.set(shapeId, proxyId);
+                this._shapePreviousCenter.set(shapeId, { x: currentCenterX, y: currentCenterY });
             }
-            this._shapePreviousCenter.set(shapeId, { x: currentCenterX, y: currentCenterY });
         }
     }
 
     private _detectCollisions(): void {
         const candidatePairs: Array<{ shapeIdA: ShapeId; shapeIdB: ShapeId }> = [];
-        const visitedPairs = new Set<number>();
+        const broadphase = this._broadphase;
+        const shapeStore = this._shapeStore;
+        const bodyManager = this._bodyManager;
+        const shapeManager = this._shapeManager;
+        const hasJoints = this._jointCollisionCounts.size > 0;
+        const jointCollisionCounts = this._jointCollisionCounts;
 
         for (const [shapeIdA, proxyIdA] of this._shapeProxyMap) {
-            const aabbA = this._broadphase.getAABB(proxyIdA);
+            const descriptorA = shapeStore.getDescriptor(shapeIdA);
+            if (!descriptorA) continue;
+            const bodyIdA = descriptorA.bodyId;
+            const typeA = bodyManager.getBodyType(bodyIdA);
+            const filterA = shapeManager.getShapeFilter(shapeIdA);
+            const catA = filterA.categoryBits;
+            const maskA = filterA.maskBits;
 
-            this._broadphase.query((proxyIdB: number) => {
-                if (proxyIdB === proxyIdA) return true;
+            broadphase.queryByProxy(proxyIdA, (proxyIdB: number) => {
+                if (proxyIdB <= proxyIdA) return true;
 
-                const shapeIdB = this._broadphase.getUserData(proxyIdB);
+                const shapeIdB = broadphase.getUserData(proxyIdB);
                 if (!shapeIdB) return true;
 
-                const descriptorA = this._shapeStore.getDescriptor(shapeIdA);
-                const descriptorB = this._shapeStore.getDescriptor(shapeIdB);
-                if (!descriptorA || !descriptorB) return true;
-                if (descriptorA.bodyId === descriptorB.bodyId) return true;
+                const descriptorB = shapeStore.getDescriptor(shapeIdB);
+                if (!descriptorB) return true;
+                const bodyIdB = descriptorB.bodyId;
+                if (bodyIdA === bodyIdB) return true;
 
-                const typeA = this._bodyManager.getBodyType(descriptorA.bodyId);
-                const typeB = this._bodyManager.getBodyType(descriptorB.bodyId);
-                if (typeA === 0 && typeB === 0) return true;
+                if (typeA === 0 && bodyManager.getBodyType(bodyIdB) === 0) return true;
 
-                // Apply collision filter bits
-                const filterA = this._shapeManager.getShapeFilter(shapeIdA);
-                const filterB = this._shapeManager.getShapeFilter(shapeIdB);
-                if (
-                    (filterA.categoryBits & filterB.maskBits) === 0 ||
-                    (filterB.categoryBits & filterA.maskBits) === 0
-                ) {
+                const filterB = shapeManager.getShapeFilter(shapeIdB);
+                if ((catA & filterB.maskBits) === 0 || (filterB.categoryBits & maskA) === 0) {
                     return true;
                 }
 
-                // collideConnected filter: skip pairs joined by a non-colliding constraint
-                // Early exit: when no joints exist, the index is empty — skip entirely.
-                if (this._jointCollisionCounts.size > 0) {
-                    const bodyPairKey = makeCollisionPairKey(
-                        descriptorA.bodyId as number,
-                        descriptorB.bodyId as number
-                    );
-                    if (this._jointCollisionCounts.has(bodyPairKey)) return true;
+                if (hasJoints) {
+                    const bodyPairKey = makeCollisionPairKey(bodyIdA as number, bodyIdB as number);
+                    if (jointCollisionCounts.has(bodyPairKey)) return true;
                 }
-
-                const pairKey = makeCollisionPairKey(shapeIdA as number, shapeIdB as number);
-
-                if (visitedPairs.has(pairKey)) return true;
-                visitedPairs.add(pairKey);
 
                 const lo = shapeIdA < shapeIdB ? shapeIdA : shapeIdB;
                 const hi = shapeIdA < shapeIdB ? shapeIdB : shapeIdA;
                 candidatePairs.push({ shapeIdA: lo, shapeIdB: hi });
                 return true;
-            }, aabbA);
+            });
         }
 
         this._processNarrowphase(candidatePairs);
