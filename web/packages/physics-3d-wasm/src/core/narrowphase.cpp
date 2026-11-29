@@ -140,7 +140,9 @@ void addContact(
             contact.impT1 = entry.impT1;
             contact.impT2 = entry.impT2;
         }
-        contact.cacheSlot = world.cacheStore(a, b, feature, contact.impN, contact.impT1, contact.impT2);
+        contact.cacheSlot = world.deferCacheStore
+            ? feature
+            : world.cacheStore(a, b, feature, contact.impN, contact.impT1, contact.impT2);
     }
 
     const Vec3 posA = worldPosition(world, a);
