@@ -457,25 +457,6 @@ export class PhysicsWorld3DNarrowphase {
         const hT1 = incHalf[(incFaceIdx + 1) % 3];
         const hT2 = incHalf[(incFaceIdx + 2) % 3];
 
-        const incVerts: IVec3Like[] = [
-            Vec3.add(incCenter, Vec3.add(
-                Vec3.multiplyScalar(incNormal, incFaceOffset),
-                Vec3.add(Vec3.multiplyScalar(incTangent1, -hT1), Vec3.multiplyScalar(incTangent2, -hT2))
-            )),
-            Vec3.add(incCenter, Vec3.add(
-                Vec3.multiplyScalar(incNormal, incFaceOffset),
-                Vec3.add(Vec3.multiplyScalar(incTangent1, hT1), Vec3.multiplyScalar(incTangent2, -hT2))
-            )),
-            Vec3.add(incCenter, Vec3.add(
-                Vec3.multiplyScalar(incNormal, incFaceOffset),
-                Vec3.add(Vec3.multiplyScalar(incTangent1, hT1), Vec3.multiplyScalar(incTangent2, hT2))
-            )),
-            Vec3.add(incCenter, Vec3.add(
-                Vec3.multiplyScalar(incNormal, incFaceOffset),
-                Vec3.add(Vec3.multiplyScalar(incTangent1, -hT1), Vec3.multiplyScalar(incTangent2, hT2))
-            )),
-        ];
-
         const refFaceDist = refSign * refHalf[bestDotA >= bestDotB ? bestA : bestB];
         const refNormalActual = isARef
             ? (Vec3.dot(normal, refAxes[bestA]) > 0 ? refAxes[bestA] : Vec3.negate(refAxes[bestA]))
@@ -489,23 +470,54 @@ export class PhysicsWorld3DNarrowphase {
         const refH1 = refHalf[refT1Idx];
         const refH2 = refHalf[refT2Idx];
 
-        let clipped = incVerts;
-        clipped = this.clipSegmentToLine(clipped, refT1, refCenter, refH1);
-        if (clipped.length < 2) return [];
-        clipped = this.clipSegmentToLine(clipped, Vec3.negate(refT1), refCenter, refH1);
-        if (clipped.length < 2) return [];
-        clipped = this.clipSegmentToLine(clipped, refT2, refCenter, refH2);
-        if (clipped.length < 2) return [];
-        clipped = this.clipSegmentToLine(clipped, Vec3.negate(refT2), refCenter, refH2);
-        if (clipped.length < 2) return [];
+        const bufA = this._clipBufA;
+        const bufB = this._clipBufB;
+        const incNx = incNormal.x * incFaceOffset, incNy = incNormal.y * incFaceOffset, incNz = incNormal.z * incFaceOffset;
+        const t1x = incTangent1.x * hT1, t1y = incTangent1.y * hT1, t1z = incTangent1.z * hT1;
+        const t2x = incTangent2.x * hT2, t2y = incTangent2.y * hT2, t2z = incTangent2.z * hT2;
+        const nt1x = -t1x, nt1y = -t1y, nt1z = -t1z;
+        const nt2x = -t2x, nt2y = -t2y, nt2z = -t2z;
+        const icx = incCenter.x, icy = incCenter.y, icz = incCenter.z;
+
+        bufA[0] = icx + (incNx + (nt1x + nt2x)); bufA[1] = icy + (incNy + (nt1y + nt2y)); bufA[2] = icz + (incNz + (nt1z + nt2z));
+        bufA[3] = icx + (incNx + (t1x + nt2x));  bufA[4] = icy + (incNy + (t1y + nt2y));  bufA[5] = icz + (incNz + (t1z + nt2z));
+        bufA[6] = icx + (incNx + (t1x + t2x));   bufA[7] = icy + (incNy + (t1y + t2y));   bufA[8] = icz + (incNz + (t1z + t2z));
+        bufA[9] = icx + (incNx + (nt1x + t2x));  bufA[10] = icy + (incNy + (nt1y + t2y)); bufA[11] = icz + (incNz + (nt1z + t2z));
+
+        const rcx = refCenter.x, rcy = refCenter.y, rcz = refCenter.z;
+        let clipCount = this.clipBufToPlane(bufA, 4, bufB, refT1.x, refT1.y, refT1.z, rcx, rcy, rcz, refH1);
+        if (clipCount < 2) return [];
+        clipCount = this.clipBufToPlane(
+            bufB, clipCount, bufA,
+            refT1.x === 0 ? 0 : -refT1.x, refT1.y === 0 ? 0 : -refT1.y, refT1.z === 0 ? 0 : -refT1.z,
+            rcx, rcy, rcz, refH1
+        );
+        if (clipCount < 2) return [];
+        clipCount = this.clipBufToPlane(bufA, clipCount, bufB, refT2.x, refT2.y, refT2.z, rcx, rcy, rcz, refH2);
+        if (clipCount < 2) return [];
+        clipCount = this.clipBufToPlane(
+            bufB, clipCount, bufA,
+            refT2.x === 0 ? 0 : -refT2.x, refT2.y === 0 ? 0 : -refT2.y, refT2.z === 0 ? 0 : -refT2.z,
+            rcx, rcy, rcz, refH2
+        );
+        if (clipCount < 2) return [];
 
         const result: { worldPointA: IVec3Like; worldPointB: IVec3Like; separation: number }[] = [];
-        const refFaceCenter = Vec3.add(refCenter, Vec3.multiplyScalar(refAxes[refFaceIdx], refFaceDist));
-        for (const pt of clipped) {
+        const refAxis = refAxes[refFaceIdx];
+        const rfcx = rcx + refAxis.x * refFaceDist;
+        const rfcy = rcy + refAxis.y * refFaceDist;
+        const rfcz = rcz + refAxis.z * refFaceDist;
+        const rnx = refNormalActual.x, rny = refNormalActual.y, rnz = refNormalActual.z;
+        const sepLimit = totalPen * 0.1 + PhysicsConstants.ALLOWED_PENETRATION;
+
+        for (let i = 0; i < clipCount; i++) {
             if (result.length >= 4) break;
-            const sep = Vec3.dot(Vec3.subtract(pt, refFaceCenter), refNormalActual);
-            if (sep <= totalPen * 0.1 + PhysicsConstants.ALLOWED_PENETRATION) {
-                const refPoint = Vec3.subtract(pt, Vec3.multiplyScalar(refNormalActual, sep));
+            const o = i * 3;
+            const px = bufA[o], py = bufA[o + 1], pz = bufA[o + 2];
+            const sep = (px - rfcx) * rnx + (py - rfcy) * rny + (pz - rfcz) * rnz;
+            if (sep <= sepLimit) {
+                const pt = { x: px, y: py, z: pz };
+                const refPoint = { x: px - rnx * sep, y: py - rny * sep, z: pz - rnz * sep };
                 result.push(isARef
                     ? { worldPointA: refPoint, worldPointB: pt, separation: sep }
                     : { worldPointA: pt, worldPointB: refPoint, separation: sep });
@@ -514,35 +526,51 @@ export class PhysicsWorld3DNarrowphase {
         return result;
     }
 
-    private clipSegmentToLine(
-        verts: IVec3Like[], planeNormal: IVec3Like, planePoint: IVec3Like, planeOffset: number
-    ): IVec3Like[] {
-        const out: IVec3Like[] = [];
-        const n = verts.length;
-        if (n < 2) return out;
+    private readonly _clipBufA = new Float64Array(48);
+    private readonly _clipBufB = new Float64Array(48);
+    private readonly _clipDs = new Float64Array(16);
 
-        const planeDot = Vec3.dot(planePoint, planeNormal) + planeOffset;
-        const ds: number[] = new Array(n);
+    private clipBufToPlane(
+        inBuf: Float64Array,
+        n: number,
+        outBuf: Float64Array,
+        nx: number, ny: number, nz: number,
+        px: number, py: number, pz: number,
+        planeOffset: number
+    ): number {
+        if (n < 2) return 0;
+        const planeDot = (px * nx + py * ny + pz * nz) + planeOffset;
+        const ds = this._clipDs;
         for (let i = 0; i < n; i++) {
-            ds[i] = Vec3.dot(verts[i], planeNormal) - planeDot;
+            const o = i * 3;
+            ds[i] = (inBuf[o] * nx + inBuf[o + 1] * ny + inBuf[o + 2] * nz) - planeDot;
         }
 
+        let outCount = 0;
         for (let i = 0; i < n; i++) {
-            const curr = verts[i];
-            const next = verts[(i + 1) % n];
+            const nextIdx = (i + 1) % n;
+            const co = i * 3;
+            const no = nextIdx * 3;
             const dc = ds[i];
-            const dn = ds[(i + 1) % n];
-            if (dc <= 0) out.push(curr);
-            if (dc * dn < 0) {
+            const dn = ds[nextIdx];
+            const cx = inBuf[co], cy = inBuf[co + 1], cz = inBuf[co + 2];
+            if (dc <= 0 && outCount < 16) {
+                const wo = outCount * 3;
+                outBuf[wo] = cx;
+                outBuf[wo + 1] = cy;
+                outBuf[wo + 2] = cz;
+                outCount++;
+            }
+            if (dc * dn < 0 && outCount < 16) {
                 const t = dc / (dc - dn);
-                out.push({
-                    x: curr.x + t * (next.x - curr.x),
-                    y: curr.y + t * (next.y - curr.y),
-                    z: curr.z + t * (next.z - curr.z),
-                });
+                const wo = outCount * 3;
+                outBuf[wo] = cx + t * (inBuf[no] - cx);
+                outBuf[wo + 1] = cy + t * (inBuf[no + 1] - cy);
+                outBuf[wo + 2] = cz + t * (inBuf[no + 2] - cz);
+                outCount++;
             }
         }
-        return out;
+        return outCount;
     }
 
     private capCap(dA: IShapeDescriptor3D, dB: IShapeDescriptor3D): ICollisionResult | null {
