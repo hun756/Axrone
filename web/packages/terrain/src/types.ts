@@ -53,9 +53,27 @@ export interface TerrainFoliageInstance {
     readonly x: number;
     readonly y: number;
     readonly z: number;
+    /** Unit surface normal at the instance's (x, z) sample point. */
+    readonly normalX?: number;
+    readonly normalY?: number;
+    readonly normalZ?: number;
     /** Yaw rotation in radians. */
     readonly rotationY: number;
     readonly scale: number;
+}
+
+/**
+ * Spatial chunk of foliage instance matrices ready for GPU instanced rendering
+ * (`drawElementsInstanced`) and per-chunk frustum culling.
+ */
+export interface TerrainFoliageChunk {
+    readonly chunkX: number;
+    readonly chunkZ: number;
+    readonly boundsMin: readonly [number, number, number];
+    readonly boundsMax: readonly [number, number, number];
+    readonly instanceCount: number;
+    /** 16 floats per instance (4x4 transform matrix). */
+    readonly matrices: Float32Array;
 }
 
 export interface TerrainDescriptor {

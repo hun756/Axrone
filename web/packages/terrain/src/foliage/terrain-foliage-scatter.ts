@@ -29,12 +29,19 @@ export interface TerrainFoliageScatterOptions {
     readonly seed: number;
 }
 
-const sampleSlopeDeg = (
+interface SurfaceSample {
+    readonly normalX: number;
+    readonly normalY: number;
+    readonly normalZ: number;
+    readonly slopeDeg: number;
+}
+
+const sampleSurfaceNormalAndSlope = (
     heightmap: TerrainHeightmap,
     descriptor: TerrainDescriptor,
     u: number,
     v: number
-): number => {
+): SurfaceSample => {
     // Merkezi fark ile yerel gradyan; adim bir grid hucresi.
     const step = 1 / (heightmap.resolution - 1);
     const left = heightmap.sampleHeight(u - step, v);
@@ -46,7 +53,14 @@ const sampleSlopeDeg = (
     const worldStepZ = 2 * step * descriptor.length;
     const slopeX = ((right - left) * descriptor.maxHeight) / worldStepX;
     const slopeZ = ((far - near) * descriptor.maxHeight) / worldStepZ;
-    return (Math.atan(Math.sqrt(slopeX * slopeX + slopeZ * slopeZ)) * 180) / Math.PI;
+    const gradientSq = slopeX * slopeX + slopeZ * slopeZ;
+    const invLen = 1 / Math.sqrt(gradientSq + 1);
+    return {
+        normalX: -slopeX * invLen,
+        normalY: invLen,
+        normalZ: -slopeZ * invLen,
+        slopeDeg: (Math.atan(Math.sqrt(gradientSq)) * 180) / Math.PI,
+    };
 };
 
 /**
@@ -95,17 +109,21 @@ export const scatterTerrainFoliage = ({
             continue;
         }
 
-        if (layer.maxSlopeDeg < 90) {
-            const slopeDeg = sampleSlopeDeg(heightmap, descriptor, u, v);
-            if (slopeDeg > layer.maxSlopeDeg) {
-                continue;
-            }
+        const needsSurfaceSample = layer.maxSlopeDeg < 90 || layer.alignToNormal;
+        const surface = needsSurfaceSample
+            ? sampleSurfaceNormalAndSlope(heightmap, descriptor, u, v)
+            : null;
+        if (surface && layer.maxSlopeDeg < 90 && surface.slopeDeg > layer.maxSlopeDeg) {
+            continue;
         }
 
         instances.push({
             x: (u - 0.5) * descriptor.width,
             y: heightmap.sampleHeight(u, v) * descriptor.maxHeight,
             z: (v - 0.5) * descriptor.length,
+            normalX: surface ? surface.normalX : 0,
+            normalY: surface ? surface.normalY : 1,
+            normalZ: surface ? surface.normalZ : 0,
             rotationY,
             scale: layer.minScale + (layer.maxScale - layer.minScale) * scaleT,
         });
