@@ -290,15 +290,35 @@ export class PhysicsWorld3DSolver {
         const applyB = values[offset + H_APPLY_B] === 1;
         const rawInvMassA = values[offset + H_RAW_IMASS_A];
         const rawInvMassB = values[offset + H_RAW_IMASS_B];
-        const rowBaseA = indexA * BODY_LAYOUT.positionStride;
-        const rowBaseB = indexB * BODY_LAYOUT.positionStride;
+        const riivAx = values[offset + H_RIIV_AX];
+        const riivAy = values[offset + H_RIIV_AY];
+        const riivAz = values[offset + H_RIIV_AZ];
+        const riivBx = values[offset + H_RIIV_BX];
+        const riivBy = values[offset + H_RIIV_BY];
+        const riivBz = values[offset + H_RIIV_BZ];
         const velBaseA = indexA * BODY_LAYOUT.velocityStride;
         const velBaseB = indexB * BODY_LAYOUT.velocityStride;
         const angBaseA = velBaseA + BODY_LAYOUT.angularVelocityOffset;
         const angBaseB = velBaseB + BODY_LAYOUT.angularVelocityOffset;
 
-        for (let pointIndex = 0; pointIndex < manifold.points.length; pointIndex++) {
-            const point = manifold.points[pointIndex];
+        let vAx = velocities[velBaseA];
+        let vAy = velocities[velBaseA + 1];
+        let vAz = velocities[velBaseA + 2];
+        let wAx = velocities[angBaseA];
+        let wAy = velocities[angBaseA + 1];
+        let wAz = velocities[angBaseA + 2];
+        let vBx = velocities[velBaseB];
+        let vBy = velocities[velBaseB + 1];
+        let vBz = velocities[velBaseB + 2];
+        let wBx = velocities[angBaseB];
+        let wBy = velocities[angBaseB + 1];
+        let wBz = velocities[angBaseB + 2];
+        let touchedA = false;
+        let touchedB = false;
+
+        const points = manifold.points;
+        for (let pointIndex = 0, pointCount = points.length; pointIndex < pointCount; pointIndex++) {
+            const point = points[pointIndex];
             const slot = offset + HEADER_FLOATS + pointIndex * POINT_FLOATS;
             const relAX = values[slot + P_REL_A_X];
             const relAY = values[slot + P_REL_A_Y];
@@ -308,21 +328,9 @@ export class PhysicsWorld3DSolver {
             const relBZ = values[slot + P_REL_B_Z];
 
             // worldPointVelocity(body) = linear + angular x rel
-            const avX = velocities[angBaseA];
-            const avY = velocities[angBaseA + 1];
-            const avZ = velocities[angBaseA + 2];
-            const bvX = velocities[angBaseB];
-            const bvY = velocities[angBaseB + 1];
-            const bvZ = velocities[angBaseB + 2];
-            const relVx =
-                velocities[velBaseB] + (bvY * relBZ - bvZ * relBY) -
-                (velocities[velBaseA] + (avY * relAZ - avZ * relAY));
-            const relVy =
-                velocities[velBaseB + 1] + (bvZ * relBX - bvX * relBZ) -
-                (velocities[velBaseA + 1] + (avZ * relAX - avX * relAZ));
-            const relVz =
-                velocities[velBaseB + 2] + (bvX * relBY - bvY * relBX) -
-                (velocities[velBaseA + 2] + (avX * relAY - avY * relAX));
+            const relVx = vBx + (wBy * relBZ - wBz * relBY) - (vAx + (wAy * relAZ - wAz * relAY));
+            const relVy = vBy + (wBz * relBX - wBx * relBZ) - (vAy + (wAz * relAX - wAx * relAZ));
+            const relVz = vBz + (wBx * relBY - wBy * relBX) - (vAz + (wAx * relAY - wAy * relAX));
 
             const normalImpulse = point.normalImpulse as unknown as number;
             const ns = relVx * normalX + relVy * normalY + relVz * normalZ;
@@ -333,41 +341,35 @@ export class PhysicsWorld3DSolver {
             const accumulatedNormal = newPn;
             const dNormalApplied = newPn - normalImpulse;
             if (dNormalApplied !== 0) {
+                const impX = normalX * dNormalApplied;
+                const impY = normalY * dNormalApplied;
+                const impZ = normalZ * dNormalApplied;
                 if (applyA) {
-                    this._applyImpulse(
-                        velocities, velBaseA, bodyFlags, indexA,
-                        negateComponent(normalX * dNormalApplied),
-                        negateComponent(normalY * dNormalApplied),
-                        negateComponent(normalZ * dNormalApplied),
-                        relAX, relAY, relAZ, rawInvMassA,
-                        values[offset + H_RIIV_AX], values[offset + H_RIIV_AY], values[offset + H_RIIV_AZ]
-                    );
+                    const negX = impX === 0 ? 0 : -impX;
+                    const negY = impY === 0 ? 0 : -impY;
+                    const negZ = impZ === 0 ? 0 : -impZ;
+                    vAx += negX * rawInvMassA;
+                    vAy += negY * rawInvMassA;
+                    vAz += negZ * rawInvMassA;
+                    wAx += (relAY * negZ - relAZ * negY) * riivAx;
+                    wAy += (relAZ * negX - relAX * negZ) * riivAy;
+                    wAz += (relAX * negY - relAY * negX) * riivAz;
+                    touchedA = true;
                 }
                 if (applyB) {
-                    this._applyImpulse(
-                        velocities, velBaseB, bodyFlags, indexB,
-                        normalX * dNormalApplied, normalY * dNormalApplied, normalZ * dNormalApplied,
-                        relBX, relBY, relBZ, rawInvMassB,
-                        values[offset + H_RIIV_BX], values[offset + H_RIIV_BY], values[offset + H_RIIV_BZ]
-                    );
+                    vBx += impX * rawInvMassB;
+                    vBy += impY * rawInvMassB;
+                    vBz += impZ * rawInvMassB;
+                    wBx += (relBY * impZ - relBZ * impY) * riivBx;
+                    wBy += (relBZ * impX - relBX * impZ) * riivBy;
+                    wBz += (relBX * impY - relBY * impX) * riivBz;
+                    touchedB = true;
                 }
             }
 
-            const bvX2 = velocities[angBaseB];
-            const bvY2 = velocities[angBaseB + 1];
-            const bvZ2 = velocities[angBaseB + 2];
-            const avX2 = velocities[angBaseA];
-            const avY2 = velocities[angBaseA + 1];
-            const avZ2 = velocities[angBaseA + 2];
-            const tanVx =
-                velocities[velBaseB] + (bvY2 * relBZ - bvZ2 * relBY) -
-                (velocities[velBaseA] + (avY2 * relAZ - avZ2 * relAY));
-            const tanVy =
-                velocities[velBaseB + 1] + (bvZ2 * relBX - bvX2 * relBZ) -
-                (velocities[velBaseA + 1] + (avZ2 * relAX - avX2 * relAZ));
-            const tanVz =
-                velocities[velBaseB + 2] + (bvX2 * relBY - bvY2 * relBX) -
-                (velocities[velBaseA + 2] + (avX2 * relAY - avY2 * relAX));
+            const tanVx = vBx + (wBy * relBZ - wBz * relBY) - (vAx + (wAy * relAZ - wAz * relAY));
+            const tanVy = vBy + (wBz * relBX - wBx * relBZ) - (vAy + (wAz * relAX - wAx * relAZ));
+            const tanVz = vBz + (wBx * relBY - wBy * relBX) - (vAz + (wAx * relAY - wAy * relAX));
             const tLen = Math.sqrt(tanVx * tanVx + tanVy * tanVy + tanVz * tanVz);
             if (tLen <= PhysicsConstants.EPSILON) continue;
 
@@ -399,23 +401,48 @@ export class PhysicsWorld3DSolver {
             point.tangentImpulse1 = newPt as unknown as Impulse;
             const dApplied = newPt - previousTangent;
             if (applyA) {
-                this._applyImpulse(
-                    velocities, velBaseA, bodyFlags, indexA,
-                    negateComponent(tanX * dApplied),
-                    negateComponent(tanY * dApplied),
-                    negateComponent(tanZ * dApplied),
-                    relAX, relAY, relAZ, rawInvMassA,
-                    values[offset + H_RIIV_AX], values[offset + H_RIIV_AY], values[offset + H_RIIV_AZ]
-                );
+                const negX = tanX * dApplied === 0 ? 0 : -(tanX * dApplied);
+                const negY = tanY * dApplied === 0 ? 0 : -(tanY * dApplied);
+                const negZ = tanZ * dApplied === 0 ? 0 : -(tanZ * dApplied);
+                vAx += negX * rawInvMassA;
+                vAy += negY * rawInvMassA;
+                vAz += negZ * rawInvMassA;
+                wAx += (relAY * negZ - relAZ * negY) * riivAx;
+                wAy += (relAZ * negX - relAX * negZ) * riivAy;
+                wAz += (relAX * negY - relAY * negX) * riivAz;
+                touchedA = true;
             }
             if (applyB) {
-                this._applyImpulse(
-                    velocities, velBaseB, bodyFlags, indexB,
-                    tanX * dApplied, tanY * dApplied, tanZ * dApplied,
-                    relBX, relBY, relBZ, rawInvMassB,
-                    values[offset + H_RIIV_BX], values[offset + H_RIIV_BY], values[offset + H_RIIV_BZ]
-                );
+                const impX = tanX * dApplied;
+                const impY = tanY * dApplied;
+                const impZ = tanZ * dApplied;
+                vBx += impX * rawInvMassB;
+                vBy += impY * rawInvMassB;
+                vBz += impZ * rawInvMassB;
+                wBx += (relBY * impZ - relBZ * impY) * riivBx;
+                wBy += (relBZ * impX - relBX * impZ) * riivBy;
+                wBz += (relBX * impY - relBY * impX) * riivBz;
+                touchedB = true;
             }
+        }
+
+        if (touchedA) {
+            velocities[velBaseA] = vAx;
+            velocities[velBaseA + 1] = vAy;
+            velocities[velBaseA + 2] = vAz;
+            velocities[angBaseA] = wAx;
+            velocities[angBaseA + 1] = wAy;
+            velocities[angBaseA + 2] = wAz;
+            bodyFlags[indexA] |= BodyFlags.Awake;
+        }
+        if (touchedB) {
+            velocities[velBaseB] = vBx;
+            velocities[velBaseB + 1] = vBy;
+            velocities[velBaseB + 2] = vBz;
+            velocities[angBaseB] = wBx;
+            velocities[angBaseB + 1] = wBy;
+            velocities[angBaseB + 2] = wBz;
+            bodyFlags[indexB] |= BodyFlags.Awake;
         }
     }
 
