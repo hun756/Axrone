@@ -69,7 +69,7 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
     ],
     properties: [
         { name: 'u_Model', type: 'mat4', stages: ['vertex'], scope: 'object' },
-        { name: 'u_View', type: 'mat4', stages: ['vertex'], scope: 'camera' },
+        { name: 'u_View', type: 'mat4', stages: ['vertex', 'fragment'], scope: 'camera' },
         { name: 'u_Projection', type: 'mat4', stages: ['vertex'], scope: 'camera' },
         {
             name: 'u_SplatMap',

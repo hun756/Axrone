@@ -10,6 +10,7 @@ describe('createTerrainSplatShaderDefinition', () => {
 
         expect(definition.id).toBe(DEFAULT_TERRAIN_SPLAT_SHADER_ID);
         expect(definition.vertexSource).toContain('uniform mat4 u_Model;');
+        expect(definition.fragmentSource).toContain('uniform mat4 u_View;');
         expect(definition.fragmentSource).toContain('uniform sampler2D u_SplatMap;');
         expect(definition.fragmentSource).toContain('uniform sampler2D u_LayerMap0;');
         expect(definition.fragmentSource).toContain('uniform sampler2D u_LayerMap3;');
