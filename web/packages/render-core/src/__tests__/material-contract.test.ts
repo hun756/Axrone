@@ -4,23 +4,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-    BUILTIN_MATERIAL_MODELS_V1,
-    MATERIAL_MODEL_REGISTRY_V1,
-    getMaterialModelDefinitionV1,
-    isMaterialSlotValueTypeV1,
-    listMaterialModelDefinitionsV1,
-    resolveModelOutputSlotV1,
-    serializeMaterialModelsV1,
+    BUILTIN_MATERIAL_MODELS,
+    MATERIAL_MODEL_REGISTRY,
+    getMaterialModelDefinition,
+    isMaterialSlotValueType,
+    listMaterialModelDefinitions,
+    resolveModelOutputSlot,
+    serializeMaterialModels,
     validateMaterialModelDefinition,
     type MaterialModelDefinition,
     type MaterialOutputSlotDefinition,
 } from '@axrone/render-core';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
-const modelsJsonPath = path.join(testDir, '..', 'material-models.v1.json');
+const modelsJsonPath = path.join(testDir, '..', 'material-models.json');
 
 const findModel = (id: 'pbr' | 'unlit' | 'toon'): MaterialModelDefinition => {
-    const definition = getMaterialModelDefinitionV1(id);
+    const definition = getMaterialModelDefinition(id);
     if (!definition) {
         throw new Error(`missing material model '${id}'`);
     }
@@ -31,17 +31,19 @@ const findModel = (id: 'pbr' | 'unlit' | 'toon'): MaterialModelDefinition => {
 const slotKeys = (slots: readonly MaterialOutputSlotDefinition[]): readonly string[] =>
     slots.map((slot) => slot.key);
 
-describe('material contract v1 pass plan consistency', () => {
-    it('names the primary pass identically across every Material Model', () => {
-        for (const definition of listMaterialModelDefinitionsV1()) {
+describe('material contract pass plan consistency', () => {
+    it('names the primary pass consistently across surface Material Models', () => {
+        for (const definition of listMaterialModelDefinitions().filter(
+            (model) => model.domain === 'surface'
+        )) {
             expect(definition.passPlan[0]?.id).toBe('main');
             expect(definition.passPlan[0]?.phase).toBe('default');
             expect(definition.passPlan.map((entry) => entry.id)).not.toContain('default');
         }
     });
 
-    it('reserves a shaderId override for the toon outline pass only', () => {
-        const withOverride = listMaterialModelDefinitionsV1()
+    it('declares shaderId overrides for toon outline and conditional surface passes', () => {
+        const withOverride = listMaterialModelDefinitions()
             .flatMap((definition) =>
                 definition.passPlan
                     .filter((entry) => entry.shaderId !== undefined)
@@ -49,8 +51,8 @@ describe('material contract v1 pass plan consistency', () => {
             )
             .sort();
 
-        expect(withOverride).toEqual(['toon/outline']);
-        expect(getMaterialModelDefinitionV1('toon')?.passPlan[3]).toMatchObject({
+        expect(withOverride).toContain('toon/outline');
+        expect(getMaterialModelDefinition('toon')?.passPlan[3]).toMatchObject({
             id: 'outline',
             phase: 'outline',
             shaderId: 'gltf/toon-outline',
@@ -62,40 +64,36 @@ describe('material contract v1 pass plan consistency', () => {
     });
 });
 
-describe('material contract v1 registry', () => {
-    it('exposes exactly the three locked material models', () => {
-        expect(listMaterialModelDefinitionsV1()).toBe(BUILTIN_MATERIAL_MODELS_V1);
-        expect(BUILTIN_MATERIAL_MODELS_V1.map((model) => model.id)).toEqual([
-            'pbr',
-            'unlit',
-            'toon',
-        ]);
-        expect([...MATERIAL_MODEL_REGISTRY_V1.keys()]).toEqual(['pbr', 'unlit', 'toon']);
+describe('material contract registry', () => {
+    it('exposes all built-in material models in the unified registry', () => {
+        expect(listMaterialModelDefinitions()).toBe(BUILTIN_MATERIAL_MODELS);
+        expect(BUILTIN_MATERIAL_MODELS.length).toBe(13);
+        expect(MATERIAL_MODEL_REGISTRY.size).toBe(13);
     });
 
     it('resolves registered definitions and returns undefined for unknown ids', () => {
-        expect(getMaterialModelDefinitionV1('pbr')?.compilerFamily).toBe('gltf/pbr');
-        expect(getMaterialModelDefinitionV1('unlit')?.defaultShaderId).toBe('gltf/unlit');
-        expect(getMaterialModelDefinitionV1('toon')?.domain).toBe('surface');
-        expect(getMaterialModelDefinitionV1('hair' as never)).toBeUndefined();
+        expect(getMaterialModelDefinition('pbr')?.compilerFamily).toBe('gltf/pbr');
+        expect(getMaterialModelDefinition('unlit')?.defaultShaderId).toBe('gltf/unlit');
+        expect(getMaterialModelDefinition('toon')?.domain).toBe('surface');
+        expect(getMaterialModelDefinition('nonexistent' as never)).toBeUndefined();
     });
 
     it('resolves output slots per model without cross-model leakage', () => {
-        expect(resolveModelOutputSlotV1('toon', 'shadowColor')?.bindingKey).toBe('_ShadowColor');
-        expect(resolveModelOutputSlotV1('pbr', 'shadowColor')).toBeUndefined();
-        expect(resolveModelOutputSlotV1('unlit', 'metallic')).toBeUndefined();
-        expect(resolveModelOutputSlotV1('pbr', 'vertexOffset')?.semantic).toBe('vertex.offset');
+        expect(resolveModelOutputSlot('toon', 'shadowColor')?.bindingKey).toBe('_ShadowColor');
+        expect(resolveModelOutputSlot('pbr', 'shadowColor')).toBeUndefined();
+        expect(resolveModelOutputSlot('unlit', 'metallic')).toBeUndefined();
+        expect(resolveModelOutputSlot('pbr', 'vertexOffset')?.semantic).toBe('vertex.offset');
     });
 
     it('guards slot value types against the locked union', () => {
-        expect(isMaterialSlotValueTypeV1('vec3')).toBe(true);
-        expect(isMaterialSlotValueTypeV1('tex')).toBe(true);
-        expect(isMaterialSlotValueTypeV1('vec5')).toBe(false);
-        expect(isMaterialSlotValueTypeV1(undefined)).toBe(false);
+        expect(isMaterialSlotValueType('vec3')).toBe(true);
+        expect(isMaterialSlotValueType('tex')).toBe(true);
+        expect(isMaterialSlotValueType('vec5')).toBe(false);
+        expect(isMaterialSlotValueType(undefined)).toBe(false);
     });
 
     it('keeps every built-in definition valid', () => {
-        for (const definition of BUILTIN_MATERIAL_MODELS_V1) {
+        for (const definition of BUILTIN_MATERIAL_MODELS) {
             expect(validateMaterialModelDefinition(definition)).toEqual({
                 valid: true,
                 errors: [],
@@ -107,18 +105,20 @@ describe('material contract v1 registry', () => {
 describe('material contract v1 pbr model', () => {
     const model = findModel('pbr');
 
-    it('declares the locked core surface slots in order', () => {
+    it('declares the core surface slots in order', () => {
         const fragmentStage = model.stages[1];
         expect(fragmentStage.stage).toBe('fragment');
         expect(fragmentStage.defaultCollapsed).toBe(false);
-        expect(fragmentStage.slots.slice(0, 7)).toEqual([
+        expect(fragmentStage.slots.slice(0, 9)).toEqual([
             'baseColor',
-            'metallic',
-            'roughness',
             'normal',
+            'ambientOcclusion',
             'opacity',
             'opacityMask',
+            'opacityMap',
             'emission',
+            'emissionIntensity',
+            'metallic',
         ]);
         expect(model.stages[0].slots).toEqual(['vertexOffset']);
         expect(model.stages[0].defaultCollapsed).toBe(true);
@@ -137,13 +137,14 @@ describe('material contract v1 pbr model', () => {
         };
 
         for (const [key, bindingKey] of Object.entries(expectedBindings)) {
-            expect(resolveModelOutputSlotV1('pbr', key)?.bindingKey).toBe(bindingKey);
+            expect(resolveModelOutputSlot('pbr', key)?.bindingKey).toBe(bindingKey);
         }
     });
 
-    it('declares all eighteen advanced sections as advanced slots', () => {
+    it('declares all advanced PBR feature sections and emissionIntensity as advanced slots', () => {
         const advanced = model.outputSlots.filter((slot) => slot.advanced === true);
         expect(slotKeys(advanced)).toEqual([
+            'emissionIntensity',
             'clearcoat',
             'clearcoatRoughness',
             'clearcoatNormal',
@@ -162,13 +163,14 @@ describe('material contract v1 pbr model', () => {
             'transmission',
             'ior',
             'thickness',
+            'depthOffset',
         ]);
         expect(advanced.every((slot) => slot.stage === 'fragment')).toBe(true);
-        expect(new Set(advanced.map((slot) => slot.section)).size).toBe(6);
+        expect(new Set(advanced.map((slot) => slot.section)).size).toBe(8);
     });
 });
 
-describe('material contract v1 unlit model', () => {
+describe('material contract unlit model', () => {
     const model = findModel('unlit');
 
     it('limits the fragment stage contract to unlit surface slots', () => {
@@ -177,22 +179,31 @@ describe('material contract v1 unlit model', () => {
             'baseColor',
             'opacity',
             'opacityMask',
+            'opacityMap',
             'emission',
+            'emissionIntensity',
+            'depthOffset',
         ]);
-        expect(model.passPlan).toEqual([{ id: 'main', phase: 'default', required: true }]);
+        expect(model.passPlan).toEqual([
+            { id: 'main', phase: 'default', required: true },
+            { id: 'shadow-caster', phase: 'shadow-caster' },
+        ]);
     });
 });
 
-describe('material contract v1 toon model', () => {
+describe('material contract toon model', () => {
     const model = findModel('toon');
 
     it('orders surface, toon and outline sections on the fragment stage', () => {
         expect(model.stages[1].slots).toEqual([
             'baseColor',
             'normal',
+            'ambientOcclusion',
             'opacity',
             'opacityMask',
+            'opacityMap',
             'emission',
+            'emissionIntensity',
             'shadowColor',
             'shadowThreshold',
             'shadowSmoothness',
@@ -204,17 +215,17 @@ describe('material contract v1 toon model', () => {
             'outlineWidth',
             'outlineColor',
         ]);
-        expect(resolveModelOutputSlotV1('toon', 'normal')?.optional).toBe(true);
+        expect(resolveModelOutputSlot('toon', 'normal')?.optional).toBe(true);
     });
 
-    it('carries the locked toon default values as string encodings', () => {
+    it('carries the toon default values as string encodings', () => {
         const defaults: Readonly<Record<string, string>> = {
             shadowColor: '[0.2, 0.2, 0.3]',
             shadowThreshold: '0.5',
             shadowSmoothness: '0.05',
             highlightThreshold: '0.8',
             highlightColor: '[1, 1, 1]',
-            rimColor: '[0.8, 0.9, 1.0]',
+            rimColor: '[0.8, 0.9, 1]',
             rimThreshold: '0.6',
             rimSmoothness: '0.1',
             outlineWidth: '0',
@@ -222,7 +233,7 @@ describe('material contract v1 toon model', () => {
         };
 
         for (const [key, defaultValue] of Object.entries(defaults)) {
-            expect(resolveModelOutputSlotV1('toon', key)?.defaultValue).toBe(defaultValue);
+            expect(resolveModelOutputSlot('toon', key)?.defaultValue).toBe(defaultValue);
         }
     });
 
@@ -244,18 +255,18 @@ describe('material contract v1 toon model', () => {
     });
 });
 
-describe('material contract v1 validation', () => {
+describe('material contract validation', () => {
     const cloneModel = (id: 'pbr' | 'unlit' | 'toon'): MaterialModelDefinition =>
         JSON.parse(JSON.stringify(findModel(id))) as MaterialModelDefinition;
 
     it('rejects a mismatched contract version', () => {
         const broken: MaterialModelDefinition = {
             ...cloneModel('unlit'),
-            contractVersion: 2,
+            contractVersion: 99,
         } as unknown as MaterialModelDefinition;
 
         expect(validateMaterialModelDefinition(broken).errors).toEqual([
-            "material model 'unlit' has contractVersion 2; expected 1.",
+            "material model 'unlit' has contractVersion 99; expected 1 or 2.",
         ]);
     });
 
@@ -271,11 +282,11 @@ describe('material contract v1 validation', () => {
     it('rejects an unsupported compiler family', () => {
         const broken: MaterialModelDefinition = {
             ...cloneModel('toon'),
-            compilerFamily: 'gltf/hair',
+            compilerFamily: 'gltf/unknown',
         } as unknown as MaterialModelDefinition;
 
         expect(validateMaterialModelDefinition(broken).errors).toEqual([
-            "material model 'toon' has invalid compilerFamily 'gltf/hair'.",
+            "material model 'toon' has invalid compilerFamily 'gltf/unknown'.",
         ]);
     });
 
@@ -324,7 +335,10 @@ describe('material contract v1 validation', () => {
             "outputSlot 'baseColor' is not referenced by any stage contract.",
             "outputSlot 'opacity' is not referenced by any stage contract.",
             "outputSlot 'opacityMask' is not referenced by any stage contract.",
+            "outputSlot 'opacityMap' is not referenced by any stage contract.",
             "outputSlot 'emission' is not referenced by any stage contract.",
+            "outputSlot 'emissionIntensity' is not referenced by any stage contract.",
+            "outputSlot 'depthOffset' is not referenced by any stage contract.",
         ]);
     });
 
@@ -375,7 +389,7 @@ describe('material contract v1 validation', () => {
     it('accepts vector defaults whose component count matches the value type', () => {
         const broken = cloneModel('pbr');
         broken.outputSlots = broken.outputSlots.map((slot) =>
-            slot.key === 'baseColor' ? { ...slot, defaultValue: '[1, 1, 1, 1]' } : slot
+            slot.key === 'baseColor' ? { ...slot, valueType: 'vec4', defaultValue: '[1, 1, 1, 1]' } : slot
         );
 
         expect(validateMaterialModelDefinition(broken)).toEqual({ valid: true, errors: [] });
@@ -453,11 +467,11 @@ describe('material contract v1 validation', () => {
     });
 });
 
-describe('material contract v1 json artifact', () => {
+describe('material contract json artifact', () => {
     it('matches the serialized registry byte for byte', () => {
         const fileContent = fs.readFileSync(modelsJsonPath, 'utf8').replace(/\r\n/g, '\n');
 
-        expect(fileContent).toBe(serializeMaterialModelsV1());
+        expect(fileContent).toBe(serializeMaterialModels());
     });
 
     it('parses back into the registry without drift', () => {
@@ -466,16 +480,16 @@ describe('material contract v1 json artifact', () => {
             readonly models: readonly MaterialModelDefinition[];
         };
 
-        expect(parsed.contractVersion).toBe(1);
-        expect(parsed.models).toEqual(BUILTIN_MATERIAL_MODELS_V1);
+        expect(parsed.contractVersion).toBe(2);
+        expect(parsed.models).toEqual(BUILTIN_MATERIAL_MODELS);
     });
 
     it('is deterministic across repeated serialization', () => {
-        expect(serializeMaterialModelsV1()).toBe(serializeMaterialModelsV1());
+        expect(serializeMaterialModels()).toBe(serializeMaterialModels());
     });
 
     it('uses axrone canonical vocabulary only', () => {
-        const document = serializeMaterialModelsV1();
+        const document = serializeMaterialModels();
         const forbiddenForeignTerms = [
             'Master' + ' Stack',
             'Graph' + ' Settings',

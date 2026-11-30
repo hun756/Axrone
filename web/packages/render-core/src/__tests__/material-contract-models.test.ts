@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 import {
     BUILTIN_MATERIAL_MODELS,
-    BUILTIN_MATERIAL_MODELS_V1,
     MATERIAL_DOMAINS,
     MATERIAL_EXTERNAL_UNIFORMS,
     MATERIAL_MODEL_REGISTRY,
@@ -46,8 +45,7 @@ describe('material model contract domains and registry', () => {
         expect(getMaterialDomainDefinition('post-process')?.supportsVertexOffset).toBe(false);
     });
 
-    it('registers all 13 Material Models cleanly without disturbing V1', () => {
-        expect(BUILTIN_MATERIAL_MODELS_V1).toHaveLength(3);
+    it('registers all 13 Material Models cleanly', () => {
         expect(listMaterialModelDefinitions()).toBe(BUILTIN_MATERIAL_MODELS);
         expect(BUILTIN_MATERIAL_MODELS.map((model) => model.id)).toEqual([
             'pbr',
