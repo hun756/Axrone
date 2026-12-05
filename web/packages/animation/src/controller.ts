@@ -1,6 +1,6 @@
 import { createAnimationClips, AnimationClip } from './clip';
 import { AnimationScratchPool, BlendScratchContext, resolveMotionDuration, type AnimationMotionEvaluationContext } from './blend-tree';
-import { AnimationStateMachineError, AnimationResolutionError, AnimationValidationError } from './errors';
+import { AnimationStateMachineError, AnimationResolutionError, AnimationValidationError, assertNever } from './errors';
 import { AnimationIkLayer } from './ik';
 import { AnimationMontage, type AnimationMontageOptions } from './montage';
 import { AnimationParameterStore } from './parameters';
@@ -552,6 +552,25 @@ export class AnimationController<
     dispose(): void {
         this._rootMotionTranslation.fill(0);
         SoaQuatBuffer.quatCopy(this._rootMotionRotation, 0, [0, 0, 0, 1], 0);
+        this._scratchPool.reset();
+        this._blendScratch.clear();
+        this._layers.length = 0;
+        this._layerRuntimes.length = 0;
+        this._layerWeights.length = 0;
+        this._layerSyncOrder.length = 0;
+        this._layerIndexById.clear();
+        this._montages.length = 0;
+        this._eventScratch.length = 0;
+        this._activeClipScratch.length = 0;
+        this._stateSignalScratch.length = 0;
+        this._events = [];
+        this._activeClips = [];
+        this._stateSignals = [];
+        this._activeLayerProfiles.length = 0;
+        this._profileState.activeLayers = [];
+        this._transitionLabelCache.clear();
+        this._updateResult = null;
+        (this.clips as Map<string, AnimationClip>).clear();
     }
 
     private _resolveLayerIndex(layerId: string | undefined): number {
@@ -791,12 +810,9 @@ export class AnimationController<
     private _countMotionTracks(motion: AnimationCompiledStateMachine['states'][number]['motion']): number {
         switch (motion.kind) {
             case 'clip':
-                return (
-                    motion.clip.translationTracks.length +
-                    motion.clip.rotationTracks.length +
-                    motion.clip.scaleTracks.length +
-                    motion.clip.curveTracks.length
-                );
+                return this._countClipTracks(motion.clip);
+            case 'motionMatching':
+                return motion.state.clip ? this._countClipTracks(motion.state.clip) : 0;
             case 'blend1d':
             case 'blend2d':
             case 'direct':
@@ -807,8 +823,17 @@ export class AnimationController<
             case 'additive':
                 return this._countMotionTracks(motion.base) + this._countMotionTracks(motion.additive);
             default:
-                return 0;
+                return assertNever(motion, 'Unsupported motion kind');
         }
+    }
+
+    private _countClipTracks(clip: AnimationClip): number {
+        return (
+            clip.translationTracks.length +
+            clip.rotationTracks.length +
+            clip.scaleTracks.length +
+            clip.curveTracks.length
+        );
     }
 
     private _updateProfile(evaluationTimeMs: number): void {

@@ -160,6 +160,12 @@ export class BlendScratchContext {
     get transitionRootDeltaScratch(): typeof this._transitionRootDeltaScratch {
         return this._transitionRootDeltaScratch;
     }
+
+    clear(): void {
+        this._blend2DWeightSlots.length = 0;
+        this._rootDeltaSlots.length = 0;
+        this._referenceRotation.fill(0);
+    }
 }
 
 export interface AnimationMotionEvaluationContext {
