@@ -120,6 +120,8 @@ const rotateAxisAngle = (
     ];
 };
 
+const hypot3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+
 const writeAxisAngleQuaternion = (
     out: Float32Array,
     offset: number,
@@ -128,7 +130,7 @@ const writeAxisAngleQuaternion = (
     az: number,
     angle: number
 ): void => {
-    const length = Math.hypot(ax, ay, az);
+    const length = hypot3(ax, ay, az);
     if (length <= SOLVER_EPSILON) {
         out[offset] = 0;
         out[offset + 1] = 0;
@@ -495,8 +497,8 @@ export class AnimationIkLayer {
         const p2y = worldT[tip * 3 + 1]!;
         const p2z = worldT[tip * 3 + 2]!;
 
-        const upperLength = Math.hypot(p1x - p0x, p1y - p0y, p1z - p0z);
-        const lowerLength = Math.hypot(p2x - p1x, p2y - p1y, p2z - p1z);
+        const upperLength = hypot3(p1x - p0x, p1y - p0y, p1z - p0z);
+        const lowerLength = hypot3(p2x - p1x, p2y - p1y, p2z - p1z);
         if (upperLength <= SOLVER_EPSILON || lowerLength <= SOLVER_EPSILON) {
             return;
         }
@@ -504,7 +506,7 @@ export class AnimationIkLayer {
         let dirX = job.targetPosition[0]! - p0x;
         let dirY = job.targetPosition[1]! - p0y;
         let dirZ = job.targetPosition[2]! - p0z;
-        const targetDistance = Math.hypot(dirX, dirY, dirZ);
+        const targetDistance = hypot3(dirX, dirY, dirZ);
         if (targetDistance <= SOLVER_EPSILON) {
             return;
         }
@@ -538,7 +540,7 @@ export class AnimationIkLayer {
         poleX -= dirX * poleDot;
         poleY -= dirY * poleDot;
         poleZ -= dirZ * poleDot;
-        let poleLength = Math.hypot(poleX, poleY, poleZ);
+        let poleLength = hypot3(poleX, poleY, poleZ);
 
         if (poleLength <= SOLVER_EPSILON) {
             poleX = p1x - p0x;
@@ -548,7 +550,7 @@ export class AnimationIkLayer {
             poleX -= dirX * currentDot;
             poleY -= dirY * currentDot;
             poleZ -= dirZ * currentDot;
-            poleLength = Math.hypot(poleX, poleY, poleZ);
+            poleLength = hypot3(poleX, poleY, poleZ);
         }
 
         if (poleLength <= SOLVER_EPSILON) {
@@ -571,7 +573,7 @@ export class AnimationIkLayer {
             poleX = dirY * refZ - dirZ * refY;
             poleY = dirZ * refX - dirX * refZ;
             poleZ = dirX * refY - dirY * refX;
-            poleLength = Math.hypot(poleX, poleY, poleZ);
+            poleLength = hypot3(poleX, poleY, poleZ);
             if (poleLength <= SOLVER_EPSILON) {
                 return;
             }
@@ -586,7 +588,7 @@ export class AnimationIkLayer {
         let midDirX = dirX * cosBend + poleX * sinBendAngle;
         let midDirY = dirY * cosBend + poleY * sinBendAngle;
         let midDirZ = dirZ * cosBend + poleZ * sinBendAngle;
-        const midDirLength = Math.hypot(midDirX, midDirY, midDirZ) || 1;
+        const midDirLength = hypot3(midDirX, midDirY, midDirZ) || 1;
         midDirX /= midDirLength;
         midDirY /= midDirLength;
         midDirZ /= midDirLength;
@@ -648,7 +650,7 @@ export class AnimationIkLayer {
         let dirX = job.targetPosition[0]! - worldT[bone * 3]!;
         let dirY = job.targetPosition[1]! - worldT[bone * 3 + 1]!;
         let dirZ = job.targetPosition[2]! - worldT[bone * 3 + 2]!;
-        const distance = Math.hypot(dirX, dirY, dirZ);
+        const distance = hypot3(dirX, dirY, dirZ);
         if (distance <= SOLVER_EPSILON) {
             return;
         }
@@ -665,7 +667,7 @@ export class AnimationIkLayer {
             const axisX = forward[1] * dirZ - forward[2] * dirY;
             const axisY = forward[2] * dirX - forward[0] * dirZ;
             const axisZ = forward[0] * dirY - forward[1] * dirX;
-            const axisLength = Math.hypot(axisX, axisY, axisZ);
+            const axisLength = hypot3(axisX, axisY, axisZ);
             if (axisLength > SOLVER_EPSILON) {
                 const clamped = rotateAxisAngle(
                     forward[0],
@@ -697,7 +699,7 @@ export class AnimationIkLayer {
         const upX = job.aimUp[0]!;
         const upY = job.aimUp[1]!;
         const upZ = job.aimUp[2]!;
-        if (Math.hypot(upX, upY, upZ) <= SOLVER_EPSILON) {
+        if (hypot3(upX, upY, upZ) <= SOLVER_EPSILON) {
             return;
         }
 
@@ -709,7 +711,7 @@ export class AnimationIkLayer {
         let upAfterX = upAfterRaw[0] - updatedForward[0] * upDot;
         let upAfterY = upAfterRaw[1] - updatedForward[1] * upDot;
         let upAfterZ = upAfterRaw[2] - updatedForward[2] * upDot;
-        const upAfterLength = Math.hypot(upAfterX, upAfterY, upAfterZ);
+        const upAfterLength = hypot3(upAfterX, upAfterY, upAfterZ);
         if (upAfterLength <= SOLVER_EPSILON) {
             return;
         }
@@ -721,7 +723,7 @@ export class AnimationIkLayer {
         let desiredX = upX - updatedForward[0] * desiredDot;
         let desiredY = upY - updatedForward[1] * desiredDot;
         let desiredZ = upZ - updatedForward[2] * desiredDot;
-        const desiredLength = Math.hypot(desiredX, desiredY, desiredZ);
+        const desiredLength = hypot3(desiredX, desiredY, desiredZ);
         if (desiredLength <= SOLVER_EPSILON) {
             return;
         }
