@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-29T20:23:21.219Z",
+  "generatedAt": "2026-12-05T20:03:08.136Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -105,13 +105,11 @@
         "buildAnimationStateDefinition",
         "buildAnimationStateMachineDefinition",
         "buildAnimationTransitionDefinition",
-        "cloneBehaviourAction",
         "cloneClipDefinition",
         "cloneCondition",
         "cloneParameterDefinition",
         "cloneRigDefinition",
         "cloneRootMotionDefinition",
-        "cloneStateBehaviour",
         "collectLayerClipActivities",
         "collectLayerEvents",
         "collectMotionClipActivities",
@@ -227,9 +225,6 @@
         "AnimationControllerClipActivity",
         "AnimationControllerDefinition",
         "AnimationControllerEvent",
-        "AnimationControllerGraphDiagnostic",
-        "AnimationControllerGraphValidationOptions",
-        "AnimationControllerInput",
         "AnimationControllerLayerProfile",
         "AnimationControllerProfile",
         "AnimationControllerUpdateResult",
@@ -244,7 +239,6 @@
         "AnimationIkJobDefinition",
         "AnimationIkJobId",
         "AnimationIkLayerDefinition",
-        "AnimationIkLayerInput",
         "AnimationIkSolver",
         "AnimationIkTarget",
         "AnimationInterpolation",
@@ -253,7 +247,6 @@
         "AnimationLayerBlendMode",
         "AnimationLayerDefinition",
         "AnimationLayerId",
-        "AnimationLayerInput",
         "AnimationLayerRuntime",
         "AnimationLayerSyncMode",
         "AnimationLayerSyncOptions",
@@ -263,9 +256,7 @@
         "AnimationMotionBuilder",
         "AnimationMotionClipDefinition",
         "AnimationMotionDefinition",
-        "AnimationMotionEvaluationContext",
         "AnimationMotionFeatureDefinition",
-        "AnimationMotionInput",
         "AnimationMotionMatchQuery",
         "AnimationMotionMatchResult",
         "AnimationMotionMatchingDefinition",
@@ -292,9 +283,7 @@
         "AnimationStateBehaviourPhase",
         "AnimationStateDefinition",
         "AnimationStateId",
-        "AnimationStateInput",
         "AnimationStateMachineDefinition",
-        "AnimationStateMachineInput",
         "AnimationStateSignal",
         "AnimationStreamingSnapshot",
         "AnimationTrackBase",
@@ -302,12 +291,10 @@
         "AnimationTrackPath",
         "AnimationTransitionDefinition",
         "AnimationTransitionEasing",
-        "AnimationTransitionInput",
         "AnimationTransitionOperator",
         "AnimationTransitionRuntime",
         "AnimationVector2Tuple",
         "AnimationVector3Tuple",
-        "BlendMotionFolder",
         "BlendMotionKind",
         "BlendMotionOfKind",
         "BlendMotionVisitor",
@@ -321,123 +308,9 @@
       "hasDefaultExport": false,
       "subpaths": [
         {
-          "path": "@axrone/animation/blend-activities",
-          "exports": [
-            "collectMotionClipActivities"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-compile",
-          "exports": [
-            "compileMotion"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-duration",
-          "exports": [
-            "resolveMotionDuration"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-evaluate",
-          "exports": [
-            "evaluateMotion"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-events",
-          "exports": [
-            "collectMotionEvents"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-helpers",
-          "exports": [
-            "computeBlend2DWeights",
-            "findBlend1DSegment",
-            "resolveAdditiveWeight",
-            "resolveBlend1DAlpha",
-            "resolveBlend2DWeightsWithContext",
-            "resolveDirectChildWeight",
-            "resolveMotionTime",
-            "resolveParameterScalar",
-            "resolveParameterScalarSafe"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-root-delta",
-          "exports": [
-            "extractMotionRootDelta"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-scratch",
-          "exports": [
-            "AnimationScratchPool",
-            "BlendScratchContext"
-          ],
-          "typeExports": [
-            "AnimationMotionEvaluationContext"
-          ]
-        },
-        {
           "path": "@axrone/animation/blend-tree",
           "exports": [],
           "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/blend-types",
-          "exports": [
-            "BLEND1D_LINEAR_SCAN_LIMIT",
-            "BLEND_DISTANCE_EPSILON_SQ",
-            "BLEND_EPSILON",
-            "MAX_BLEND_DEPTH",
-            "SLERP_LINEAR_THRESHOLD",
-            "asBlendWeight",
-            "asNormalizedTime",
-            "unblendWeight",
-            "unnormalizedTime"
-          ],
-          "typeExports": [
-            "AnimationCompiledAdditiveMotion",
-            "AnimationCompiledBlend1DChild",
-            "AnimationCompiledBlend1DMotion",
-            "AnimationCompiledBlend2DChild",
-            "AnimationCompiledBlend2DMotion",
-            "AnimationCompiledClipMotion",
-            "AnimationCompiledDirectChild",
-            "AnimationCompiledDirectMotion",
-            "AnimationCompiledMotion",
-            "AnimationCompiledMotionMatchingMotion",
-            "AnimationMotionMatchingSelection",
-            "BlendMotionKind",
-            "BlendMotionOfKind",
-            "BlendMotionVisitor",
-            "BlendWeight",
-            "DiagnosticCategory",
-            "DiagnosticCode",
-            "DiagnosticSeverity",
-            "NormalizedTime",
-            "ValidBlendDepth"
-          ]
-        },
-        {
-          "path": "@axrone/animation/blend-visitor",
-          "exports": [
-            "createVisitor",
-            "dispatchMotion",
-            "foldMotion"
-          ],
-          "typeExports": [
-            "BlendMotionFolder"
-          ]
         },
         {
           "path": "@axrone/animation/clip",
@@ -457,66 +330,6 @@
           ]
         },
         {
-          "path": "@axrone/animation/controller-builder",
-          "exports": [
-            "AnimationControllerBuilder",
-            "AnimationIkLayerBuilder",
-            "AnimationLayerBuilder",
-            "AnimationStateBehaviourBuilder",
-            "AnimationStateBuilder",
-            "AnimationStateMachineBuilder",
-            "AnimationTransitionBuilder",
-            "buildAnimationControllerDefinition",
-            "buildAnimationIkLayerDefinition",
-            "buildAnimationLayerDefinition",
-            "buildAnimationStateDefinition",
-            "buildAnimationStateMachineDefinition",
-            "buildAnimationTransitionDefinition",
-            "createAnimationController",
-            "createAnimationGroupState",
-            "createAnimationIkLayer",
-            "createAnimationLayer",
-            "createAnimationState",
-            "createAnimationStateBehaviour",
-            "createAnimationStateMachine",
-            "createAnimationTransition"
-          ],
-          "typeExports": [
-            "AnimationControllerInput",
-            "AnimationIkLayerInput",
-            "AnimationLayerInput",
-            "AnimationMotionInput",
-            "AnimationStateInput",
-            "AnimationStateMachineInput",
-            "AnimationTransitionInput"
-          ]
-        },
-        {
-          "path": "@axrone/animation/controller-clone",
-          "exports": [
-            "cloneBehaviourAction",
-            "cloneClipDefinition",
-            "cloneCondition",
-            "cloneParameterDefinition",
-            "cloneRigDefinition",
-            "cloneRootMotionDefinition",
-            "cloneStateBehaviour"
-          ],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/controller-validator",
-          "exports": [
-            "validateAnimationControllerDefinition",
-            "validateAnimationLayerDefinition",
-            "validateAnimationStateMachineDefinition"
-          ],
-          "typeExports": [
-            "AnimationControllerGraphDiagnostic",
-            "AnimationControllerGraphValidationOptions"
-          ]
-        },
-        {
           "path": "@axrone/animation/errors",
           "exports": [
             "AnimationCompilationError",
@@ -533,14 +346,6 @@
           "typeExports": []
         },
         {
-          "path": "@axrone/animation/ik",
-          "exports": [
-            "AnimationIkLayer",
-            "IK_CONVERGENCE_EPSILON"
-          ],
-          "typeExports": []
-        },
-        {
           "path": "@axrone/animation/parameters",
           "exports": [
             "AnimationParameterStore"
@@ -550,39 +355,6 @@
         {
           "path": "@axrone/animation/pose",
           "exports": [],
-          "typeExports": []
-        },
-        {
-          "path": "@axrone/animation/pose-blend",
-          "exports": [
-            "applyAdditiveFrame",
-            "blendFrame",
-            "blendWeightedFrames",
-            "createAdditiveFrameScratch"
-          ],
-          "typeExports": [
-            "AdditiveFrameScratch"
-          ]
-        },
-        {
-          "path": "@axrone/animation/pose-frame",
-          "exports": [
-            "AnimationCurveLayout",
-            "AnimationCurveStore",
-            "AnimationFrame",
-            "AnimationMask",
-            "AnimationPose",
-            "AnimationWorldPose"
-          ],
-          "typeExports": [
-            "AnimationCurveBinding"
-          ]
-        },
-        {
-          "path": "@axrone/animation/retargeting",
-          "exports": [
-            "AnimationRetargeter"
-          ],
           "typeExports": []
         },
         {
@@ -16510,11 +16282,6 @@
       "kind": "unknown"
     },
     {
-      "name": "BlendMotionFolder",
-      "package": "@axrone/animation",
-      "kind": "unknown"
-    },
-    {
       "name": "BlendMotionKind",
       "package": "@axrone/animation",
       "kind": "unknown"
@@ -17780,11 +17547,6 @@
       "kind": "const"
     },
     {
-      "name": "cloneBehaviourAction",
-      "package": "@axrone/animation",
-      "kind": "unknown"
-    },
-    {
       "name": "cloneClipDefinition",
       "package": "@axrone/animation",
       "kind": "unknown"
@@ -17918,11 +17680,6 @@
       "name": "CloneSerializableOptions",
       "package": "@axrone/utility",
       "kind": "interface"
-    },
-    {
-      "name": "cloneStateBehaviour",
-      "package": "@axrone/animation",
-      "kind": "unknown"
     },
     {
       "name": "collectLayerClipActivities",
@@ -45402,27 +45159,9 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "AnimationControllerBuilder",
-      "kind": "class",
-      "code": "declare class AnimationControllerBuilder<TSupplied extends keyof AnimationControllerDefinition<readonly AnimationParameterDefinition[]> = 'rig' | 'clips' | 'layers'> extends Builder<AnimationControllerDefinition<readonly AnimationParameterDefinition[]>, TSupplied> { constructor(rig: AnimationRigDef…",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "AnimationControllerGraph",
       "kind": "const",
       "code": "declare const AnimationControllerGraph: Readonly<{ transition: typeof createAnimationTransition; state: typeof createAnimationState; machine: typeof createAnimationStateMachine; ikLayer: typeof createAnimationIkLayer; layer: typeof createAnimationLayer; controller: typeof createAnimationController;…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationCurveLayout",
-      "kind": "class",
-      "code": "declare class AnimationCurveLayout { constructor(definitions?: readonly AnimationCurveBindingDefinition[]); has(id: string): boolean; get(id: string): AnimationCurveBinding | undefined; … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationCurveStore",
-      "kind": "class",
-      "code": "declare class AnimationCurveStore { constructor(layout: AnimationCurveLayout, initialValues?: ArrayLike<number>); reset(defaultValues?: ArrayLike<number>): this; copyFrom(other: AnimationCurveStore): this; read(id: string): Float32Array | null; write(id: string, value: ArrayLike<number>): this; … }",
       "package": "@axrone/animation"
     },
     {
@@ -45444,39 +45183,9 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "AnimationFrame",
-      "kind": "class",
-      "code": "declare class AnimationFrame { constructor(rig: AnimationRig, curveLayout: AnimationCurveLayout); reset(rig: AnimationRig, curveDefaults?: ArrayLike<number>): this; copyFrom(other: AnimationFrame): this; … }",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "AnimationIkError",
       "kind": "class",
       "code": "declare class AnimationIkError extends AnimationError { constructor(message: string, cause?: unknown); … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationIkLayer",
-      "kind": "class",
-      "code": "declare class AnimationIkLayer { constructor(_rig: AnimationRig, definition: AnimationIkLayerDefinition); setTarget(jobId: string, target: AnimationIkTarget): this; apply(pose: AnimationPose, weight?: number): AnimationPose; … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationIkLayerBuilder",
-      "kind": "class",
-      "code": "declare class AnimationIkLayerBuilder<TSupplied extends keyof AnimationIkLayerDefinition = 'id' | 'jobs'> extends Builder<AnimationIkLayerDefinition, TSupplied> { constructor(id: string); withWeight(weight: number): AnimationIkLayerBuilder<'id' | 'jobs' | 'weight'>; addJob(job: AnimationIkJobDefini…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationLayerBuilder",
-      "kind": "class",
-      "code": "declare class AnimationLayerBuilder<TSupplied extends keyof AnimationLayerDefinition = 'id' | 'stateMachine'> extends Builder<AnimationLayerDefinition, TSupplied> { constructor(id: string, stateMachine: AnimationStateMachineInput); withWeight(weight: number): AnimationLayerBuilder<'id' | 'stateMach…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationMask",
-      "kind": "class",
-      "code": "declare class AnimationMask { constructor(boneCount: number, fill?: boolean); has(index: number): boolean; set(index: number, enabled: boolean): this; fill(enabled: boolean): this; … }",
       "package": "@axrone/animation"
     },
     {
@@ -45504,21 +45213,9 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "AnimationPose",
-      "kind": "class",
-      "code": "declare class AnimationPose { constructor(boneCount: number); copyFrom(other: AnimationPose): this; reset(rig: AnimationRig): this; … }",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "AnimationResolutionError",
       "kind": "class",
       "code": "declare class AnimationResolutionError extends AnimationError { constructor(message: string, clipId: string, cause?: unknown); … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationRetargeter",
-      "kind": "class",
-      "code": "declare class AnimationRetargeter { constructor(definition: AnimationRetargetProfileDefinition); retargetPose(sourceFrame: AnimationFrame, out?: AnimationFrame): AnimationFrame; retargetInto(sourceFrame: AnimationFrame, targetFrame: AnimationFrame): AnimationFrame; … }",
       "package": "@axrone/animation"
     },
     {
@@ -45540,30 +45237,6 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "AnimationScratchPool",
-      "kind": "class",
-      "code": "declare class AnimationScratchPool { constructor(_rig: AnimationRig, _curveLayout: AnimationCurveLayout, _curveDefaults?: ArrayLike<number> | undefined); reset(): void; acquire(): AnimationFrame; acquireFrameArray(length: number): AnimationFrame[]; acquireWeightArray(length: number): number[]; … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationStateBehaviourBuilder",
-      "kind": "class",
-      "code": "declare class AnimationStateBehaviourBuilder<TSupplied extends keyof AnimationStateBehaviourDefinition = 'phase' | 'actions'> extends Builder<AnimationStateBehaviourDefinition, TSupplied> { constructor(phase: AnimationStateBehaviourPhase, actions: readonly AnimationStateBehaviourActionDefinition[])…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationStateBuilder",
-      "kind": "class",
-      "code": "declare class AnimationStateBuilder<TSupplied extends keyof AnimationStateDefinition = 'id' | 'motion'> extends Builder<AnimationStateDefinition, TSupplied> { constructor(id: string, motion?: AnimationMotionInput); withMotion(motion: AnimationMotionInput): AnimationStateBuilder<'id' | 'motion'>; wi…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationStateMachineBuilder",
-      "kind": "class",
-      "code": "declare class AnimationStateMachineBuilder<TSupplied extends keyof AnimationStateMachineDefinition = 'entryState' | 'states'> extends Builder<AnimationStateMachineDefinition, TSupplied> { constructor(entryState?: string); withEntryState(entryState: string): AnimationStateMachineBuilder<'entryState'…",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "AnimationStateMachineError",
       "kind": "class",
       "code": "declare class AnimationStateMachineError extends AnimationError { constructor(message: string, cause?: unknown); … }",
@@ -45576,21 +45249,9 @@
       "package": "@axrone/scene-runtime"
     },
     {
-      "name": "AnimationTransitionBuilder",
-      "kind": "class",
-      "code": "declare class AnimationTransitionBuilder<TSupplied extends keyof AnimationTransitionDefinition = 'to'> extends Builder<AnimationTransitionDefinition, TSupplied> { constructor(to: string); withDuration(duration: number): AnimationTransitionBuilder<'to' | 'duration'>; withOffset(offset: number): Anim…",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "AnimationValidationError",
       "kind": "class",
       "code": "declare class AnimationValidationError extends AnimationError { constructor(message: string, cause?: unknown); … }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "AnimationWorldPose",
-      "kind": "class",
-      "code": "declare class AnimationWorldPose { constructor(boneCount: number); update(rig: AnimationRig, pose: AnimationPose): this; … }",
       "package": "@axrone/animation"
     },
     {
@@ -45604,12 +45265,6 @@
       "kind": "function",
       "code": "declare function any<T, E>(results: Iterable<Result<T, E>>): Result<T, E[]>;",
       "package": "@axrone/utility"
-    },
-    {
-      "name": "applyAdditiveFrame",
-      "kind": "const",
-      "code": "declare const applyAdditiveFrame: (target: AnimationFrame, base: AnimationFrame, additive: AnimationFrame, restFrame: AnimationFrame, weight: BlendWeight | number, additiveScratch: AdditiveFrameScratch, mask?: AnimationMask) => AnimationFrame;",
-      "package": "@axrone/animation"
     },
     {
       "name": "applyAnimationClipStreamingChunkDefinition",
@@ -45774,12 +45429,6 @@
       "package": "@axrone/audio"
     },
     {
-      "name": "asBlendWeight",
-      "kind": "const",
-      "code": "declare const asBlendWeight: (value: number) => BlendWeight;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "asChunkGeneration",
       "kind": "const",
       "code": "declare const asChunkGeneration: (value: number) => ChunkGeneration;",
@@ -45922,12 +45571,6 @@
       "kind": "const",
       "code": "declare const asMaterialId: (value: number) => number;",
       "package": "@axrone/tilemap"
-    },
-    {
-      "name": "asNormalizedTime",
-      "kind": "const",
-      "code": "declare const asNormalizedTime: (value: number) => NormalizedTime;",
-      "package": "@axrone/animation"
     },
     {
       "name": "asPackedTileWord",
@@ -46494,42 +46137,6 @@
       "package": "@axrone/hash"
     },
     {
-      "name": "BLEND_DISTANCE_EPSILON_SQ",
-      "kind": "const",
-      "code": "declare const BLEND_DISTANCE_EPSILON_SQ = 1e-12;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "BLEND_EPSILON",
-      "kind": "const",
-      "code": "declare const BLEND_EPSILON = 0.000001;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "BLEND1D_LINEAR_SCAN_LIMIT",
-      "kind": "const",
-      "code": "declare const BLEND1D_LINEAR_SCAN_LIMIT = 8;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "blendFrame",
-      "kind": "const",
-      "code": "declare const blendFrame: (target: AnimationFrame, base: AnimationFrame, overlay: AnimationFrame, weight: BlendWeight | number, mask?: AnimationMask) => AnimationFrame;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "BlendScratchContext",
-      "kind": "class",
-      "code": "declare class BlendScratchContext { acquireBlend2DWeights(depth: number, count: number): number[]; acquireRootDeltaScratch(slotIndex: number): RootDeltaScratchSlot; get referenceRotation(): Float32Array; get additiveScratch(): AdditiveFrameScratch; get transitionRootDeltaScratch(): typeof this._tra…",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "blendWeightedFrames",
-      "kind": "const",
-      "code": "declare const blendWeightedFrames: (target: AnimationFrame, frames: readonly AnimationFrame[], weights: readonly number[], restFrame: AnimationFrame, referenceRotationScratch: Float32Array, mask?: AnimationMask) => AnimationFrame;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "blendWorldPose",
       "kind": "const",
       "code": "declare const blendWorldPose: (rig: AnimationRig, target: AnimationPose, worldPositions: Float32Array, worldRotations: Float32Array, weight?: number) => AnimationPose;",
@@ -46698,45 +46305,9 @@
       "package": "@axrone/memory"
     },
     {
-      "name": "buildAnimationControllerDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationControllerDefinition: (controller: AnimationControllerInput) => AnimationControllerDefinition<readonly AnimationParameterDefinition[]>;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "buildAnimationIkLayerDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationIkLayerDefinition: (layer: AnimationIkLayerInput) => AnimationIkLayerDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "buildAnimationLayerDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationLayerDefinition: (layer: AnimationLayerInput) => AnimationLayerDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "buildAnimationMotionDefinition",
       "kind": "const",
       "code": "declare const buildAnimationMotionDefinition: (motion: AnimationMotionInput) => AnimationMotionDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "buildAnimationStateDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationStateDefinition: (state: AnimationStateInput) => AnimationStateDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "buildAnimationStateMachineDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationStateMachineDefinition: (stateMachine: AnimationStateMachineInput) => AnimationStateMachineDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "buildAnimationTransitionDefinition",
-      "kind": "const",
-      "code": "declare const buildAnimationTransitionDefinition: (transition: AnimationTransitionInput) => AnimationTransitionDefinition;",
       "package": "@axrone/animation"
     },
     {
@@ -47280,52 +46851,16 @@
       "package": "@axrone/audio"
     },
     {
-      "name": "cloneBehaviourAction",
-      "kind": "const",
-      "code": "declare const cloneBehaviourAction: (action: AnimationStateBehaviourActionDefinition) => AnimationStateBehaviourActionDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "cloneClipDefinition",
-      "kind": "const",
-      "code": "declare const cloneClipDefinition: (clip: AnimationControllerDefinition['clips'][number]) => AnimationControllerDefinition['clips'][number];",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "cloneCondition",
-      "kind": "const",
-      "code": "declare const cloneCondition: (condition: AnimationConditionDefinition) => AnimationConditionDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "cloneData",
       "kind": "const",
       "code": "declare const cloneData: typeof deepClone;",
       "package": "@axrone/utility"
     },
     {
-      "name": "cloneParameterDefinition",
-      "kind": "const",
-      "code": "declare const cloneParameterDefinition: (parameter: AnimationParameterDefinition) => AnimationParameterDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "cloneRenderShaderEffectDefinition",
       "kind": "const",
       "code": "declare const cloneRenderShaderEffectDefinition: (effect: RenderShaderEffectDefinition) => RenderShaderEffectDefinition;",
       "package": "@axrone/render-core"
-    },
-    {
-      "name": "cloneRigDefinition",
-      "kind": "const",
-      "code": "declare const cloneRigDefinition: (rig: AnimationRigDefinition) => AnimationRigDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "cloneRootMotionDefinition",
-      "kind": "const",
-      "code": "declare const cloneRootMotionDefinition: (rootMotion: AnimationRootMotionDefinition) => AnimationRootMotionDefinition;",
-      "package": "@axrone/animation"
     },
     {
       "name": "cloneSceneMaterialDefinition",
@@ -47376,12 +46911,6 @@
       "package": "@axrone/utility"
     },
     {
-      "name": "cloneStateBehaviour",
-      "kind": "const",
-      "code": "declare const cloneStateBehaviour: (behaviour: AnimationStateBehaviourDefinition) => AnimationStateBehaviourDefinition;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "collectLayerClipActivities",
       "kind": "const",
       "code": "declare const collectLayerClipActivities: (machine: AnimationCompiledStateMachine, runtime: AnimationLayerRuntime, context: AnimationMotionEvaluationContext, layerId: string, layerWeight: number, out?: AnimationControllerClipActivity[]) => readonly AnimationControllerClipActivity[];",
@@ -47391,18 +46920,6 @@
       "name": "collectLayerEvents",
       "kind": "const",
       "code": "declare const collectLayerEvents: (machine: AnimationCompiledStateMachine, runtime: AnimationLayerRuntime, context: AnimationMotionEvaluationContext, layerId: string, layerWeight: number, out?: AnimationControllerEvent[]) => readonly AnimationControllerEvent[];",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "collectMotionClipActivities",
-      "kind": "const",
-      "code": "declare const collectMotionClipActivities: (motion: AnimationCompiledMotion, normalizedTime: number, loop: boolean, parameters: AnimationParameterStore, layerId: string, stateId: string, layerWeight: number, motionWeight: number, out?: AnimationControllerClipActivity[], depth?: number) => readonly …",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "collectMotionEvents",
-      "kind": "const",
-      "code": "declare const collectMotionEvents: (motion: AnimationCompiledMotion, previousNormalizedTime: number, currentNormalizedTime: number, loop: boolean, parameters: AnimationParameterStore, layerId: string, stateId: string, layerWeight: number, motionWeight: number, out?: AnimationControllerEvent[], dept…",
       "package": "@axrone/animation"
     },
     {
@@ -47550,12 +47067,6 @@
       "package": "@axrone/utility"
     },
     {
-      "name": "compileMotion",
-      "kind": "const",
-      "code": "declare const compileMotion: (definition: AnimationMotionDefinition, clips: ReadonlyMap<string, AnimationClip>) => AnimationCompiledMotion;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "compileRenderShaderEffect",
       "kind": "const",
       "code": "declare const compileRenderShaderEffect: (effect: RenderShaderEffectDefinition) => CompiledRenderShaderEffect;",
@@ -47626,12 +47137,6 @@
       "kind": "const",
       "code": "declare const computeAxisUvFractions: (startBorder: number, endBorder: number, sourceSize: number) => AxisUvFractions;",
       "package": "@axrone/render-core"
-    },
-    {
-      "name": "computeBlend2DWeights",
-      "kind": "const",
-      "code": "declare const computeBlend2DWeights: (x: number, y: number, children: readonly Readonly<IVec2Like>[], outWeights: number[], triangles?: Int32Array) => void;",
-      "package": "@axrone/animation"
     },
     {
       "name": "computeBlob47Index",
@@ -47808,12 +47313,6 @@
       "package": "@axrone/raycast"
     },
     {
-      "name": "createAdditiveFrameScratch",
-      "kind": "const",
-      "code": "declare const createAdditiveFrameScratch: () => AdditiveFrameScratch;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "createAnchoredLayout",
       "kind": "const",
       "code": "declare const createAnchoredLayout: (anchor?: AnchorInput, overrides?: WidgetLayoutInput) => WidgetLayoutInput;",
@@ -47850,12 +47349,6 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "createAnimationController",
-      "kind": "const",
-      "code": "declare const createAnimationController: (rig: AnimationRigDefinition) => AnimationControllerBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "createAnimationDirectBlendGraph",
       "kind": "const",
       "code": "declare const createAnimationDirectBlendGraph: () => AnimationDirectBlendGraphBuilder;",
@@ -47868,45 +47361,9 @@
       "package": "@axrone/game-loop"
     },
     {
-      "name": "createAnimationGroupState",
-      "kind": "const",
-      "code": "declare const createAnimationGroupState: (id: string, childMachine: AnimationStateMachineInput) => AnimationStateBuilder<'id' | 'childMachine'>;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "createAnimationIkLayer",
-      "kind": "const",
-      "code": "declare const createAnimationIkLayer: (id: string) => AnimationIkLayerBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "createAnimationLayer",
-      "kind": "const",
-      "code": "declare const createAnimationLayer: (id: string, stateMachine: AnimationStateMachineInput) => AnimationLayerBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "createAnimationMotionMatchingMotion",
       "kind": "const",
       "code": "declare const createAnimationMotionMatchingMotion: (database: AnimationMotionMatchDatabase, trajectoryXParameter: string, trajectoryZParameter: string, facingXParameter: string, facingZParameter: string) => AnimationMotionMatchingMotionBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "createAnimationState",
-      "kind": "const",
-      "code": "declare const createAnimationState: (id: string, motion?: AnimationMotionInput) => AnimationStateBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "createAnimationStateBehaviour",
-      "kind": "const",
-      "code": "declare const createAnimationStateBehaviour: (phase: AnimationStateBehaviourPhase, actions: readonly AnimationStateBehaviourActionDefinition[]) => AnimationStateBehaviourBuilder;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "createAnimationStateMachine",
-      "kind": "const",
-      "code": "declare const createAnimationStateMachine: (entryState?: string) => AnimationStateMachineBuilder;",
       "package": "@axrone/animation"
     },
     {
@@ -47914,12 +47371,6 @@
       "kind": "const",
       "code": "declare const createAnimationStreamingChunkResource: (options: AnimationStreamingChunkResourceOptions) => GltfPackageResourceInput;",
       "package": "@axrone/asset-gltf"
-    },
-    {
-      "name": "createAnimationTransition",
-      "kind": "const",
-      "code": "declare const createAnimationTransition: (to: string) => AnimationTransitionBuilder;",
-      "package": "@axrone/animation"
     },
     {
       "name": "createAsset2DImportPipeline",
@@ -49488,12 +48939,6 @@
       "package": "@axrone/geometry"
     },
     {
-      "name": "createVisitor",
-      "kind": "const",
-      "code": "declare const createVisitor: <TContext, TResult>(impl: BlendMotionVisitor<TContext, TResult>) => BlendMotionVisitor<TContext, TResult>;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "createWasmPhysicsBridge3DSystems",
       "kind": "function",
       "code": "declare function createWasmPhysicsBridge3DSystems(ecsWorld: AnyWorld, options?: WasmPhysicsBridge3DOptions): Promise<{ bridge: WasmPhysicsBridge3D; system: GameLoopSystem<SceneLoopState>; }",
@@ -50106,12 +49551,6 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "dispatchMotion",
-      "kind": "const",
-      "code": "declare const dispatchMotion: <TContext, TResult>(motion: AnimationCompiledMotion, visitor: BlendMotionVisitor<TContext, TResult>, context: TContext) => TResult;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "dispatchWorldPointerToUIRuntime",
       "kind": "function",
       "code": "declare function dispatchWorldPointerToUIRuntime(runtime: UIRuntime | null, hit: UIWorldHit | null, event: UIWorldPointerEvent, referenceWidth: number, referenceHeight: number): boolean;",
@@ -50454,12 +49893,6 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "evaluateMotion",
-      "kind": "const",
-      "code": "declare const evaluateMotion: (motion: AnimationCompiledMotion, normalizedTime: number, context: AnimationMotionEvaluationContext, out: AnimationFrame, loop?: boolean, depth?: number) => AnimationFrame;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "EVENT_TRIGGER_CONTROLLER_TYPE",
       "kind": "const",
       "code": "declare const EVENT_TRIGGER_CONTROLLER_TYPE = \"event-trigger\";",
@@ -50559,12 +49992,6 @@
       "name": "extractLayerRootDelta",
       "kind": "const",
       "code": "declare const extractLayerRootDelta: (machine: AnimationCompiledStateMachine, runtime: AnimationLayerRuntime, rootBoneIndex: number, context: AnimationMotionEvaluationContext, outTranslation: Float32Array, outRotation: Float32Array) => void;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "extractMotionRootDelta",
-      "kind": "const",
-      "code": "declare const extractMotionRootDelta: (motion: AnimationCompiledMotion, previousNormalizedTime: number, currentNormalizedTime: number, loop: boolean, rootBoneIndex: number, rig: AnimationRig, parameters: AnimationParameterStore, outTranslation: Float32Array, outRotation: Float32Array, context: Anim…",
       "package": "@axrone/animation"
     },
     {
@@ -50674,12 +50101,6 @@
       "kind": "enum",
       "code": "declare enum FilterMode { NEAREST = \"NEAREST\", LINEAR = \"LINEAR\", NEAREST_MIPMAP_NEAREST = \"NEAREST_MIPMAP_NEAREST\", LINEAR_MIPMAP_NEAREST = \"LINEAR_MIPMAP_NEAREST\", NEAREST_MIPMAP_LINEAR = \"NEAREST_MIPMAP_LINEAR\", LINEAR_MIPMAP_LINEAR = \"LINEAR_MIPMAP_LINEAR\" }",
       "package": "@axrone/render-webgl2"
-    },
-    {
-      "name": "findBlend1DSegment",
-      "kind": "const",
-      "code": "declare const findBlend1DSegment: (children: readonly { readonly threshold: number; }",
-      "package": "@axrone/animation"
     },
     {
       "name": "findLayerIndex",
@@ -50848,12 +50269,6 @@
       "kind": "function",
       "code": "declare function fnv1aMixU32(h: number, value: number): number;",
       "package": "@axrone/hash"
-    },
-    {
-      "name": "foldMotion",
-      "kind": "const",
-      "code": "declare const foldMotion: <TContext, TResult>(motion: AnimationCompiledMotion, context: TContext, handlers: { readonly clip: (motion: BlendMotionOfKind<'clip'>, context: TContext) => TResult; readonly blend1d: (motion: BlendMotionOfKind<'blend1d'>, context: TContext, foldChild: (child: Anima",
-      "package": "@axrone/animation"
     },
     {
       "name": "FollowCameraController",
@@ -52252,12 +51667,6 @@
       "kind": "const",
       "code": "declare const HYSTERESIS_THRESHOLD: 2;",
       "package": "@axrone/memory"
-    },
-    {
-      "name": "IK_CONVERGENCE_EPSILON",
-      "kind": "const",
-      "code": "declare const IK_CONVERGENCE_EPSILON = 1e-8;",
-      "package": "@axrone/animation"
     },
     {
       "name": "importTiledMap",
@@ -53932,12 +53341,6 @@
       "kind": "function",
       "code": "declare function max<T>(items: readonly T[], comparer?: Comparer<T>): T | undefined;",
       "package": "@axrone/utility"
-    },
-    {
-      "name": "MAX_BLEND_DEPTH",
-      "kind": "const",
-      "code": "declare const MAX_BLEND_DEPTH: 16;",
-      "package": "@axrone/animation"
     },
     {
       "name": "MAX_CHUNK_WORDS",
@@ -55866,12 +55269,6 @@
       "package": "@axrone/utility"
     },
     {
-      "name": "resolveAdditiveWeight",
-      "kind": "const",
-      "code": "declare const resolveAdditiveWeight: (parameters: AnimationParameterStore, parameter: string | undefined, weight: number) => number;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "resolveAnimationClipAssets",
       "kind": "const",
       "code": "declare const resolveAnimationClipAssets: (references: readonly (string | AnimatorClipAssetReference)[], library?: SceneAnimationClipAssetLibrary) => readonly AnimatorClipConfig[];",
@@ -55894,18 +55291,6 @@
       "kind": "const",
       "code": "declare const resolveAudioMessage: (descriptor: AudioMessageDescriptor, locale?: string, resolver?: AudioMessageResolver) => string;",
       "package": "@axrone/audio"
-    },
-    {
-      "name": "resolveBlend1DAlpha",
-      "kind": "const",
-      "code": "declare const resolveBlend1DAlpha: (children: readonly { readonly threshold: number; }",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "resolveBlend2DWeightsWithContext",
-      "kind": "const",
-      "code": "declare const resolveBlend2DWeightsWithContext: (x: number, y: number, children: readonly Readonly<IVec2Like>[], context: AnimationMotionEvaluationContext, depth: number, triangles?: Int32Array) => number[];",
-      "package": "@axrone/animation"
     },
     {
       "name": "resolveBridgePhysicsWorld2D",
@@ -55942,12 +55327,6 @@
       "kind": "const",
       "code": "declare const resolveContextNullable: (source: ContextSource | null | undefined) => IGLContext | null;",
       "package": "@axrone/render-webgl2"
-    },
-    {
-      "name": "resolveDirectChildWeight",
-      "kind": "const",
-      "code": "declare const resolveDirectChildWeight: (parameters: AnimationParameterStore, parameter: string | undefined, weight: number) => number;",
-      "package": "@axrone/animation"
     },
     {
       "name": "resolveEnabledMaterialPassPlan",
@@ -56034,12 +55413,6 @@
       "package": "@axrone/render-core"
     },
     {
-      "name": "resolveMotionDuration",
-      "kind": "const",
-      "code": "declare const resolveMotionDuration: (motion: AnimationCompiledMotion, parameters: AnimationParameterStore, depth?: number) => number;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "resolveMotionMatchingDuration",
       "kind": "const",
       "code": "declare const resolveMotionMatchingDuration: (motion: AnimationCompiledMotionMatchingMotion) => number;",
@@ -56052,28 +55425,10 @@
       "package": "@axrone/animation"
     },
     {
-      "name": "resolveMotionTime",
-      "kind": "const",
-      "code": "declare const resolveMotionTime: (normalizedTime: number, duration: number, cycleOffset: number, loop: boolean) => number;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "resolveOutputSlotCapability",
       "kind": "const",
       "code": "declare const resolveOutputSlotCapability: (modelId: string, slotKey: string, profile: MaterialRenderProfileId) => MaterialCapabilityStatus;",
       "package": "@axrone/render-core"
-    },
-    {
-      "name": "resolveParameterScalar",
-      "kind": "const",
-      "code": "declare const resolveParameterScalar: (parameters: AnimationParameterStore, name: string) => number;",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "resolveParameterScalarSafe",
-      "kind": "const",
-      "code": "declare const resolveParameterScalarSafe: (parameters: AnimationParameterStore, name: string) => number;",
-      "package": "@axrone/animation"
     },
     {
       "name": "resolvePhysicsBridgesForProfile",
@@ -57418,12 +56773,6 @@
       "kind": "class",
       "code": "declare class SizeModule extends BaseModule<'size'> { constructor(configuration: SizeConfiguration); getStats(): SizeStats; setInitialSize(particleIndex: number, size: number | Vec3): void; applyAdvancedEffects(particleIndex: number, baseSize: number, time: number): number; calculateDistanceScale(p…",
       "package": "@axrone/particle-system"
-    },
-    {
-      "name": "SLERP_LINEAR_THRESHOLD",
-      "kind": "const",
-      "code": "declare const SLERP_LINEAR_THRESHOLD = 0.9995;",
-      "package": "@axrone/animation"
     },
     {
       "name": "SLIDER_CONTROLLER_TYPE",
@@ -58818,12 +58167,6 @@
       "package": "@axrone/ui-webgl2"
     },
     {
-      "name": "unblendWeight",
-      "kind": "const",
-      "code": "declare const unblendWeight: (weight: BlendWeight) => number;",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "UNBOUNDED_CAPACITY",
       "kind": "const",
       "code": "declare const UNBOUNDED_CAPACITY: QueueCapacity;",
@@ -58870,12 +58213,6 @@
       "kind": "const",
       "code": "declare const unless: <T>(condition: boolean, lazyValue: ILazy<T>) => ILazy<T | undefined>;",
       "package": "@axrone/memory"
-    },
-    {
-      "name": "unnormalizedTime",
-      "kind": "const",
-      "code": "declare const unnormalizedTime: (time: NormalizedTime) => number;",
-      "package": "@axrone/animation"
     },
     {
       "name": "unpackChunkX",
@@ -58980,27 +58317,9 @@
       "package": "@axrone/ecs-runtime"
     },
     {
-      "name": "validateAnimationControllerDefinition",
-      "kind": "const",
-      "code": "declare const validateAnimationControllerDefinition: (controller: AnimationControllerInput, options?: AnimationControllerGraphValidationOptions) => readonly AnimationControllerGraphDiagnostic[];",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "validateAnimationLayerDefinition",
-      "kind": "const",
-      "code": "declare const validateAnimationLayerDefinition: (layer: AnimationLayerInput, options?: AnimationControllerGraphValidationOptions) => readonly AnimationControllerGraphDiagnostic[];",
-      "package": "@axrone/animation"
-    },
-    {
       "name": "validateAnimationMotionDefinition",
       "kind": "const",
       "code": "declare const validateAnimationMotionDefinition: (motion: AnimationMotionInput, options?: AnimationBlendGraphValidationOptions) => readonly AnimationBlendGraphDiagnostic[];",
-      "package": "@axrone/animation"
-    },
-    {
-      "name": "validateAnimationStateMachineDefinition",
-      "kind": "const",
-      "code": "declare const validateAnimationStateMachineDefinition: (stateMachine: AnimationStateMachineInput, options?: AnimationControllerGraphValidationOptions) => readonly AnimationControllerGraphDiagnostic[];",
       "package": "@axrone/animation"
     },
     {
