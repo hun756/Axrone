@@ -987,15 +987,39 @@ export const syncLayerRuntime = (
         return;
     }
 
-    target.transition = {
-        ...source.transition,
-        sourceStateIndex: mirroredIndex!,
-        targetStateIndex: targetTargetIndex,
-        sourceNormalizedTime: applySyncOffset(source.transition.sourceNormalizedTime, offset),
-        previousSourceNormalizedTime: applySyncOffset(source.transition.previousSourceNormalizedTime, offset),
-        targetNormalizedTime: applySyncOffset(source.transition.targetNormalizedTime, offset),
-        previousTargetNormalizedTime: applySyncOffset(source.transition.previousTargetNormalizedTime, offset),
-    };
+    const src = source.transition;
+    const sourceNorm = applySyncOffset(src.sourceNormalizedTime, offset);
+    const prevSourceNorm = applySyncOffset(src.previousSourceNormalizedTime, offset);
+    const targetNorm = applySyncOffset(src.targetNormalizedTime, offset);
+    const prevTargetNorm = applySyncOffset(src.previousTargetNormalizedTime, offset);
+    const existing = target.transition;
+    if (existing) {
+        existing.sourceStateIndex = mirroredIndex!;
+        existing.targetStateIndex = targetTargetIndex;
+        existing.durationSeconds = src.durationSeconds;
+        existing.progress = src.progress;
+        existing.previousProgress = src.previousProgress;
+        existing.sourceNormalizedTime = sourceNorm;
+        existing.previousSourceNormalizedTime = prevSourceNorm;
+        existing.targetNormalizedTime = targetNorm;
+        existing.previousTargetNormalizedTime = prevTargetNorm;
+        existing.complete = src.complete;
+        existing.canInterrupt = src.canInterrupt;
+        existing.interruptMode = src.interruptMode;
+        existing.interruptHandoff = src.interruptHandoff;
+        existing.priority = src.priority;
+        existing.easing = src.easing;
+    } else {
+        target.transition = {
+            ...src,
+            sourceStateIndex: mirroredIndex!,
+            targetStateIndex: targetTargetIndex,
+            sourceNormalizedTime: sourceNorm,
+            previousSourceNormalizedTime: prevSourceNorm,
+            targetNormalizedTime: targetNorm,
+            previousTargetNormalizedTime: prevTargetNorm,
+        };
+    }
 };
 
 const designatedStateIndex = (runtime: AnimationLayerRuntime): number =>
