@@ -27,7 +27,7 @@ type AnimationMotionInput = AnimationMotionDefinition | AnimationMotionBuilder;
 // stripping non-finite optionals, freezing children recursively.
 
 const freezeMotionDefinition = (motion: AnimationMotionDefinition): AnimationMotionDefinition =>
-    foldMotionDefinition(motion, undefined, {
+    foldMotionDefinition<undefined, AnimationMotionDefinition>(motion, undefined, {
         clip: (node) =>
             Object.freeze({
                 kind: 'clip',

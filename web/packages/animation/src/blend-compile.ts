@@ -28,7 +28,7 @@ export const compileMotion = (
     definition: AnimationMotionDefinition,
     clips: ReadonlyMap<string, AnimationClip>
 ): AnimationCompiledMotion =>
-    foldMotionDefinition(definition, clips, {
+    foldMotionDefinition<ReadonlyMap<string, AnimationClip>, AnimationCompiledMotion>(definition, clips, {
         clip: (node, clipMap) => {
             const clip = clipMap.get(node.clipId);
             if (!clip) {
