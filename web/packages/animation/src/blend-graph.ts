@@ -1,4 +1,4 @@
-import { assertNever } from './errors';
+import { foldMotionDefinition } from './blend-visitor';
 import { isFiniteNumber, spreadIfFinite } from './internal';
 import { tuple2 } from '@axrone/utility';
 import type { AnimationMotionMatchDatabase } from './motion-matching';
@@ -26,50 +26,50 @@ type AnimationMotionInput = AnimationMotionDefinition | AnimationMotionBuilder;
 // optional fields), this function produces the final frozen shape —
 // stripping non-finite optionals, freezing children recursively.
 
-const freezeMotionDefinition = (motion: AnimationMotionDefinition): AnimationMotionDefinition => {
-    switch (motion.kind) {
-        case 'clip':
-            return Object.freeze({
+const freezeMotionDefinition = (motion: AnimationMotionDefinition): AnimationMotionDefinition =>
+    foldMotionDefinition(motion, undefined, {
+        clip: (node) =>
+            Object.freeze({
                 kind: 'clip',
-                clipId: motion.clipId,
-                ...spreadIfFinite('timeScale', motion.timeScale),
-                ...spreadIfFinite('cycleOffset', motion.cycleOffset),
-            });
-        case 'blend1d':
-            return Object.freeze({
+                clipId: node.clipId,
+                ...spreadIfFinite('timeScale', node.timeScale),
+                ...spreadIfFinite('cycleOffset', node.cycleOffset),
+            }),
+        blend1d: (node, _ctx, foldChild) =>
+            Object.freeze({
                 kind: 'blend1d',
-                parameter: motion.parameter,
+                parameter: node.parameter,
                 children: Object.freeze(
-                    motion.children.map((child) =>
+                    node.children.map((child) =>
                         Object.freeze({
                             threshold: child.threshold,
-                            motion: freezeMotionDefinition(child.motion),
+                            motion: foldChild(child.motion),
                         })
                     )
                 ),
-            });
-        case 'blend2d':
-            return Object.freeze({
+            }),
+        blend2d: (node, _ctx, foldChild) =>
+            Object.freeze({
                 kind: 'blend2d',
-                parameterX: motion.parameterX,
-                parameterY: motion.parameterY,
-                mode: motion.mode,
+                parameterX: node.parameterX,
+                parameterY: node.parameterY,
+                mode: node.mode,
                 children: Object.freeze(
-                    motion.children.map((child) =>
+                    node.children.map((child) =>
                         Object.freeze({
                             position: tuple2(child.position[0], child.position[1]),
-                            motion: freezeMotionDefinition(child.motion),
+                            motion: foldChild(child.motion),
                         })
                     )
                 ),
-            });
-        case 'direct':
-            return Object.freeze({
+            }),
+        direct: (node, _ctx, foldChild) =>
+            Object.freeze({
                 kind: 'direct',
                 children: Object.freeze(
-                    motion.children.map((child) =>
+                    node.children.map((child) =>
                         Object.freeze({
-                            motion: freezeMotionDefinition(child.motion),
+                            motion: foldChild(child.motion),
                             ...spreadIfFinite('weight', child.weight),
                             ...(typeof child.parameter === 'string'
                                 ? { parameter: child.parameter }
@@ -77,30 +77,27 @@ const freezeMotionDefinition = (motion: AnimationMotionDefinition): AnimationMot
                         })
                     )
                 ),
-            });
-        case 'additive':
-            return Object.freeze({
+            }),
+        additive: (node, _ctx, foldChild) =>
+            Object.freeze({
                 kind: 'additive',
-                base: freezeMotionDefinition(motion.base),
-                additive: freezeMotionDefinition(motion.additive),
-                ...spreadIfFinite('weight', motion.weight),
-                ...(typeof motion.parameter === 'string' ? { parameter: motion.parameter } : {}),
-            });
-        case 'motionMatching':
-            return Object.freeze({
+                base: foldChild(node.base),
+                additive: foldChild(node.additive),
+                ...spreadIfFinite('weight', node.weight),
+                ...(typeof node.parameter === 'string' ? { parameter: node.parameter } : {}),
+            }),
+        motionMatching: (node) =>
+            Object.freeze({
                 kind: 'motionMatching',
-                database: motion.database,
-                trajectoryXParameter: motion.trajectoryXParameter,
-                trajectoryZParameter: motion.trajectoryZParameter,
-                facingXParameter: motion.facingXParameter,
-                facingZParameter: motion.facingZParameter,
-                ...spreadIfFinite('reselectIntervalSeconds', motion.reselectIntervalSeconds),
-                ...spreadIfFinite('continuityBias', motion.continuityBias),
-            });
-        default:
-            return assertNever(motion, 'Unsupported motion kind');
-    }
-};
+                database: node.database,
+                trajectoryXParameter: node.trajectoryXParameter,
+                trajectoryZParameter: node.trajectoryZParameter,
+                facingXParameter: node.facingXParameter,
+                facingZParameter: node.facingZParameter,
+                ...spreadIfFinite('reselectIntervalSeconds', node.reselectIntervalSeconds),
+                ...spreadIfFinite('continuityBias', node.continuityBias),
+            }),
+    });
 
 const toMotionDefinition = (motion: AnimationMotionInput): AnimationMotionDefinition =>
     isBuilder(motion)
@@ -356,84 +353,84 @@ const validateMotion = (
     options: AnimationBlendGraphValidationOptions,
     path: string
 ): void => {
-    switch (motion.kind) {
-        case 'clip':
-            if (options.knownClipIds && options.knownClipIds.includes(String(motion.clipId)) === false) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.clip.unknown', `Unknown clip '${motion.clipId}'`, path);
+    foldMotionDefinition<string, void>(motion, path, {
+        clip: (node, nodePath) => {
+            if (options.knownClipIds && options.knownClipIds.includes(String(node.clipId)) === false) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.clip.unknown', `Unknown clip '${node.clipId}'`, nodePath);
             }
-            break;
-        case 'blend1d':
-            if (motion.children.length === 0) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', '1D blend graphs require at least one child', path);
+        },
+        blend1d: (node, nodePath, foldChild) => {
+            if (node.children.length === 0) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', '1D blend graphs require at least one child', nodePath);
             }
-            if (options.knownParameters && options.knownParameters.includes(String(motion.parameter)) === false) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${motion.parameter}'`, `${path}.parameter`);
+            if (options.knownParameters && options.knownParameters.includes(String(node.parameter)) === false) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${node.parameter}'`, `${nodePath}.parameter`);
             }
-            for (let index = 0; index < motion.children.length; index += 1) {
-                const child = motion.children[index]!;
+            for (let index = 0; index < node.children.length; index += 1) {
+                const child = node.children[index]!;
                 if (!isFiniteNumber(child.threshold)) {
-                    pushDiagnostic(diagnostics, 'animation.blendGraph.threshold.invalid', '1D child threshold must be finite', `${path}.children[${index}]`);
+                    pushDiagnostic(diagnostics, 'animation.blendGraph.threshold.invalid', '1D child threshold must be finite', `${nodePath}.children[${index}]`);
                 }
-                validateMotion(child.motion, diagnostics, options, `${path}.children[${index}].motion`);
+                foldChild(child.motion, `${nodePath}.children[${index}].motion`);
             }
-            break;
-        case 'blend2d':
-            if (motion.children.length === 0) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', '2D blend graphs require at least one child', path);
+        },
+        blend2d: (node, nodePath, foldChild) => {
+            if (node.children.length === 0) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', '2D blend graphs require at least one child', nodePath);
             }
-            if (options.knownParameters && options.knownParameters.includes(String(motion.parameterX)) === false) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${motion.parameterX}'`, `${path}.parameterX`);
+            if (options.knownParameters && options.knownParameters.includes(String(node.parameterX)) === false) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${node.parameterX}'`, `${nodePath}.parameterX`);
             }
-            if (options.knownParameters && options.knownParameters.includes(String(motion.parameterY)) === false) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${motion.parameterY}'`, `${path}.parameterY`);
+            if (options.knownParameters && options.knownParameters.includes(String(node.parameterY)) === false) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${node.parameterY}'`, `${nodePath}.parameterY`);
             }
-            for (let index = 0; index < motion.children.length; index += 1) {
-                const child = motion.children[index]!;
+            for (let index = 0; index < node.children.length; index += 1) {
+                const child = node.children[index]!;
                 if (!isFiniteNumber(child.position[0]) || !isFiniteNumber(child.position[1])) {
-                    pushDiagnostic(diagnostics, 'animation.blendGraph.position.invalid', '2D child position must be finite', `${path}.children[${index}]`);
+                    pushDiagnostic(diagnostics, 'animation.blendGraph.position.invalid', '2D child position must be finite', `${nodePath}.children[${index}]`);
                 }
-                validateMotion(child.motion, diagnostics, options, `${path}.children[${index}].motion`);
+                foldChild(child.motion, `${nodePath}.children[${index}].motion`);
             }
-            break;
-        case 'direct':
-            if (motion.children.length === 0) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', 'Direct blend graphs require at least one child', path);
+        },
+        direct: (node, nodePath, foldChild) => {
+            if (node.children.length === 0) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.children.empty', 'Direct blend graphs require at least one child', nodePath);
             }
-            for (let index = 0; index < motion.children.length; index += 1) {
-                const child = motion.children[index]!;
+            for (let index = 0; index < node.children.length; index += 1) {
+                const child = node.children[index]!;
                 if (
                     typeof child.parameter === 'string' &&
                     options.knownParameters &&
                     options.knownParameters.includes(child.parameter) === false
                 ) {
-                    pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${child.parameter}'`, `${path}.children[${index}].parameter`);
+                    pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${child.parameter}'`, `${nodePath}.children[${index}].parameter`);
                 }
                 if (child.weight !== undefined && !isFiniteNumber(child.weight)) {
-                    pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Direct child weight must be finite', `${path}.children[${index}].weight`);
+                    pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Direct child weight must be finite', `${nodePath}.children[${index}].weight`);
                 }
-                validateMotion(child.motion, diagnostics, options, `${path}.children[${index}].motion`);
+                foldChild(child.motion, `${nodePath}.children[${index}].motion`);
             }
-            break;
-        case 'additive':
+        },
+        additive: (node, nodePath, foldChild) => {
             if (
-                typeof motion.parameter === 'string' &&
+                typeof node.parameter === 'string' &&
                 options.knownParameters &&
-                options.knownParameters.includes(motion.parameter) === false
+                options.knownParameters.includes(node.parameter) === false
             ) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${motion.parameter}'`, `${path}.parameter`);
+                pushDiagnostic(diagnostics, 'animation.blendGraph.parameter.unknown', `Unknown parameter '${node.parameter}'`, `${nodePath}.parameter`);
             }
-            if (motion.weight !== undefined && !isFiniteNumber(motion.weight)) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Additive weight must be finite', `${path}.weight`);
+            if (node.weight !== undefined && !isFiniteNumber(node.weight)) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Additive weight must be finite', `${nodePath}.weight`);
             }
-            validateMotion(motion.base, diagnostics, options, `${path}.base`);
-            validateMotion(motion.additive, diagnostics, options, `${path}.additive`);
-            break;
-        case 'motionMatching': {
+            foldChild(node.base, `${nodePath}.base`);
+            foldChild(node.additive, `${nodePath}.additive`);
+        },
+        motionMatching: (node, nodePath) => {
             const parameters: readonly [string, string][] = [
-                ['trajectoryXParameter', String(motion.trajectoryXParameter)],
-                ['trajectoryZParameter', String(motion.trajectoryZParameter)],
-                ['facingXParameter', String(motion.facingXParameter)],
-                ['facingZParameter', String(motion.facingZParameter)],
+                ['trajectoryXParameter', String(node.trajectoryXParameter)],
+                ['trajectoryZParameter', String(node.trajectoryZParameter)],
+                ['facingXParameter', String(node.facingXParameter)],
+                ['facingZParameter', String(node.facingZParameter)],
             ];
             for (const [field, parameter] of parameters) {
                 if (options.knownParameters && options.knownParameters.includes(parameter) === false) {
@@ -441,22 +438,21 @@ const validateMotion = (
                         diagnostics,
                         'animation.blendGraph.parameter.unknown',
                         `Unknown parameter '${parameter}'`,
-                        `${path}.${field}`
+                        `${nodePath}.${field}`
                     );
                 }
             }
-            if (motion.reselectIntervalSeconds !== undefined && !isFiniteNumber(motion.reselectIntervalSeconds)) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Motion-matching reselect interval must be finite', `${path}.reselectIntervalSeconds`);
+            if (node.reselectIntervalSeconds !== undefined && !isFiniteNumber(node.reselectIntervalSeconds)) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Motion-matching reselect interval must be finite', `${nodePath}.reselectIntervalSeconds`);
             }
-            if (motion.continuityBias !== undefined && !isFiniteNumber(motion.continuityBias)) {
-                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Motion-matching continuity bias must be finite', `${path}.continuityBias`);
+            if (node.continuityBias !== undefined && !isFiniteNumber(node.continuityBias)) {
+                pushDiagnostic(diagnostics, 'animation.blendGraph.weight.invalid', 'Motion-matching continuity bias must be finite', `${nodePath}.continuityBias`);
             }
-            break;
-        }
-        default:
-            pushDiagnostic(diagnostics, 'animation.blendGraph.kind.unsupported', `Unsupported motion kind '${String((motion as AnimationBlendTreeDefinition).kind)}'`, path);
-            break;
-    }
+        },
+        fallback: (node, nodePath) => {
+            pushDiagnostic(diagnostics, 'animation.blendGraph.kind.unsupported', `Unsupported motion kind '${String((node as AnimationBlendTreeDefinition).kind)}'`, nodePath);
+        },
+    });
 };
 
 export const validateAnimationMotionDefinition = (
