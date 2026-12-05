@@ -1,4 +1,5 @@
 import { SoaQuatBuffer } from '@axrone/numeric';
+import { AnimationValidationError } from './errors';
 import type { AnimationPose } from './pose';
 import type { AnimationRig } from './rig';
 
@@ -35,7 +36,7 @@ export const blendWorldPose = (
     weight: number = 1
 ): AnimationPose => {
     if (worldPositions.length < rig.boneCount * 3 || worldRotations.length < rig.boneCount * 4) {
-        throw new Error('Physics pose spans do not cover the rig');
+        throw new AnimationValidationError('Physics pose spans do not cover the rig');
     }
 
     const w = Math.max(0, Math.min(1, Number.isFinite(weight) ? weight : 0));

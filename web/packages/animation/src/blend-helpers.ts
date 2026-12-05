@@ -30,11 +30,6 @@ export const resolveParameterScalar = (parameters: AnimationParameterStore, name
     return value ? 1 : 0;
 };
 
-export const resolveParameterScalarSafe = (parameters: AnimationParameterStore, name: string): number => {
-    const raw = resolveParameterScalar(parameters, name);
-    return Number.isFinite(raw) ? raw : 0;
-};
-
 export const resolveDirectChildWeight = (
     parameters: AnimationParameterStore,
     parameter: string | undefined,

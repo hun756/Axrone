@@ -33,12 +33,6 @@ export const createVisitor = <TContext, TResult>(
     impl: BlendMotionVisitor<TContext, TResult>
 ): BlendMotionVisitor<TContext, TResult> => impl;
 
-export type BlendMotionFolder<TContext, TResult> = (
-    motion: AnimationCompiledMotion,
-    context: TContext,
-    foldChild: (child: AnimationCompiledMotion, context: TContext) => TResult
-) => TResult;
-
 export const foldMotion = <TContext, TResult>(
     motion: AnimationCompiledMotion,
     context: TContext,
