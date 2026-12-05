@@ -11,8 +11,19 @@ export const spreadIfFinite = (key: string, value: unknown): Readonly<Record<str
 export const spreadIfNonEmptyString = (key: string, value: unknown): Readonly<Record<string, unknown>> =>
     typeof value === 'string' && value.length > 0 ? { [key]: value } as Readonly<Record<string, unknown>> : EMPTY_SPREAD;
 
+export const getTrackSampleStride = (track: AnimationTrackDefinition): number => {
+    if (isFiniteNumber(track.sampleStride)) {
+        return Math.trunc(track.sampleStride);
+    }
+    const keyframeCount = track.keyframeCount ?? track.times.length;
+    if (keyframeCount > 0) {
+        return track.values.length / keyframeCount;
+    }
+    return track.valueComponentCount ?? 0;
+};
+
 export const getTrackComponentCount = (track: AnimationTrackDefinition): number => {
-    if (typeof track.valueComponentCount === 'number' && Number.isFinite(track.valueComponentCount)) {
+    if (isFiniteNumber(track.valueComponentCount)) {
         return track.valueComponentCount;
     }
     switch (track.path) {
@@ -26,7 +37,9 @@ export const getTrackComponentCount = (track: AnimationTrackDefinition): number 
             if (keyframeCount <= 0) {
                 return 0;
             }
-            return Math.max(1, Math.trunc(track.values.length / keyframeCount));
+            const sampleStride = getTrackSampleStride(track);
+            const rawCount = track.interpolation === 'CUBICSPLINE' ? sampleStride / 3 : sampleStride;
+            return Math.max(1, Math.trunc(rawCount));
         }
         default:
             return 0;

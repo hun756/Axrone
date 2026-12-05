@@ -1,5 +1,5 @@
 import { AnimationValidationError } from './errors';
-import { getTrackComponentCount, isFiniteNumber } from './internal';
+import { getTrackComponentCount, getTrackSampleStride as resolveTrackSampleStride, isFiniteNumber } from './internal';
 import { SOA_EPSILON } from '@axrone/numeric';
 import { isRecord } from '@axrone/utility';
 import type { AnimationClipDefinition, AnimationTrackDefinition } from './types';
@@ -43,11 +43,7 @@ const getTrackSampleStride = (track: AnimationTrackDefinition): number => {
     if (keyframeCount <= 0) {
         return 0;
     }
-    if (typeof track.sampleStride === 'number' && Number.isFinite(track.sampleStride)) {
-        return Math.trunc(track.sampleStride);
-    }
-    const valueLength = track.values.length;
-    return Math.trunc(valueLength / keyframeCount);
+    return Math.trunc(resolveTrackSampleStride(track));
 };
 
 const normalizeTrackDefinition = (track: AnimationTrackDefinition): AnimationTrackDefinition => {

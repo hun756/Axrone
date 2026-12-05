@@ -1,4 +1,5 @@
 import { createAnimationClips, AnimationClip } from './clip';
+import { getTrackSampleStride } from './internal';
 import { AnimationScratchPool, BlendScratchContext, resolveMotionDuration, type AnimationMotionEvaluationContext } from './blend-tree';
 import { AnimationStateMachineError, AnimationResolutionError, AnimationValidationError, assertNever } from './errors';
 import { AnimationIkLayer } from './ik';
@@ -107,10 +108,7 @@ const inferCurveBindings = (
             if (track.path !== 'weights') {
                 continue;
             }
-            const keyframeCount = track.keyframeCount ?? track.times.length;
-            const sampleStride =
-                track.sampleStride ??
-                (keyframeCount > 0 ? track.values.length / keyframeCount : track.valueComponentCount ?? 0);
+            const sampleStride = getTrackSampleStride(track);
             const componentCount =
                 track.valueComponentCount ??
                 (track.interpolation === 'CUBICSPLINE' ? sampleStride / 3 : sampleStride);
