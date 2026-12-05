@@ -146,5 +146,4 @@ export type BlendMotionVisitor<TContext, TResult> = {
 
 export const BLEND_EPSILON = 1e-6;
 export const BLEND_DISTANCE_EPSILON_SQ = 1e-12;
-export const SLERP_LINEAR_THRESHOLD = 0.9995;
 export const BLEND1D_LINEAR_SCAN_LIMIT = 8;
