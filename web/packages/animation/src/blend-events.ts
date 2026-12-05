@@ -82,7 +82,7 @@ function collectBlend2DEvents(
     depth: number,
     weights: number[]
 ): void {
-    computeBlend2DWeights(resolveParameterScalar(parameters, motion.parameterX), resolveParameterScalar(parameters, motion.parameterY), motion.children, weights);
+    computeBlend2DWeights(resolveParameterScalar(parameters, motion.parameterX), resolveParameterScalar(parameters, motion.parameterY), motion.children, weights, motion.triangles);
     for (let index = 0; index < motion.children.length; index += 1) {
         const childWeight = weights[index] ?? 0;
         if (childWeight <= 0) continue;
