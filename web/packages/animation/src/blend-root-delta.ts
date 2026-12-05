@@ -125,9 +125,9 @@ function extractBlend2DRootDelta(
     for (let index = 0; index < motion.children.length; index += 1) {
         extractMotionRootDelta(motion.children[index]!.motion, prevTime, currTime, loop, rootBoneIndex, rig, parameters, childScratch.translation, childScratch.rotation, context, depth + 1);
         const weight = Math.max(0, weights[index] ?? 0);
-        outTranslation[0] += childScratch.translation[0]! * weights[index]!;
-        outTranslation[1] += childScratch.translation[1]! * weights[index]!;
-        outTranslation[2] += childScratch.translation[2]! * weights[index]!;
+        outTranslation[0] += childScratch.translation[0]! * weight;
+        outTranslation[1] += childScratch.translation[1]! * weight;
+        outTranslation[2] += childScratch.translation[2]! * weight;
         if (weight > 0) {
             SoaQuatBuffer.quatAccumulateWeighted(outRotation, 0, referenceScratch.rotation, 0, childScratch.rotation, 0, weight, totalRotationWeight <= 0);
             totalRotationWeight += weight;
