@@ -203,6 +203,52 @@ const applyTransitionEasing = (easing: AnimationTransitionEasing | undefined, pr
     }
 };
 
+export const ANIMATION_CONDITION_MATCH_MODES: readonly AnimationConditionMatch[] = ['all', 'any'] as const;
+export const ANIMATION_INTERRUPT_MODES: readonly AnimationInterruptMode[] = ['blocked', 'open', 'priorityGated'] as const;
+export const ANIMATION_INTERRUPT_HANDOFFS: readonly AnimationInterruptHandoff[] = ['auto', 'source', 'target'] as const;
+
+export interface NormalizedAnimationTransition {
+    readonly duration: number;
+    readonly offset: number;
+    readonly exitTime: number | undefined;
+    readonly fixedDuration: boolean;
+    readonly canInterrupt: boolean;
+    readonly interruptMode: AnimationInterruptMode;
+    readonly interruptHandoff: AnimationInterruptHandoff;
+    readonly easing: AnimationTransitionEasing;
+    readonly priority: number;
+    readonly conditionMatch: AnimationConditionMatch;
+    readonly conditions: readonly AnimationConditionDefinition[];
+}
+
+export const normalizeTransitionDefinition = (
+    transition: AnimationTransitionDefinition
+): NormalizedAnimationTransition => {
+    const canInterrupt = transition.canInterrupt ?? false;
+    return {
+        duration:
+            typeof transition.duration === 'number' && Number.isFinite(transition.duration)
+                ? transition.duration
+                : 0,
+        offset:
+            typeof transition.offset === 'number' && Number.isFinite(transition.offset)
+                ? transition.offset
+                : 0,
+        exitTime:
+            typeof transition.exitTime === 'number' && Number.isFinite(transition.exitTime)
+                ? transition.exitTime
+                : undefined,
+        fixedDuration: transition.fixedDuration ?? false,
+        canInterrupt,
+        interruptMode: resolveInterruptMode(transition.interruptMode, canInterrupt),
+        interruptHandoff: resolveInterruptHandoff(transition.interruptHandoff),
+        easing: resolveTransitionEasing(transition.easing),
+        priority: normalizePriority(transition.priority),
+        conditionMatch: resolveConditionMatch(transition.conditionMatch),
+        conditions: Object.freeze([...(transition.conditions ?? [])]),
+    };
+};
+
 const sortTransitions = (
     transitions: readonly AnimationCompiledTransition[]
 ): readonly AnimationCompiledTransition[] =>
@@ -633,20 +679,7 @@ export const compileStateMachine = (
         }
         return Object.freeze({
             targetStateIndex,
-            duration: typeof transition.duration === 'number' && Number.isFinite(transition.duration) ? transition.duration : 0,
-            offset: typeof transition.offset === 'number' && Number.isFinite(transition.offset) ? transition.offset : 0,
-            exitTime:
-                typeof transition.exitTime === 'number' && Number.isFinite(transition.exitTime)
-                    ? transition.exitTime
-                    : undefined,
-            fixedDuration: transition.fixedDuration ?? false,
-            canInterrupt: transition.canInterrupt ?? false,
-            interruptMode: resolveInterruptMode(transition.interruptMode, transition.canInterrupt ?? false),
-            interruptHandoff: resolveInterruptHandoff(transition.interruptHandoff),
-            easing: resolveTransitionEasing(transition.easing),
-            priority: normalizePriority(transition.priority),
-            conditionMatch: resolveConditionMatch(transition.conditionMatch),
-            conditions: Object.freeze([...(transition.conditions ?? [])]),
+            ...normalizeTransitionDefinition(transition),
         });
     };
 

@@ -9,6 +9,9 @@ import {
     type AnimationStateMachineInput,
 } from './controller-builder';
 import {
+    ANIMATION_CONDITION_MATCH_MODES,
+    ANIMATION_INTERRUPT_HANDOFFS,
+    ANIMATION_INTERRUPT_MODES,
     ANIMATION_MAX_STATE_NESTING_DEPTH,
     ANIMATION_NESTED_STATE_SEPARATOR,
 } from './state-machine';
@@ -100,9 +103,9 @@ export interface AnimationControllerGraphValidationOptions {
 }
 
 const VALID_LAYER_MODES: readonly AnimationLayerBlendMode[] = ['override', 'additive'] as const;
-const VALID_CONDITION_MATCH: readonly AnimationConditionMatch[] = ['all', 'any'] as const;
-const VALID_INTERRUPT_MODES: readonly AnimationInterruptMode[] = ['blocked', 'open', 'priorityGated'] as const;
-const VALID_INTERRUPT_HANDOFFS: readonly AnimationInterruptHandoff[] = ['auto', 'source', 'target'] as const;
+const VALID_CONDITION_MATCH = ANIMATION_CONDITION_MATCH_MODES;
+const VALID_INTERRUPT_MODES = ANIMATION_INTERRUPT_MODES;
+const VALID_INTERRUPT_HANDOFFS = ANIMATION_INTERRUPT_HANDOFFS;
 const VALID_LAYER_SYNC_MODES: readonly AnimationLayerSyncMode[] = [
     'stateAndTime',
     'stateOnly',
