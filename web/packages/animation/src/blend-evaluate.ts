@@ -95,12 +95,28 @@ function evaluateBlend2DMotion(
         motion.triangles
     );
     const frames = context.scratch.acquireFrameArray(motion.children.length);
+    const activeWeights = context.scratch.acquireWeightArray(motion.children.length);
+    let activeCount = 0;
     for (let index = 0; index < motion.children.length; index += 1) {
+        const weight = weights[index] ?? 0;
+        if (weight <= 0) {
+            continue;
+        }
         const frame = context.scratch.acquire();
         evaluateMotion(motion.children[index]!.motion, normalizedTime, context, frame, loop, depth + 1);
-        frames[index] = frame;
+        frames[activeCount] = frame;
+        activeWeights[activeCount] = weight;
+        activeCount += 1;
     }
-    return blendWeightedFramesOp(out, frames, weights, context.restFrame, context.blendScratch.referenceRotation);
+    if (activeCount === 0) {
+        return out.copyFrom(context.restFrame);
+    }
+    if (activeCount === 1) {
+        return out.copyFrom(frames[0]!);
+    }
+    frames.length = activeCount;
+    activeWeights.length = activeCount;
+    return blendWeightedFramesOp(out, frames, activeWeights, context.restFrame, context.blendScratch.referenceRotation);
 }
 
 function evaluateDirectMotion(
