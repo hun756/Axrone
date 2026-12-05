@@ -1,4 +1,5 @@
 import { validateAnimationMotionDefinition } from './blend-graph';
+import type { DiagnosticCode, DiagnosticSeverity } from './blend-types';
 import {
     buildAnimationControllerDefinition,
     buildAnimationLayerDefinition,
@@ -28,8 +29,66 @@ import type {
     AnimationTransitionDefinition,
 } from './types';
 
+export type ControllerDiagnosticCode =
+    | DiagnosticCode
+    | `animation.controller.motion.${DiagnosticSeverity}`
+    | 'animation.controller.bone.duplicate'
+    | 'animation.controller.bone.name.empty'
+    | 'animation.controller.bone.unknown'
+    | 'animation.controller.clip.duplicate'
+    | 'animation.controller.clips.empty'
+    | 'animation.controller.condition.kind.unsupported'
+    | 'animation.controller.condition.value.invalid'
+    | 'animation.controller.ikLayer.id.empty'
+    | 'animation.controller.ikLayer.jobs.empty'
+    | 'animation.controller.ikLayer.weight.invalid'
+    | 'animation.controller.layer.duplicate'
+    | 'animation.controller.layer.id.empty'
+    | 'animation.controller.layer.mode.invalid'
+    | 'animation.controller.layer.sync.cycle'
+    | 'animation.controller.layer.sync.self'
+    | 'animation.controller.layer.sync.source.missing'
+    | 'animation.controller.layer.sync.unknown'
+    | 'animation.controller.layer.syncMode.invalid'
+    | 'animation.controller.layer.syncTimeOffset.invalid'
+    | 'animation.controller.layer.weight.invalid'
+    | 'animation.controller.layers.empty'
+    | 'animation.controller.parameter.duplicate'
+    | 'animation.controller.parameter.unknown'
+    | 'animation.controller.rig.bones.empty'
+    | 'animation.controller.rootMotion.bone.unknown'
+    | 'animation.controller.state.behaviour.action.empty'
+    | 'animation.controller.state.behaviour.action.signal.empty'
+    | 'animation.controller.state.behaviour.action.unsupported'
+    | 'animation.controller.state.behaviour.action.value.invalid'
+    | 'animation.controller.state.behaviour.actions.empty'
+    | 'animation.controller.state.behaviour.conditionMatch.invalid'
+    | 'animation.controller.state.behaviour.empty'
+    | 'animation.controller.state.behaviour.interval.invalid'
+    | 'animation.controller.state.behaviour.phase.invalid'
+    | 'animation.controller.state.duplicate'
+    | 'animation.controller.state.entry.unknown'
+    | 'animation.controller.state.id.empty'
+    | 'animation.controller.state.id.separator'
+    | 'animation.controller.state.motion.missing'
+    | 'animation.controller.state.nesting.depth'
+    | 'animation.controller.state.source.conflict'
+    | 'animation.controller.state.speed.invalid'
+    | 'animation.controller.state.unknown'
+    | 'animation.controller.states.empty'
+    | 'animation.controller.states.missing'
+    | 'animation.controller.transition.canInterrupt.invalid'
+    | 'animation.controller.transition.conditionMatch.invalid'
+    | 'animation.controller.transition.duration.invalid'
+    | 'animation.controller.transition.exitTime.invalid'
+    | 'animation.controller.transition.fixedDuration.invalid'
+    | 'animation.controller.transition.interruptHandoff.invalid'
+    | 'animation.controller.transition.interruptMode.invalid'
+    | 'animation.controller.transition.offset.invalid'
+    | 'animation.controller.transition.priority.invalid';
+
 export interface AnimationControllerGraphDiagnostic {
-    readonly code: string;
+    readonly code: ControllerDiagnosticCode;
     readonly message: string;
     readonly path: string;
 }
@@ -57,7 +116,7 @@ const VALID_BEHAVIOUR_PHASES: readonly AnimationStateBehaviourPhase[] = [
 
 const pushDiagnostic = (
     diagnostics: AnimationControllerGraphDiagnostic[],
-    code: string,
+    code: ControllerDiagnosticCode,
     message: string,
     path: string
 ): void => {
@@ -436,7 +495,7 @@ const validateState = (
             const diagnostic = motionDiagnostics[index]!;
             pushDiagnostic(
                 diagnostics,
-                diagnostic.code.replace('animation.blendGraph', 'animation.controller.motion'),
+                diagnostic.code.replace('animation.blendGraph', 'animation.controller.motion') as ControllerDiagnosticCode,
                 diagnostic.message,
                 `${path}.motion${diagnostic.path === 'motion' ? '' : diagnostic.path.slice('motion'.length)}`
             );
