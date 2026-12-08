@@ -59,36 +59,8 @@ public static class MotionDispatcher
         float curNormTime,
         Rig rig,
         out Vec3 deltaPos,
-        out Quat deltaRot)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        switch (node.Kind)
-        {
-            case MotionKind.Clip:
-                ((ClipMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            case MotionKind.Blend1D:
-                ((Blend1DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            case MotionKind.Blend2D:
-                ((Blend2DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            case MotionKind.Direct:
-                ((DirectMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            case MotionKind.Additive:
-                ((AdditiveMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            case MotionKind.MotionMatching:
-                ((MotionMatchingMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
-                break;
-            default:
-                AnimationThrowHelper.ThrowEvaluation(AnimationErrorCode.EvaluationMotionKindInvalid, $"Unknown motion kind '{node.Kind}'.");
-                deltaPos = Vec3.Zero;
-                deltaRot = Quat.Identity;
-                break;
-        }
-    }
+        out Quat deltaRot) =>
+        ComputeRootDeltaCore(node, prevNormTime, curNormTime, rig, null, out deltaPos, out deltaRot);
 
     /// <summary>Computes a node's root-joint delta for the current blend parameters.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -101,26 +73,71 @@ public static class MotionDispatcher
         out Vec3 deltaPos,
         out Quat deltaRot)
     {
-        ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(parameters);
+        ComputeRootDeltaCore(node, prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+    }
+
+    private static void ComputeRootDeltaCore(
+        MotionNode node,
+        float prevNormTime,
+        float curNormTime,
+        Rig rig,
+        ParameterStore? parameters,
+        out Vec3 deltaPos,
+        out Quat deltaRot)
+    {
+        ArgumentNullException.ThrowIfNull(node);
         switch (node.Kind)
         {
             case MotionKind.Clip:
                 ((ClipMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
                 break;
             case MotionKind.Blend1D:
-                ((Blend1DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                if (parameters is null)
+                {
+                    ((Blend1DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
+                }
+                else
+                {
+                    ((Blend1DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                }
+
                 break;
             case MotionKind.Blend2D:
-                ((Blend2DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                if (parameters is null)
+                {
+                    ((Blend2DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
+                }
+                else
+                {
+                    ((Blend2DMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                }
+
                 break;
             case MotionKind.Direct:
-                ((DirectMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                if (parameters is null)
+                {
+                    ((DirectMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
+                }
+                else
+                {
+                    ((DirectMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                }
+
                 break;
             case MotionKind.Additive:
-                ((AdditiveMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
+                if (parameters is null)
+                {
+                    ((AdditiveMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
+                }
+                else
+                {
+                    ((AdditiveMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
+                }
+
                 break;
             case MotionKind.MotionMatching:
+                // The root delta follows the already-selected clip; parameters do not affect it.
                 ((MotionMatchingMotionNode)node).ComputeRootDelta(prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
                 break;
             default:
