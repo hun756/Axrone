@@ -523,8 +523,8 @@ public class AuditRegressionTests
         score.Should().Be(0.0f);
     }
 
-    /// <summary>Deterministic LCG so the property test is reproducible and analyzer-clean.</summary>
-    private struct Lcg(uint seed)
+    /// <summary>Deterministic LCG so the property tests are reproducible and analyzer-clean.</summary>
+    private sealed class Lcg(uint seed)
     {
         private uint _state = seed;
 
@@ -535,6 +535,159 @@ public class AuditRegressionTests
         }
 
         public float NextFloat(float min, float max) => min + ((max - min) * (NextUInt() / (float)uint.MaxValue));
+    }
+
+    [Fact]
+    public async Task Clip_ConcurrentSampleAndRebuildKeepSnapshotsConsistent()
+    {
+        var clip = new AnimationClip(new ClipId("race"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        using var cts = new CancellationTokenSource();
+        Exception? failure = null;
+
+        Task sampler = Task.Run(() =>
+        {
+            try
+            {
+                var frame = new AnimationFrame(2, null);
+                while (!cts.IsCancellationRequested)
+                {
+                    clip.Sample(0.5f, frame, isLooping: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                cts.Cancel();
+            }
+        });
+
+        Task rebuilder = Task.Run(() =>
+        {
+            try
+            {
+                for (int i = 0; i < 2000 && !cts.IsCancellationRequested; i++)
+                {
+                    clip.RebuildChannels(i % 2 == 0
+                        ? [Translation(0, [0.0f, 1.0f], new float[6]), Translation(1, [0.0f, 1.0f], new float[6])]
+                        : [Translation(0, [0.0f, 1.0f], new float[6])]);
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                cts.Cancel();
+            }
+        });
+
+        await Task.WhenAll(sampler, rebuilder);
+        failure.Should().BeNull();
+    }
+
+    [Fact]
+    public void ChannelSampling_MatchesTheLinearReference()
+    {
+        var random = new Lcg(99);
+        Span<float> output = stackalloc float[3];
+        for (int iteration = 0; iteration < 100; iteration++)
+        {
+            int keyCount = 2 + (int)(random.NextUInt() % 8);
+            float[] times = new float[keyCount];
+            float time = 0.0f;
+            for (int k = 0; k < keyCount; k++)
+            {
+                time += 0.1f + random.NextFloat(0.0f, 1.0f);
+                times[k] = time;
+            }
+
+            float[] values = new float[keyCount * 3];
+            for (int v = 0; v < values.Length; v++)
+            {
+                values[v] = random.NextFloat(-5.0f, 5.0f);
+            }
+
+            var channel = new AnimationChannel(0, ChannelTarget.Translation, InterpolationMode.Linear, times, values);
+            float sampleTime = random.NextFloat(0.0f, times[^1]);
+            channel.Sample(sampleTime, output);
+
+            for (int component = 0; component < 3; component++)
+            {
+                output[component].Should().BeApproximately(
+                    LinearReference(times, values, 3, component, sampleTime),
+                    1e-5f);
+            }
+        }
+    }
+
+    [Fact]
+    public void FastSlerp_StaysUnitLengthAndCloseToTheExactSlerp()
+    {
+        var random = new Lcg(7);
+        float worstComponent = 0.0f;
+        for (int i = 0; i < 200; i++)
+        {
+            Quat a = RandomUnitQuat(random);
+            Quat b = RandomUnitQuat(random);
+            float t = random.NextFloat(0.0f, 1.0f);
+
+            Quat fast = FastMath.Slerp(a, b, t);
+            float lengthSq = (fast.X * fast.X) + (fast.Y * fast.Y) + (fast.Z * fast.Z) + (fast.W * fast.W);
+            lengthSq.Should().BeApproximately(1.0f, 1e-4f);
+
+            Quat exact = Quat.Slerp(a, b, t);
+            worstComponent = MathF.Max(worstComponent, MathF.Abs(fast.X - exact.X));
+            worstComponent = MathF.Max(worstComponent, MathF.Abs(fast.Y - exact.Y));
+            worstComponent = MathF.Max(worstComponent, MathF.Abs(fast.Z - exact.Z));
+            worstComponent = MathF.Max(worstComponent, MathF.Abs(fast.W - exact.W));
+        }
+
+        worstComponent.Should().BeLessThan(1e-4f, "the fast slerp is an approximation of the exact numeric one");
+    }
+
+    private static float LinearReference(ReadOnlySpan<float> times, ReadOnlySpan<float> values, int stride, int component, float t)
+    {
+        if (t <= times[0])
+        {
+            return values[component];
+        }
+
+        if (t >= times[^1])
+        {
+            return values[((times.Length - 1) * stride) + component];
+        }
+
+        int index = 0;
+        while (index < times.Length - 1 && times[index + 1] < t)
+        {
+            index++;
+        }
+
+        float span = times[index + 1] - times[index];
+        float factor = span > 0.0f ? (t - times[index]) / span : 0.0f;
+        float from = values[(index * stride) + component];
+        float to = values[((index + 1) * stride) + component];
+        return from + ((to - from) * factor);
+    }
+
+    private static Quat RandomUnitQuat(Lcg random)
+    {
+        var q = new Quat(
+            random.NextFloat(-1.0f, 1.0f),
+            random.NextFloat(-1.0f, 1.0f),
+            random.NextFloat(-1.0f, 1.0f),
+            random.NextFloat(-1.0f, 1.0f));
+        float lengthSq = (q.X * q.X) + (q.Y * q.Y) + (q.Z * q.Z) + (q.W * q.W);
+        if (lengthSq < 1e-6f)
+        {
+            return Quat.Identity;
+        }
+
+        float inv = 1.0f / MathF.Sqrt(lengthSq);
+        return new Quat(q.X * inv, q.Y * inv, q.Z * inv, q.W * inv);
     }
 
     private sealed class FakeChunkSource : IChunkSource
