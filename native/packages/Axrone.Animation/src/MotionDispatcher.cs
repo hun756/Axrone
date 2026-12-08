@@ -14,7 +14,6 @@ namespace Axrone.Animation;
 public static class MotionDispatcher
 {
     /// <summary>Evaluates a node into a frame.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Evaluate(
         MotionNode node,
         float normalizedTime,
@@ -149,7 +148,6 @@ public static class MotionDispatcher
     }
 
     /// <summary>Collects a node's clip events into a zero-allocation sink.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void CombineWeightedRootDeltas(
         MotionNode[] children,
         ReadOnlySpan<float> weights,
@@ -202,7 +200,6 @@ public static class MotionDispatcher
     }
 
     /// <summary>Collects a node's clip events into a zero-allocation sink.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void CollectEvents<TSink>(
         MotionNode node,
         float prevNormTime,
@@ -253,7 +250,6 @@ public static class MotionDispatcher
     }
 
     /// <summary>Reads a node's wall-clock duration.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float GetDuration(MotionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -274,7 +270,6 @@ public static class MotionDispatcher
     /// nodes follow the active child weights instead of averaging every child, so
     /// a locomotion blend advances at the speed of the clips actually playing.
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float GetDuration(MotionNode node, ParameterStore parameters)
     {
         ArgumentNullException.ThrowIfNull(node);
