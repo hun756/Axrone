@@ -6,9 +6,15 @@ using System.Collections.ObjectModel;
 /// One chunk fetch request, self-ordering: active before preload, then weight
 /// descending, then start time. The scheduler relies on this for sorted output.
 /// </summary>
-public readonly record struct ChunkRequest(string ChunkId, ClipId ClipId, float StartTime, float Weight, bool IsPreload, ChunkKey Key)
+public readonly record struct ChunkRequest(float StartTime, float Weight, bool IsPreload, ChunkKey Key)
     : IComparable<ChunkRequest>
 {
+    /// <summary>Owning clip.</summary>
+    public ClipId ClipId => Key.Clip;
+
+    /// <summary>Human-readable identity, formatted from the key only when asked for.</summary>
+    public string ChunkId => Key.ToString();
+
     /// <inheritdoc/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int CompareTo(ChunkRequest other)
@@ -285,7 +291,7 @@ public sealed class StreamingScheduler
 
                 if (IsSchedulable(activeKey))
                 {
-                    InsertSorted(outRequests, new ChunkRequest($"{clip.Value}:v:{currentIndex}", clip, currentIndex * chunkDuration, weight, false, activeKey));
+                    InsertSorted(outRequests, new ChunkRequest(currentIndex * chunkDuration, weight, false, activeKey));
                     _states[activeKey] = ChunkStatus.Requested;
                 }
 
@@ -295,7 +301,7 @@ public sealed class StreamingScheduler
                     var preloadKey = new ChunkKey(clip, preloadIndex);
                     if (IsSchedulable(preloadKey))
                     {
-                        InsertSorted(outRequests, new ChunkRequest($"{clip.Value}:v:{preloadIndex}", clip, preloadIndex * chunkDuration, weight * AnimationConstants.PreloadWeightFactor, true, preloadKey));
+                        InsertSorted(outRequests, new ChunkRequest(preloadIndex * chunkDuration, weight * AnimationConstants.PreloadWeightFactor, true, preloadKey));
                         _states[preloadKey] = ChunkStatus.Requested;
                     }
                 }
@@ -337,7 +343,7 @@ public sealed class StreamingScheduler
                         break;
                     }
 
-                    destination[written++] = new ChunkRequest($"{clip.Value}:v:{currentIndex}", clip, currentIndex * chunkDuration, weight, false, activeKey);
+                    destination[written++] = new ChunkRequest(currentIndex * chunkDuration, weight, false, activeKey);
                     _states[activeKey] = ChunkStatus.Requested;
                 }
 
@@ -352,7 +358,7 @@ public sealed class StreamingScheduler
                             break;
                         }
 
-                        destination[written++] = new ChunkRequest($"{clip.Value}:v:{preloadIndex}", clip, preloadIndex * chunkDuration, weight * AnimationConstants.PreloadWeightFactor, true, preloadKey);
+                        destination[written++] = new ChunkRequest(preloadIndex * chunkDuration, weight * AnimationConstants.PreloadWeightFactor, true, preloadKey);
                         _states[preloadKey] = ChunkStatus.Requested;
                     }
                 }

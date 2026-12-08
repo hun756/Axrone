@@ -417,7 +417,7 @@ public class AuditRegressionTests
         var key = new ChunkKey(clip, 0);
         var source = new FakeChunkSource();
         var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 2, baseDelay: TimeSpan.Zero);
-        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+        var request = new ChunkRequest(0.0f, 1.0f, false, key);
 
         ChunkPayloadDto? payload = await loader.LoadAsync(request);
 
@@ -435,7 +435,7 @@ public class AuditRegressionTests
         var key = new ChunkKey(clip, 0);
         var source = new FakeChunkSource(new TimeoutException("a"), new TimeoutException("b"));
         var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 3, baseDelay: TimeSpan.Zero);
-        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+        var request = new ChunkRequest(0.0f, 1.0f, false, key);
 
         ChunkPayloadDto? payload = await loader.LoadAsync(request);
 
@@ -452,7 +452,7 @@ public class AuditRegressionTests
         var key = new ChunkKey(clip, 0);
         var source = new FakeChunkSource(new TimeoutException("a"), new TimeoutException("b"));
         var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 2, baseDelay: TimeSpan.Zero);
-        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+        var request = new ChunkRequest(0.0f, 1.0f, false, key);
 
         ChunkPayloadDto? payload = await loader.LoadAsync(request);
 
