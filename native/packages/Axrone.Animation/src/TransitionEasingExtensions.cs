@@ -1,5 +1,24 @@
 namespace Axrone.Animation;
 
+/// <summary>Temporal curve applied to transition progress.</summary>
+public enum TransitionEasing
+{
+    /// <summary>Constant-rate blend.</summary>
+    Linear = 0,
+
+    /// <summary>Smooth acceleration and deceleration.</summary>
+    SmoothStep = 1,
+
+    /// <summary>Accelerating blend.</summary>
+    EaseIn = 2,
+
+    /// <summary>Decelerating blend.</summary>
+    EaseOut = 3,
+
+    /// <summary>Accelerate then decelerate.</summary>
+    EaseInOut = 4,
+}
+
 /// <summary>Temporal curve evaluation for transition progress.</summary>
 public static class TransitionEasingExtensions
 {
