@@ -33,6 +33,7 @@ public sealed class MotionMatchingMotionNode : MotionNode
     private float _selectedDuration;
     private float _lastNormalizedTime;
     private bool _hasSelection;
+    private readonly MotionMatchingIndex _index;
 
     /// <summary>Creates a motion-matching leaf over a precomputed database.</summary>
     public MotionMatchingMotionNode(
@@ -71,6 +72,7 @@ public sealed class MotionMatchingMotionNode : MotionNode
         }
 
         _database = database;
+        _index = new MotionMatchingIndex(database.Candidates);
         _trajectoryX = trajectoryXParameter;
         _trajectoryZ = trajectoryZParameter;
         _facingX = facingXParameter;
@@ -188,7 +190,7 @@ public sealed class MotionMatchingMotionNode : MotionNode
             ContinuityBias: _continuityBias,
             ContinuityClipIndex: _selectedClip);
 
-        int best = MotionMatching.Search(query, _database.Candidates, out _);
+        int best = _index.Search(query, out _);
         if (best < 0)
         {
             _hasSelection = true;

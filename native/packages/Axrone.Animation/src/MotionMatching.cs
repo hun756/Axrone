@@ -96,7 +96,7 @@ public static class MotionMatching
         return count;
     }
 
-    private static bool TryScore(in MotionMatchQuery query, in MotionMatchCandidate candidate, out float score)
+    internal static bool TryScore(in MotionMatchQuery query, in MotionMatchCandidate candidate, out float score)
     {
         score = float.MaxValue;
 

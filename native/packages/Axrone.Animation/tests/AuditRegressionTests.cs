@@ -478,6 +478,65 @@ public class AuditRegressionTests
         scheduler.GetStatus(new ChunkKey(clipB, 0)).Should().Be(ChunkStatus.Requested);
     }
 
+    [Fact]
+    public void MotionMatchingIndex_MatchesLinearSearchExactly()
+    {
+        var random = new Lcg(1234);
+        MotionMatchCandidate[] candidates = new MotionMatchCandidate[513];
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var position = new Vec3(random.NextFloat(-10.0f, 10.0f), 0.0f, random.NextFloat(-10.0f, 10.0f));
+            var facing = new Vec3(random.NextFloat(-1.0f, 1.0f), 0.0f, random.NextFloat(-1.0f, 1.0f));
+            HashSet<string>? tags = i % 3 == 0 ? new HashSet<string> { "walk" } : i % 3 == 1 ? new HashSet<string> { "run" } : null;
+            candidates[i] = new MotionMatchCandidate(i % 7, i * 0.1f, position, facing, tags, random.NextFloat(-1.0f, 1.0f));
+        }
+
+        var index = new MotionMatchingIndex(candidates);
+        for (int q = 0; q < 200; q++)
+        {
+            var query = new MotionMatchQuery(
+                new Vec3(random.NextFloat(-15.0f, 15.0f), 0.0f, random.NextFloat(-15.0f, 15.0f)),
+                new Vec3(random.NextFloat(-1.0f, 1.0f), 0.0f, random.NextFloat(-1.0f, 1.0f)),
+                ContinuityBias: q % 2 == 0 ? 1.5f : 0.0f,
+                ContinuityClipIndex: q % 7,
+                RequiredTags: q % 5 == 0 ? new HashSet<string> { "walk" } : null,
+                ExcludedTags: q % 5 == 1 ? new HashSet<string> { "run" } : null);
+
+            int expected = MotionMatching.Search(query, candidates, out float expectedScore);
+            int actual = index.Search(query, out float actualScore);
+
+            actual.Should().Be(expected);
+            actualScore.Should().Be(expectedScore);
+        }
+    }
+
+    [Fact]
+    public void MotionMatchingIndex_HandlesEmptyAndSingleCandidateSets()
+    {
+        var empty = new MotionMatchingIndex([]);
+        empty.Search(new MotionMatchQuery(Vec3.Zero, Vec3.UnitZ, ContinuityBias: 0.0f, ContinuityClipIndex: -1), out float emptyScore).Should().Be(-1);
+        emptyScore.Should().Be(float.MaxValue);
+
+        MotionMatchCandidate[] single = [new MotionMatchCandidate(0, 0.0f, Vec3.Zero, Vec3.UnitZ, null)];
+        var index = new MotionMatchingIndex(single);
+        index.Search(new MotionMatchQuery(Vec3.Zero, Vec3.UnitZ, ContinuityBias: 0.0f, ContinuityClipIndex: -1), out float score).Should().Be(0);
+        score.Should().Be(0.0f);
+    }
+
+    /// <summary>Deterministic LCG so the property test is reproducible and analyzer-clean.</summary>
+    private struct Lcg(uint seed)
+    {
+        private uint _state = seed;
+
+        public uint NextUInt()
+        {
+            _state = (_state * 1664525u) + 1013904223u;
+            return _state;
+        }
+
+        public float NextFloat(float min, float max) => min + ((max - min) * (NextUInt() / (float)uint.MaxValue));
+    }
+
     private sealed class FakeChunkSource : IChunkSource
     {
         private static readonly byte[] s_payload =
