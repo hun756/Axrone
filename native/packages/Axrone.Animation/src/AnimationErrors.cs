@@ -36,13 +36,13 @@ public enum AnimationErrorCode
     /// <summary>Blend node has no children.</summary>
     CompilationEmptyChildren = 10,
 
-    /// <summary>Motion graph contains a cycle.</summary>
+    /// <summary>Reserved (never emitted); kept so persisted codes stay stable.</summary>
     CompilationCyclicState = 11,
 
-    /// <summary>Bone name does not resolve.</summary>
+    /// <summary>Reserved (never emitted); kept so persisted codes stay stable.</summary>
     ResolutionBoneNotFound = 12,
 
-    /// <summary>Clip id does not resolve.</summary>
+    /// <summary>Reserved (never emitted); kept so persisted codes stay stable.</summary>
     ResolutionClipNotFound = 13,
 
     /// <summary>Unknown motion kind.</summary>
