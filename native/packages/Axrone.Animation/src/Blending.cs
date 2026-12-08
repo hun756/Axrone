@@ -49,7 +49,8 @@ public static class BlendingKernels
             AnimationThrowHelper.ThrowEvaluation(AnimationErrorCode.ValidationClipMismatch, "Mismatched bone count in BlendFrame.");
         }
 
-        if (!mask.HasValue)
+        bool masked = mask is { } maskValue && !maskValue.IsUnmasked;
+        if (!masked)
         {
             if (alpha <= 0.0f)
             {
@@ -79,19 +80,40 @@ public static class BlendingKernels
         Span<Quat> dstR = target.GetRotations();
         Span<Vec3> dstS = target.GetScales();
 
-        for (int i = 0; i < boneCount; i++)
+        if (!masked)
         {
-            if (mask.HasValue && !mask.Value.IsEnabled(i))
+            FastMath.VectorizedLerp(
+                MemoryMarshal.Cast<Vec3, float>(baseT),
+                MemoryMarshal.Cast<Vec3, float>(overT),
+                t,
+                MemoryMarshal.Cast<Vec3, float>(dstT));
+            FastMath.VectorizedLerp(
+                MemoryMarshal.Cast<Vec3, float>(baseS),
+                MemoryMarshal.Cast<Vec3, float>(overS),
+                t,
+                MemoryMarshal.Cast<Vec3, float>(dstS));
+            for (int i = 0; i < boneCount; i++)
             {
-                dstT[i] = baseT[i];
-                dstR[i] = baseR[i];
-                dstS[i] = baseS[i];
-                continue;
+                dstR[i] = FastMath.Slerp(baseR[i], overR[i], t);
             }
+        }
+        else
+        {
+            AnimationMask activeMask = mask!.Value;
+            for (int i = 0; i < boneCount; i++)
+            {
+                if (!activeMask.IsEnabled(i))
+                {
+                    dstT[i] = baseT[i];
+                    dstR[i] = baseR[i];
+                    dstS[i] = baseS[i];
+                    continue;
+                }
 
-            dstT[i] = Vec3.Lerp(baseT[i], overT[i], t);
-            dstR[i] = FastMath.Slerp(baseR[i], overR[i], t);
-            dstS[i] = Vec3.Lerp(baseS[i], overS[i], t);
+                dstT[i] = Vec3.Lerp(baseT[i], overT[i], t);
+                dstR[i] = FastMath.Slerp(baseR[i], overR[i], t);
+                dstS[i] = Vec3.Lerp(baseS[i], overS[i], t);
+            }
         }
 
         BlendCurves(target, baseFrame, overlayFrame, t);
@@ -120,18 +142,27 @@ public static class BlendingKernels
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(rig);
 
-        float totalWeight = 0.0f;
-        int validCount = 0;
-        for (int i = 0; i < weights.Length; i++)
+        if (frames.Length != weights.Length)
         {
-            if (weights[i] > 0.0f)
-            {
-                totalWeight += weights[i];
-                validCount++;
-            }
+            AnimationThrowHelper.ThrowEvaluation(
+                AnimationErrorCode.ValidationInvalidArgument,
+                $"Blend frame/weight count mismatch ({frames.Length} vs {weights.Length}).");
         }
 
-        if (totalWeight <= AnimationConstants.BlendEpsilon || validCount == 0)
+        float totalWeight = 0.0f;
+        for (int i = 0; i < weights.Length; i++)
+        {
+            if (frames[i].BoneCount != target.BoneCount)
+            {
+                AnimationThrowHelper.ThrowEvaluation(
+                    AnimationErrorCode.ValidationClipMismatch,
+                    $"Blend child {i} has {frames[i].BoneCount} bones, target has {target.BoneCount}.");
+            }
+
+            totalWeight += EffectiveWeight(weights[i]);
+        }
+
+        if (totalWeight <= AnimationConstants.BlendEpsilon)
         {
             target.ResetToRest(rig);
             return;
@@ -141,73 +172,85 @@ public static class BlendingKernels
         Span<Vec3> dstT = target.GetTranslations();
         Span<Quat> dstR = target.GetRotations();
         Span<Vec3> dstS = target.GetScales();
+        Span<float> dstC = target.Curves.AsSpan();
 
         dstT.Clear();
         dstS.Clear();
+        dstC.Clear();
 
-        for (int b = 0; b < boneCount; b++)
+        Vec4[] accQ = ArrayPool<Vec4>.Shared.Rent(boneCount);
+        Quat[] reference = ArrayPool<Quat>.Shared.Rent(boneCount);
+        try
         {
-            Vec3 accT = Vec3.Zero;
-            Vec3 accS = Vec3.Zero;
-            Vec4 accQ = Vec4.Zero;
-            Quat reference = Quat.Identity;
-            bool first = true;
+            Span<Vec4> acc = accQ.AsSpan(0, boneCount);
+            acc.Clear();
+            bool referenceCaptured = false;
 
+            // Frame-outer order: each source frame is walked once, sequentially,
+            // while the target lanes act as the accumulators.
             for (int i = 0; i < frames.Length; i++)
             {
-                float w = weights[i];
+                float w = EffectiveWeight(weights[i]);
                 if (w <= 0.0f)
                 {
                     continue;
                 }
 
                 AnimationFrame frame = frames[i];
-                accT += frame.ReadTranslations()[b] * w;
-                accS += frame.ReadScales()[b] * w;
+                ReadOnlySpan<Vec3> ft = frame.ReadTranslations();
+                ReadOnlySpan<Quat> fr = frame.ReadRotations();
+                ReadOnlySpan<Vec3> fs = frame.ReadScales();
+                ReadOnlySpan<float> fc = frame.Curves.AsSpan();
 
-                Quat q = frame.ReadRotations()[b];
-                if (first)
+                if (!referenceCaptured)
                 {
-                    reference = q;
-                    first = false;
+                    fr[..boneCount].CopyTo(reference);
+                    referenceCaptured = true;
                 }
 
-                float dot = (q.X * reference.X) + (q.Y * reference.Y) + (q.Z * reference.Z) + (q.W * reference.W);
-                Vec4 lane = new(q.X, q.Y, q.Z, q.W);
-                accQ += dot < 0.0f ? -lane * w : lane * w;
+                for (int b = 0; b < boneCount; b++)
+                {
+                    dstT[b] += ft[b] * w;
+                    dstS[b] += fs[b] * w;
+
+                    Quat q = fr[b];
+                    Quat basis = reference[b];
+                    float dot = (q.X * basis.X) + (q.Y * basis.Y) + (q.Z * basis.Z) + (q.W * basis.W);
+                    Vec4 lane = new(q.X, q.Y, q.Z, q.W);
+                    acc[b] += dot < 0.0f ? -lane * w : lane * w;
+                }
+
+                int curveCount = Math.Min(dstC.Length, fc.Length);
+                for (int c = 0; c < curveCount; c++)
+                {
+                    dstC[c] += fc[c] * w;
+                }
             }
 
             float invWeight = 1.0f / totalWeight;
-            dstT[b] = accT * invWeight;
-            dstS[b] = accS * invWeight;
-            dstR[b] = Quat.Normalize(new Quat(accQ.X, accQ.Y, accQ.Z, accQ.W));
-        }
-
-        Span<float> dstC = target.Curves.AsSpan();
-        dstC.Clear();
-        float invTotal = 1.0f / totalWeight;
-
-        for (int i = 0; i < frames.Length; i++)
-        {
-            float w = weights[i];
-            if (w <= 0.0f)
+            for (int b = 0; b < boneCount; b++)
             {
-                continue;
+                dstT[b] *= invWeight;
+                dstS[b] *= invWeight;
+                Vec4 q = acc[b];
+                dstR[b] = Quat.Normalize(new Quat(q.X, q.Y, q.Z, q.W));
             }
 
-            ReadOnlySpan<float> channels = frames[i].Curves.AsSpan();
-            int count = Math.Min(dstC.Length, channels.Length);
-            for (int c = 0; c < count; c++)
+            for (int c = 0; c < dstC.Length; c++)
             {
-                dstC[c] += channels[c] * w;
+                dstC[c] *= invWeight;
             }
         }
-
-        for (int c = 0; c < dstC.Length; c++)
+        finally
         {
-            dstC[c] *= invTotal;
+            ArrayPool<Vec4>.Shared.Return(accQ);
+            ArrayPool<Quat>.Shared.Return(reference);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float EffectiveWeight(float weight) =>
+        float.IsFinite(weight) && weight > 0.0f ? weight : 0.0f;
 
     /// <summary>
     /// Additive blend: rest-relative deltas scaled by alpha onto the base pose.
