@@ -1,0 +1,398 @@
+namespace Axrone.Animation.Tests;
+
+/// <summary>
+/// Regression tests for the findings of the animation package audit. Each test
+/// pins one silent-corruption or crash path that used to pass unnoticed.
+/// </summary>
+public class AuditRegressionTests
+{
+    private static Rig OneBone() => new(new RigId("one"), [
+        new BoneInfo { Name = "root", ParentIndex = -1 },
+    ]);
+
+    private static Rig TwoBone() => new(new RigId("two"), [
+        new BoneInfo { Name = "root", ParentIndex = -1 },
+        new BoneInfo { Name = "child", ParentIndex = 0 },
+    ]);
+
+    private static ParameterStore EmptyParams() =>
+        new(Array.Empty<KeyValuePair<string, ParameterType>>());
+
+    private static AnimationChannel Translation(int bone, float[] times, float[] values) =>
+        new(bone, ChannelTarget.Translation, InterpolationMode.Linear, times, values);
+
+    [Fact]
+    public void MotionMatchingDatabase_ResetsFrameBetweenClips()
+    {
+        Rig rig = TwoBone();
+        var movingRoot = new AnimationClip(new ClipId("root-moving"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], [10.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f]),
+        ]);
+        var otherBone = new AnimationClip(new ClipId("other-bone"), 1.0f, [
+            Translation(1, [0.0f, 1.0f], [1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f]),
+        ]);
+
+        MotionMatchingDatabase database = MotionMatchingDatabase.Build(rig, [movingRoot, otherBone], 0.5f);
+
+        bool sawOtherClip = false;
+        foreach (MotionMatchCandidate candidate in database.Candidates)
+        {
+            if (candidate.ClipIndex != 1)
+            {
+                continue;
+            }
+
+            sawOtherClip = true;
+            candidate.TrajectoryPos.Should().Be(Vec3.Zero, "the second clip never animates the root");
+        }
+
+        sawOtherClip.Should().BeTrue();
+    }
+
+    [Fact]
+    public void StreamingScheduler_TruncatedSpanLeavesChunksSchedulable()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        (ClipId Clip, float Time, float Weight)[] activities = [(clip, 0.0f, 1.0f)];
+
+        var small = new ChunkRequest[1];
+        scheduler.Schedule(activities, chunkDuration: 1.0f, preloadWindow: 1.5f, small).Should().Be(1);
+
+        var larger = new ChunkRequest[2];
+        int written = scheduler.Schedule(activities, chunkDuration: 1.0f, preloadWindow: 1.5f, larger);
+
+        written.Should().Be(1, "the preload chunk must still be schedulable after truncation");
+        larger[0].IsPreload.Should().BeTrue();
+        larger[0].Key.Version.Should().Be(1);
+    }
+
+    [Fact]
+    public void CurveStore_DefaultIsAnEmptyNoOp()
+    {
+        CurveStore store = default;
+
+        store.Count.Should().Be(0);
+        store.IsEmpty.Should().BeTrue();
+        Action clear = () => store.Clear();
+        clear.Should().NotThrow();
+        Action write = () => store.Write(new CurveId("missing"), 1.0f);
+        write.Should().Throw<AnimationException>()
+            .Where(e => e.Code == AnimationErrorCode.ResolutionCurveNotFound);
+    }
+
+    [Fact]
+    public void FastMath_Clamp01MapsNaNToZero()
+    {
+        FastMath.Clamp01(float.NaN).Should().Be(0.0f);
+        FastMath.Clamp01(-1.0f).Should().Be(0.0f);
+        FastMath.Clamp01(2.0f).Should().Be(1.0f);
+        FastMath.Clamp01(0.25f).Should().Be(0.25f);
+    }
+
+    [Fact]
+    public void LayerWeight_NaNIsSanitized()
+    {
+        var machine = new StateMachineInstance(
+            [new AnimationState(new StateId("idle"), new ClipMotionNode(new AnimationClip(new ClipId("c"), 1.0f, [
+                Translation(0, [0.0f, 1.0f], [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f]),
+            ])))],
+            [],
+            0);
+
+        var layer = new AnimationLayer(new LayerId("l"), machine) { Weight = float.NaN };
+        layer.Weight.Should().Be(0.0f);
+    }
+
+    [Fact]
+    public void Clip_RejectsDuplicateTracks()
+    {
+        Action build = () =>
+        {
+            _ = new AnimationClip(new ClipId("dup"), 1.0f, [
+                Translation(0, [0.0f, 1.0f], new float[6]),
+                Translation(0, [0.0f, 1.0f], new float[6]),
+            ]);
+        };
+
+        build.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipDuplicateTrack);
+    }
+
+    [Fact]
+    public void Clip_RejectsDuplicateCurveChannels()
+    {
+        var curve = new CurveId("morph");
+        Action build = () =>
+        {
+            _ = new AnimationClip(new ClipId("dup-curve"), 1.0f, [
+                new AnimationChannel(-1, ChannelTarget.Curve, InterpolationMode.Linear, [0.0f, 1.0f], [0.0f, 1.0f], curve),
+                new AnimationChannel(-1, ChannelTarget.Curve, InterpolationMode.Linear, [0.0f, 1.0f], [0.0f, 1.0f], curve),
+            ]);
+        };
+
+        build.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipDuplicateTrack);
+    }
+
+    [Fact]
+    public void AnimationFrame_CopyFromRejectsBoneCountMismatch()
+    {
+        var small = new AnimationFrame(1, null);
+        var large = new AnimationFrame(2, null);
+
+        Action copy = () => small.CopyFrom(large);
+        copy.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipMismatch);
+    }
+
+    [Fact]
+    public void AnimationFrame_NullCurveLayoutMeansNoCurves()
+    {
+        var frame = new AnimationFrame(1, null);
+        frame.Curves.IsEmpty.Should().BeTrue();
+
+        var arena = new FrameArena(1, null, capacity: 2);
+        arena.Alloc().Curves.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ClipNode_RebindsCurvesWhenTheLayoutChanges()
+    {
+        var morph = new CurveId("morph");
+        var clip = new AnimationClip(new ClipId("curve"), 1.0f, [
+            new AnimationChannel(-1, ChannelTarget.Curve, InterpolationMode.Linear, [0.0f, 1.0f], [3.0f, 3.0f], morph),
+        ]);
+        var firstLayout = new CurveLayout(new Dictionary<CurveId, int> { [morph] = 0 });
+        var secondLayout = new CurveLayout(new Dictionary<CurveId, int> { [new CurveId("other")] = 0 });
+
+        var node = new ClipMotionNode(clip);
+        node.Bind(new MotionBindingContext(null, firstLayout, OneBone()));
+        var firstFrame = new AnimationFrame(1, firstLayout);
+        var arena = new FrameArena(1, firstLayout, capacity: 2);
+        node.Evaluate(0.0f, firstFrame, arena, OneBone(), EmptyParams(), 0);
+        firstFrame.Curves.AsSpan()[0].Should().Be(3.0f);
+
+        node.Bind(new MotionBindingContext(null, secondLayout, OneBone()));
+        var secondFrame = new AnimationFrame(1, secondLayout);
+        Action sample = () => node.Evaluate(0.0f, secondFrame, arena, OneBone(), EmptyParams(), 0);
+
+        sample.Should().Throw<AnimationException>()
+            .Where(e => e.Code == AnimationErrorCode.ResolutionCurveNotFound);
+        secondFrame.Curves.AsSpan()[0].Should().Be(0.0f, "the stale slot must not be reused");
+    }
+
+    [Fact]
+    public void Clip_RebuildChannelsPublishesARevision()
+    {
+        var clip = new AnimationClip(new ClipId("stream"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        clip.ChannelRevision.Should().Be(0);
+        clip.Channels.Length.Should().Be(1);
+
+        clip.RebuildChannels([
+            Translation(0, [0.0f, 1.0f], new float[6]),
+            Translation(1, [0.0f, 1.0f], new float[6]),
+        ]);
+
+        clip.ChannelRevision.Should().Be(1);
+        clip.Channels.Length.Should().Be(2);
+    }
+
+    [Fact]
+    public void StateMachines_SharingAGraphDoNotShareConditionHandles()
+    {
+        Rig rig = TwoBone();
+        var idleClip = new AnimationClip(new ClipId("idle"), 1.0f, [
+            Translation(1, [0.0f, 1.0f], [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f]),
+        ]);
+        var runClip = new AnimationClip(new ClipId("run"), 1.0f, [
+            Translation(1, [0.0f, 1.0f], [10.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f]),
+        ]);
+        AnimationState[] states =
+        [
+            new(new StateId("idle"), new ClipMotionNode(idleClip),
+                [new StateTransition(1, 0.1f, [new ParameterCondition("speed", ConditionOperator.GreaterThan, 5.0f)])]),
+            new(new StateId("run"), new ClipMotionNode(runClip)),
+        ];
+
+        var firstStore = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("speed", ParameterType.Float),
+            new("hp", ParameterType.Float),
+        });
+        var secondStore = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("hp", ParameterType.Float),
+            new("speed", ParameterType.Float),
+        });
+
+        var first = new StateMachineInstance(states, [], 0);
+        var second = new StateMachineInstance(states, [], 0);
+        first.Bind(new MotionBindingContext(firstStore, null, rig));
+        second.Bind(new MotionBindingContext(secondStore, null, rig));
+
+        firstStore.SetFloat("speed", 10.0f);
+        secondStore.SetFloat("speed", 10.0f);
+        var events = new List<ClipEvent>();
+        first.Update(1.0f / 60.0f, firstStore, events, 1.0f);
+        second.Update(1.0f / 60.0f, secondStore, events, 1.0f);
+
+        first.HasActiveTransition.Should().BeTrue();
+        second.HasActiveTransition.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AnimationMask_DefaultIsUnmaskedAndEqualityIsContentBased()
+    {
+        AnimationMask @default = default;
+        @default.IsUnmasked.Should().BeTrue();
+        @default.IsEnabled(1234).Should().BeTrue();
+
+        var first = new AnimationMask(65, enableAll: true);
+        var second = new AnimationMask(65, enableAll: true);
+        first.Equals(second).Should().BeTrue();
+        first.Equals(new AnimationMask(65, enableAll: false)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Rig_EmptyBoneNameUsesItsOwnErrorCode()
+    {
+        Action build = () => _ = new Rig(new RigId("r"), [new BoneInfo { Name = "", ParentIndex = -1 }]);
+        build.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationRigEmptyBoneName);
+    }
+
+    [Fact]
+    public void ParameterStore_VersionAdvancesOnValueChangesOnly()
+    {
+        var store = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("speed", ParameterType.Float),
+            new("fire", ParameterType.Trigger),
+        });
+
+        int initial = store.Version;
+        store.SetFloat("speed", 1.0f);
+        store.Version.Should().BeGreaterThan(initial);
+
+        int afterSet = store.Version;
+        store.ClearTriggers();
+        store.Version.Should().Be(afterSet, "frame-boundary trigger clears must not invalidate duration caches");
+    }
+
+    [Fact]
+    public void Blend1D_DurationCacheInvalidatesOnParameterChange()
+    {
+        var shortClip = new AnimationClip(new ClipId("short"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        var longClip = new AnimationClip(new ClipId("long"), 3.0f, [
+            Translation(0, [0.0f, 3.0f], new float[6]),
+        ]);
+        var node = new Blend1DMotionNode("speed", [
+            (0.0f, new ClipMotionNode(shortClip)),
+            (1.0f, new ClipMotionNode(longClip)),
+        ]);
+        var store = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("speed", ParameterType.Float),
+        });
+
+        store.SetFloat("speed", 0.0f);
+        node.GetDuration(store).Should().Be(1.0f);
+
+        store.SetFloat("speed", 1.0f);
+        node.GetDuration(store).Should().Be(3.0f, "the cached duration must follow the parameter version");
+    }
+
+    [Fact]
+    public void ChunkCodec_RejectsOversizedPayload()
+    {
+        var oversized = new byte[ChunkCodec.MaxPayloadBytes + 1];
+        Action decode = () => ChunkCodec.Decode(oversized);
+        decode.Should().Throw<StreamingException>()
+            .Where(e => e.Code == AnimationErrorCode.StreamingChunkIncompatible);
+    }
+
+    [Fact]
+    public void ChunkCodec_ReplaceRangeKeepsKeysOutsideTheWindow()
+    {
+        var baseClip = new AnimationClip(new ClipId("base"), 3.0f, [
+            Translation(0, [0.0f, 1.0f, 2.0f, 3.0f], new float[12]),
+        ]);
+        var payload = new ChunkPayloadDto
+        {
+            ClipId = "base",
+            MergeMode = (byte)MergeMode.ReplaceRange,
+            StartTime = 1.0f,
+            EndTime = 2.0f,
+            Duration = 3.0f,
+            Tracks =
+            [
+                new ChunkTrackDto
+                {
+                    BoneIndex = 0,
+                    Target = (byte)ChannelTarget.Translation,
+                    Interpolation = (byte)InterpolationMode.Linear,
+                    KeyTimes = [1.5f],
+                    KeyValues = [9.0f, 9.0f, 9.0f],
+                },
+            ],
+        };
+
+        AnimationChannel[] merged = ChunkCodec.Merge(baseClip, payload, MergeMode.ReplaceRange);
+
+        merged.Should().ContainSingle();
+        merged[0].KeyTimes.ToArray().Should().Equal(0.0f, 1.5f, 3.0f);
+    }
+
+    [Fact]
+    public void BlendWeightedFrames_RejectsFrameWeightCountMismatch()
+    {
+        var target = new AnimationFrame(1, null);
+        AnimationFrame[] frames = [new AnimationFrame(1, null)];
+        float[] weights = [1.0f, 0.5f];
+
+        Action blend = () => BlendingKernels.BlendWeightedFrames(target, frames, weights, OneBone());
+        blend.Should().Throw<AnimationException>();
+    }
+
+    [Fact]
+    public void StreamingScheduler_ResetAllClearsState()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        (ClipId, float, float)[] activities = [(clip, 0.0f, 1.0f)];
+        var destination = new ChunkRequest[1];
+
+        scheduler.Schedule(activities, 1.0f, 0.0f, destination).Should().Be(1);
+        scheduler.Schedule(activities, 1.0f, 0.0f, destination).Should().Be(0);
+
+        scheduler.ResetAll();
+        scheduler.Schedule(activities, 1.0f, 0.0f, destination).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ChunkCodec_DecodeAsyncHonorsCancellation()
+    {
+        using var stream = new MemoryStream([123, 125]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        Func<Task> decode = async () => await ChunkCodec.DecodeAsync(stream, cts.Token);
+        await decode.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void BlendWeightedFrames_RejectsBoneCountMismatch()
+    {
+        var target = new AnimationFrame(1, null);
+        AnimationFrame[] frames = [new AnimationFrame(2, null)];
+        float[] weights = [1.0f];
+
+        Action blend = () => BlendingKernels.BlendWeightedFrames(target, frames, weights, TwoBone());
+        blend.Should().Throw<AnimationException>();
+    }
+}
