@@ -76,102 +76,11 @@ public static class FastMath
     }
 
     /// <summary>
-    /// Leading term of the fitted half-angle ratio h(v) = (2·asin(sqrt(v)))² / v on
-    /// v in [0, 0.5]; the whole polynomial is <see cref="HalfAngleOmegaSquared"/>.
-    /// </summary>
-    private const float HalfAngleH0 = 3.99999976f;
-    private const float HalfAngleH1 = 1.33337176f;
-    private const float HalfAngleH2 = 0.709566057f;
-    private const float HalfAngleH3 = 0.480552256f;
-    private const float HalfAngleH4 = 0.154234052f;
-    private const float HalfAngleH5 = 0.901543558f;
-    private const float HalfAngleH6 = -1.11067915f;
-    private const float HalfAngleH7 = 1.30524814f;
-
-    // Coefficients of sinc(z) = sin(sqrt(z))/sqrt(z) on z in [0, (pi/2)^2], fitted in the squared
-    // argument so the call site never forms the angle itself.
-    private const float SincS1 = -0.166666582f;
-    private const float SincS2 = 0.00833305065f;
-    private const float SincS3 = -0.000198090493f;
-    private const float SincS4 = 2.60517118e-06f;
-
-    /// <summary>
-    /// Omega squared from v = (1 - cos Omega) / 2. Fitting the ratio h(v) = Omega²/v instead of
-    /// acos itself keeps the small-angle end regular, where acos has a vertical tangent; worst
-    /// fitted relative error over [0, 0.5] is 6.0e-8 in float32, i.e. 3e-8 relative in Omega.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float HalfAngleOmegaSquared(float v)
-    {
-        float h = HalfAngleH7;
-        h = (h * v) + HalfAngleH6;
-        h = (h * v) + HalfAngleH5;
-        h = (h * v) + HalfAngleH4;
-        h = (h * v) + HalfAngleH3;
-        h = (h * v) + HalfAngleH2;
-        h = (h * v) + HalfAngleH1;
-        h = (h * v) + HalfAngleH0;
-        return v * h;
-    }
-
-    /// <summary>sinc(x) = sin(x)/x evaluated at x² = <paramref name="z"/>, with sinc(0) = 1.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float Sinc(float z)
-    {
-        float s = SincS4;
-        s = (s * z) + SincS3;
-        s = (s * z) + SincS2;
-        s = (s * z) + SincS1;
-        return (s * z) + 1.0f;
-    }
-
-    /// <summary>
-    /// Spherical interpolation with antipodal fix and linear fallback. For unit input pairs the
-    /// spherical branch is evaluated as (1 - t)·sinc((1 - t)Ω)/sinc(Ω) and t·sinc(tΩ)/sinc(Ω)
-    /// instead of sin((1 - t)Ω)/sin Ω: the shared sinc(Ω) factor cancels almost all of the angle
-    /// error, so no acos and no sin is needed, and nothing divides by a vanishing sin Ω. That last
-    /// guarantee is about unit pairs — with |dot| ≤ 1 the argument stays inside [0, (π/2)²], well
-    /// below the first sinc zero at π²; unnormalized authoring data has no defined result here any
-    /// more than it did under the acos form.
+    /// Spherical interpolation with antipodal fix and linear fallback. The
+    /// implementation and its error budget live in <see cref="Quat.SlerpFast"/>.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static Quat Slerp(in Quat q1, in Quat q2, float t)
-    {
-        t = Math.Clamp(t, 0.0f, 1.0f);
-        float cosTheta = (q1.X * q2.X) + (q1.Y * q2.Y) + (q1.Z * q2.Z) + (q1.W * q2.W);
-        Quat target = q2;
-
-        if (cosTheta < 0.0f)
-        {
-            cosTheta = -cosTheta;
-            target = new Quat(-target.X, -target.Y, -target.Z, -target.W);
-        }
-
-        if (cosTheta > AnimationConstants.SlerpLinearThreshold)
-        {
-            return Normalize(new Quat(
-                q1.X + (t * (target.X - q1.X)),
-                q1.Y + (t * (target.Y - q1.Y)),
-                q1.Z + (t * (target.Z - q1.Z)),
-                q1.W + (t * (target.W - q1.W))));
-        }
-
-        // Every value that could exceed the acos domain (a non-unit input pair, whose dot product
-        // is above 1) is already above SlerpLinearThreshold and left through the linear branch, so
-        // the spherical branch below only ever sees cosTheta in [0, 0.9995].
-        float v = 0.5f * (1.0f - cosTheta);
-        float omegaSq = HalfAngleOmegaSquared(v);
-        float invSinc = 1.0f / Sinc(omegaSq);
-        float oneMinusT = 1.0f - t;
-        float w1 = oneMinusT * Sinc(omegaSq * oneMinusT * oneMinusT) * invSinc;
-        float w2 = t * Sinc(omegaSq * t * t) * invSinc;
-
-        return new Quat(
-            (w1 * q1.X) + (w2 * target.X),
-            (w1 * q1.Y) + (w2 * target.Y),
-            (w1 * q1.Z) + (w2 * target.Z),
-            (w1 * q1.W) + (w2 * target.W));
-    }
+    public static Quat Slerp(in Quat q1, in Quat q2, float t) => Quat.SlerpFast(q1, q2, t);
 
     /// <summary>Shortest-arc rotation from one direction to another.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
