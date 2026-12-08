@@ -11,21 +11,18 @@ public static class FastMath
     /// </summary>
     private const float DegenerateVectorLengthSq = AnimationConstants.SoaEpsilon * AnimationConstants.SoaEpsilon;
 
-    /// <summary>Clamps to the unit interval.</summary>
+    /// <summary>Clamps to the unit interval; NaN maps to zero.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Clamp01(float value)
     {
-        if (value < 0.0f)
+        // Written so NaN fails the first test and becomes 0 instead of
+        // propagating into poses through Lerp/Slerp.
+        if (!(value > 0.0f))
         {
             return 0.0f;
         }
 
-        if (value > 1.0f)
-        {
-            return 1.0f;
-        }
-
-        return value;
+        return value > 1.0f ? 1.0f : value;
     }
 
     /// <summary>Zero-safe normalization; degenerate Quats become identity.</summary>
