@@ -89,6 +89,12 @@ public enum AnimationErrorCode
 
     /// <summary>Freeform blend points are duplicated or produce no usable triangle.</summary>
     CompilationBlendDegenerate = 28,
+
+    /// <summary>Frame arena capacity is not positive.</summary>
+    ValidationArenaCapacity = 29,
+
+    /// <summary>Bone name is empty.</summary>
+    ValidationRigEmptyBoneName = 30,
 }
 
 /// <summary>Base animation failure carrying a machine-readable code.</summary>
