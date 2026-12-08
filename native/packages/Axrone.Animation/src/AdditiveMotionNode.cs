@@ -48,6 +48,7 @@ public sealed class AdditiveMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Evaluate(float normalizedTime, AnimationFrame outFrame, FrameArena arena, Rig rig, ParameterStore parameters, int depth)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         ArgumentNullException.ThrowIfNull(outFrame);
         ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(rig);

@@ -395,4 +395,50 @@ public class AuditRegressionTests
         Action blend = () => BlendingKernels.BlendWeightedFrames(target, frames, weights, TwoBone());
         blend.Should().Throw<AnimationException>();
     }
+
+    [Fact]
+    public void MotionNodes_RejectReentrantEvaluation()
+    {
+        var node = new ReentrantMotionNode();
+        var frame = new AnimationFrame(1, null);
+        var arena = new FrameArena(1, null, capacity: 2);
+
+        Action evaluate = () => node.Evaluate(0.0f, frame, arena, OneBone(), EmptyParams(), 0);
+
+        evaluate.Should().Throw<AnimationException>()
+            .Where(e => e.Code == AnimationErrorCode.EvaluationReentrancy);
+    }
+
+    private sealed class ReentrantMotionNode : MotionNode
+    {
+        public ReentrantMotionNode() : base(MotionKind.Clip)
+        {
+        }
+
+        public override float GetDuration() => 0.0f;
+
+        public override void Bind(in MotionBindingContext context)
+        {
+        }
+
+        public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
+        {
+            deltaPos = Vec3.Zero;
+            deltaRot = Quat.Identity;
+        }
+
+        public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        {
+        }
+
+        public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
+        {
+        }
+
+        public override void Evaluate(float normalizedTime, AnimationFrame outFrame, FrameArena arena, Rig rig, ParameterStore parameters, int depth)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+            Evaluate(normalizedTime, outFrame, arena, rig, parameters, depth + 1);
+        }
+    }
 }

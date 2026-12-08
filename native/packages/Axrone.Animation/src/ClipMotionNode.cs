@@ -62,6 +62,7 @@ public sealed class ClipMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Evaluate(float normalizedTime, AnimationFrame outFrame, FrameArena arena, Rig rig, ParameterStore parameters, int depth)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         outFrame.ResetToRest(rig);
         float scaled = (normalizedTime * TimeScale) + CycleOffset;
         float time = IsLooping

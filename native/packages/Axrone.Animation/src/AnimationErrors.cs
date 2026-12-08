@@ -95,6 +95,9 @@ public enum AnimationErrorCode
 
     /// <summary>Bone name is empty.</summary>
     ValidationRigEmptyBoneName = 30,
+
+    /// <summary>A motion node was entered while already evaluating (nested or concurrent).</summary>
+    EvaluationReentrancy = 31,
 }
 
 /// <summary>Base animation failure carrying a machine-readable code.</summary>

@@ -67,6 +67,35 @@ public abstract class MotionNode
         return true;
     }
 
+    private int _evaluating;
+
+    /// <summary>
+    /// Enters a guarded evaluation scope. Nodes are neither re-entrant nor
+    /// thread-safe; a nested or concurrent entry throws instead of silently
+    /// corrupting scratch buffers and bound handles.
+    /// </summary>
+    protected EvaluationGuard EnterEvaluation() => new(this);
+
+    /// <summary>RAII guard covering one evaluation of a node.</summary>
+    protected readonly ref struct EvaluationGuard
+    {
+        private readonly MotionNode _owner;
+
+        internal EvaluationGuard(MotionNode owner)
+        {
+            _owner = owner;
+            if (Interlocked.Exchange(ref owner._evaluating, 1) != 0)
+            {
+                AnimationThrowHelper.ThrowEvaluation(
+                    AnimationErrorCode.EvaluationReentrancy,
+                    $"Motion node '{owner.GetType().Name}' is already being evaluated.");
+            }
+        }
+
+        /// <summary>Releases the node.</summary>
+        public void Dispose() => Volatile.Write(ref _owner._evaluating, 0);
+    }
+
     /// <summary>Evaluates into a frame; depth guards recursion.</summary>
     public abstract void Evaluate(float normalizedTime, AnimationFrame outFrame, FrameArena arena, Rig rig, ParameterStore parameters, int depth);
 
