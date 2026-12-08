@@ -690,6 +690,61 @@ public class AuditRegressionTests
         return new Quat(q.X * inv, q.Y * inv, q.Z * inv, q.W * inv);
     }
 
+    [Fact]
+    public void HotPaths_DoNotAllocateInSteadyState()
+    {
+        var clip = new AnimationClip(new ClipId("alloc"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+            new AnimationChannel(1, ChannelTarget.Rotation, InterpolationMode.Linear, [0.0f, 1.0f], new float[8]),
+        ]);
+        var frame = new AnimationFrame(2, null);
+        for (int i = 0; i < 10; i++)
+        {
+            clip.Sample(0.5f, frame);
+        }
+
+        long beforeSample = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            clip.Sample(0.5f, frame);
+        }
+
+        long afterSample = GC.GetAllocatedBytesForCurrentThread();
+        (afterSample - beforeSample).Should().Be(0, "clip sampling must not allocate once warm");
+
+        var scheduler = new StreamingScheduler();
+        var clipId = new ClipId("stream");
+        (ClipId, float, float)[] activities = [(clipId, 0.0f, 1.0f)];
+        var destination = new ChunkRequest[2];
+        scheduler.Schedule(activities, 1.0f, 0.0f, destination);
+
+        long beforeSchedule = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            scheduler.Schedule(activities, 1.0f, 0.0f, destination);
+        }
+
+        long afterSchedule = GC.GetAllocatedBytesForCurrentThread();
+        (afterSchedule - beforeSchedule).Should().Be(0, "steady-state scheduling must not allocate");
+
+        MotionMatchCandidate[] candidates = [
+            new MotionMatchCandidate(0, 0.0f, Vec3.Zero, Vec3.UnitZ, null),
+            new MotionMatchCandidate(1, 0.0f, new Vec3(5.0f, 0.0f, 5.0f), Vec3.UnitZ, null),
+        ];
+        var index = new MotionMatchingIndex(candidates);
+        var query = new MotionMatchQuery(new Vec3(1.0f, 0.0f, 1.0f), Vec3.UnitZ, ContinuityBias: 0.5f, ContinuityClipIndex: 0);
+        index.Search(query, out _);
+
+        long beforeSearch = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            index.Search(query, out _);
+        }
+
+        long afterSearch = GC.GetAllocatedBytesForCurrentThread();
+        (afterSearch - beforeSearch).Should().Be(0, "indexed matching must not allocate");
+    }
+
     private sealed class FakeChunkSource : IChunkSource
     {
         private static readonly byte[] s_payload =
