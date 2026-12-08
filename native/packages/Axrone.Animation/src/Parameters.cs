@@ -39,18 +39,11 @@ public enum ConditionOperator
 }
 
 /// <summary>
-/// Single transition condition against a named parameter. The name is the
-/// authoring identity; <see cref="StateMachineInstance.Bind"/> resolves it to
-/// a handle once, and evaluation prefers the handle (no hashing per check).
+/// Single transition condition against a named parameter. Conditions are pure
+/// authoring data: the runtime resolves the name to a handle and keeps that
+/// handle beside the machine, never on the shared condition.
 /// </summary>
-public record struct ParameterCondition(string ParameterName, ConditionOperator Operator, float Threshold)
-{
-    /// <summary>Bind-time resolved slot.</summary>
-    internal ParameterHandle ResolvedHandle { get; set; }
-
-    /// <summary>Whether the handle was resolved.</summary>
-    internal bool IsResolved { get; set; }
-}
+public record struct ParameterCondition(string ParameterName, ConditionOperator Operator, float Threshold);
 
 /// <summary>
 /// Typed parameter bank over parallel arrays. Ints ride their own lane (no float
@@ -93,6 +86,9 @@ public sealed class ParameterStore
 
     /// <summary>Parameter count.</summary>
     public int Count => _types.Length;
+
+    /// <summary>Monotonic value version; derived caches compare against it.</summary>
+    public int Version { get; private set; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int ResolveIndex(string name)
@@ -156,6 +152,7 @@ public sealed class ParameterStore
     {
         int index = RequireHandle(in handle);
         _floats[index] = float.IsFinite(value) ? value : 0.0f;
+        Version++;
     }
 
     /// <summary>Reads an int by handle (no lookup).</summary>
@@ -164,7 +161,11 @@ public sealed class ParameterStore
 
     /// <summary>Sets an int by handle (no lookup).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SetInt(in ParameterHandle handle, int value) => _ints[RequireHandle(in handle)] = value;
+    public void SetInt(in ParameterHandle handle, int value)
+    {
+        _ints[RequireHandle(in handle)] = value;
+        Version++;
+    }
 
     /// <summary>Reads a bool by handle (no lookup).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -172,7 +173,11 @@ public sealed class ParameterStore
 
     /// <summary>Sets a bool by handle (no lookup).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void SetBool(in ParameterHandle handle, bool value) => _bools[RequireHandle(in handle)] = value ? (byte)1 : (byte)0;
+    public void SetBool(in ParameterHandle handle, bool value)
+    {
+        _bools[RequireHandle(in handle)] = value ? (byte)1 : (byte)0;
+        Version++;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RequireType(int index, ParameterType type, string name)
@@ -190,6 +195,7 @@ public sealed class ParameterStore
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Float, name);
         _floats[index] = float.IsFinite(value) ? value : 0.0f;
+        Version++;
     }
 
     /// <summary>Reads a float.</summary>
@@ -203,6 +209,7 @@ public sealed class ParameterStore
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Int, name);
         _ints[index] = value;
+        Version++;
     }
 
     /// <summary>Reads an int.</summary>
@@ -216,6 +223,7 @@ public sealed class ParameterStore
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Bool, name);
         _bools[index] = value ? (byte)1 : (byte)0;
+        Version++;
     }
 
     /// <summary>Reads a bool.</summary>
@@ -261,12 +269,15 @@ public sealed class ParameterStore
         _nameToIndex.TryGetValue(name, out int index) && _types[index] == ParameterType.Trigger;
 
     /// <summary>Evaluates a transition condition against current values.</summary>
-    public bool EvaluateCondition(in ParameterCondition condition)
+    public bool EvaluateCondition(in ParameterCondition condition) =>
+        EvaluateConditionCore(in condition, ResolveIndex(condition.ParameterName));
+
+    /// <summary>Evaluates a transition condition against a pre-resolved handle.</summary>
+    public bool EvaluateCondition(in ParameterCondition condition, in ParameterHandle handle) =>
+        EvaluateConditionCore(in condition, RequireHandle(in handle));
+
+    private bool EvaluateConditionCore(in ParameterCondition condition, int index)
     {
-        ParameterHandle handle = condition.ResolvedHandle;
-        int index = condition.IsResolved
-            ? RequireHandle(in handle)
-            : ResolveIndex(condition.ParameterName);
         ParameterType type = _types[index];
 
         switch (type)
