@@ -15,7 +15,7 @@ public readonly record struct MotionMatchCandidate(
     float Time,
     Vec3 TrajectoryPos,
     Vec3 FacingDirection,
-    HashSet<string>? Tags,
+    IReadOnlySet<string>? Tags,
     float CostBias = 0.0f);
 
 /// <summary>
@@ -110,7 +110,7 @@ public static class MotionMatching
 
         if (query.ExcludedTags != null && query.ExcludedTags.Count > 0 && candidate.Tags != null)
         {
-            if (candidate.Tags.Overlaps(query.ExcludedTags))
+            if (query.ExcludedTags.Overlaps(candidate.Tags))
             {
                 return false;
             }
