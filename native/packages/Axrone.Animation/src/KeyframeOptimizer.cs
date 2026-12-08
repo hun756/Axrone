@@ -12,15 +12,13 @@ public static class KeyframeOptimizer
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var translations = new List<AnimationChannel>();
-        var rotations = new List<AnimationChannel>();
-        var scales = new List<AnimationChannel>();
-        var curves = new List<AnimationChannel>();
+        AnimationChannel[] reduced = new AnimationChannel[source.Channels.Length];
+        int written = 0;
 
         foreach (AnimationChannel channel in source.Channels)
         {
-            // Channels are target-validated at construction; the default arms are
-            // provably unreachable and fail loud instead of silently miscoding.
+            // Channels are target-validated at construction; the default arm is
+            // provably unreachable and fails loud instead of silently miscoding.
             float tolerance = channel.Target switch
             {
                 ChannelTarget.Translation => positionTolerance,
@@ -30,27 +28,15 @@ public static class KeyframeOptimizer
                 _ => throw new UnreachableException(),
             };
 
-            AnimationChannel reduced = Reduce(channel, tolerance);
-            switch (channel.Target)
-            {
-                case ChannelTarget.Translation: translations.Add(reduced); break;
-                case ChannelTarget.Rotation: rotations.Add(reduced); break;
-                case ChannelTarget.Scale: scales.Add(reduced); break;
-                case ChannelTarget.Curve: curves.Add(reduced); break;
-                default: AnimationThrowHelper.ThrowUnreachable(); break;
-            }
+            // Source order is preserved: reordering by target would silently
+            // change channel indices for callers that address them positionally.
+            reduced[written++] = Reduce(channel, tolerance);
         }
-
-        var merged = new List<AnimationChannel>(translations.Count + rotations.Count + scales.Count + curves.Count);
-        merged.AddRange(translations);
-        merged.AddRange(rotations);
-        merged.AddRange(scales);
-        merged.AddRange(curves);
 
         return new AnimationClip(
             source.Id,
             source.Duration,
-            merged.ToArray(),
+            reduced,
             [.. source.Events],
             [.. source.FootContacts],
             source.Tags);
