@@ -42,7 +42,7 @@ public sealed class MotionMatchingMotionNode : MotionNode
         string facingXParameter,
         string facingZParameter,
         float reselectIntervalSeconds = 0.2f,
-        float continuityBias = 1.0f)
+        float continuityBias = 1.0f) : base(MotionKind.MotionMatching)
     {
         ArgumentNullException.ThrowIfNull(database);
         if (database.Clips.IsEmpty)
@@ -87,11 +87,11 @@ public sealed class MotionMatchingMotionNode : MotionNode
         _selectedDuration = _clips[0].GetDuration();
     }
 
-    /// <inheritdoc/>
-    public override MotionKind Kind => MotionKind.MotionMatching;
-
     /// <summary>Clip selected by the last search.</summary>
     public int SelectedClipIndex => _selectedClip;
+
+    /// <summary>The selected clip changes during evaluation, so durations are never cached above this node.</summary>
+    public override bool IsDurationStable => false;
 
     /// <summary>Database time of the selected sample.</summary>
     public float SelectedTime => _selectedStartTime;
