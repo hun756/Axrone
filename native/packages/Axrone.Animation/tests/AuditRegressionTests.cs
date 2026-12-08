@@ -409,6 +409,98 @@ public class AuditRegressionTests
             .Where(e => e.Code == AnimationErrorCode.EvaluationReentrancy);
     }
 
+    [Fact]
+    public async Task ChunkStreamLoader_LoadsAndMarksChunkLoaded()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        var key = new ChunkKey(clip, 0);
+        var source = new FakeChunkSource();
+        var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 2, baseDelay: TimeSpan.Zero);
+        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+
+        ChunkPayloadDto? payload = await loader.LoadAsync(request);
+
+        payload.Should().NotBeNull();
+        payload!.Tracks.Should().BeEmpty();
+        source.Calls.Should().Be(1);
+        scheduler.GetStatus(key).Should().Be(ChunkStatus.Loaded);
+    }
+
+    [Fact]
+    public async Task ChunkStreamLoader_RetriesTransientFailures()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        var key = new ChunkKey(clip, 0);
+        var source = new FakeChunkSource(new TimeoutException("a"), new TimeoutException("b"));
+        var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 3, baseDelay: TimeSpan.Zero);
+        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+
+        ChunkPayloadDto? payload = await loader.LoadAsync(request);
+
+        payload.Should().NotBeNull();
+        source.Calls.Should().Be(3);
+        scheduler.GetStatus(key).Should().Be(ChunkStatus.Loaded);
+    }
+
+    [Fact]
+    public async Task ChunkStreamLoader_MarksFailedAfterExhaustingAttempts()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        var key = new ChunkKey(clip, 0);
+        var source = new FakeChunkSource(new TimeoutException("a"), new TimeoutException("b"));
+        var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 2, baseDelay: TimeSpan.Zero);
+        var request = new ChunkRequest("clip:v:0", clip, 0.0f, 1.0f, false, key);
+
+        ChunkPayloadDto? payload = await loader.LoadAsync(request);
+
+        payload.Should().BeNull();
+        source.Calls.Should().Be(2);
+        scheduler.GetStatus(key).Should().Be(ChunkStatus.Failed);
+    }
+
+    [Fact]
+    public void StreamingScheduler_EvictClipRemovesOnlyThatClipsChunks()
+    {
+        var scheduler = new StreamingScheduler();
+        var clipA = new ClipId("a");
+        var clipB = new ClipId("b");
+        (ClipId, float, float)[] activities = [(clipA, 0.0f, 1.0f), (clipB, 0.0f, 1.0f)];
+        var destination = new ChunkRequest[4];
+        scheduler.Schedule(activities, 1.0f, 0.0f, destination).Should().Be(2);
+
+        scheduler.EvictClip(clipA).Should().Be(1);
+
+        scheduler.TrackedChunkCount.Should().Be(1);
+        scheduler.GetStatus(new ChunkKey(clipA, 0)).Should().Be(ChunkStatus.Unrequested);
+        scheduler.GetStatus(new ChunkKey(clipB, 0)).Should().Be(ChunkStatus.Requested);
+    }
+
+    private sealed class FakeChunkSource : IChunkSource
+    {
+        private static readonly byte[] s_payload =
+            "{\"Version\":1,\"ClipId\":\"clip\",\"MergeMode\":0,\"StartTime\":0,\"EndTime\":1,\"Duration\":1,\"Tracks\":[]}"u8.ToArray();
+
+        private readonly Queue<Exception?> _failures;
+
+        public FakeChunkSource(params Exception?[] failures) => _failures = new Queue<Exception?>(failures);
+
+        public int Calls { get; private set; }
+
+        public ValueTask<ReadOnlyMemory<byte>> LoadAsync(ChunkKey key, CancellationToken cancellationToken)
+        {
+            Calls++;
+            if (_failures.Count > 0 && _failures.Dequeue() is { } failure)
+            {
+                return ValueTask.FromException<ReadOnlyMemory<byte>>(failure);
+            }
+
+            return ValueTask.FromResult<ReadOnlyMemory<byte>>(s_payload);
+        }
+    }
+
     private sealed class ReentrantMotionNode : MotionNode
     {
         public ReentrantMotionNode() : base(MotionKind.Clip)

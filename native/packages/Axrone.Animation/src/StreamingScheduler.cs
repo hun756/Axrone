@@ -178,6 +178,59 @@ public sealed class StreamingScheduler
         }
     }
 
+    /// <summary>
+    /// Removes every chunk state belonging to one clip (all versions) and returns
+    /// how many entries were evicted. Use when a clip's version set is retired so
+    /// the state table does not grow without bound.
+    /// </summary>
+    public int EvictClip(ClipId clip)
+    {
+        lock (_gate)
+        {
+            List<ChunkKey>? doomed = null;
+            foreach (ChunkKey key in _states.Keys)
+            {
+                if (key.Clip.Equals(clip))
+                {
+                    (doomed ??= new List<ChunkKey>()).Add(key);
+                }
+            }
+
+            if (doomed is null)
+            {
+                return 0;
+            }
+
+            foreach (ChunkKey key in doomed)
+            {
+                _states.Remove(key);
+            }
+
+            return doomed.Count;
+        }
+    }
+
+    /// <summary>Number of chunk states currently tracked.</summary>
+    public int TrackedChunkCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _states.Count;
+            }
+        }
+    }
+
+    /// <summary>Current status of a chunk; untracked keys report <see cref="ChunkStatus.Unrequested"/>.</summary>
+    public ChunkStatus GetStatus(ChunkKey key)
+    {
+        lock (_gate)
+        {
+            return _states.TryGetValue(key, out ChunkStatus status) ? status : ChunkStatus.Unrequested;
+        }
+    }
+
     /// <summary>Whether a key is eligible for (re)scheduling.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsSchedulable(ChunkKey key) =>
