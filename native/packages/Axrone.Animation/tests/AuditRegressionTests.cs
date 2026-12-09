@@ -856,6 +856,74 @@ public class AuditRegressionTests
         frame.ReadTranslations()[0].X.Should().BeApproximately(0.3f, 1e-5f);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void MotionNodes_RejectReentrantEntryPoints(int probe)
+    {
+        var node = new GuardProbeMotionNode(probe);
+        var frame = new AnimationFrame(1, null);
+        var arena = new FrameArena(1, null, capacity: 2);
+
+        Action evaluate = () => node.Evaluate(0.0f, frame, arena, OneBone(), EmptyParams(), 0);
+
+        evaluate.Should().Throw<AnimationException>()
+            .Where(e => e.Code == AnimationErrorCode.EvaluationReentrancy);
+    }
+
+    private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
+    {
+        public override float GetDuration()
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+            return 0.0f;
+        }
+
+        public override void Bind(in MotionBindingContext context)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+        }
+
+        public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+            deltaPos = Vec3.Zero;
+            deltaRot = Quat.Identity;
+        }
+
+        public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+        }
+
+        public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+        }
+
+        public override void Evaluate(float normalizedTime, AnimationFrame outFrame, FrameArena arena, Rig rig, ParameterStore parameters, int depth)
+        {
+            using EvaluationGuard guard = EnterEvaluation();
+            switch (probe)
+            {
+                case 0:
+                    Bind(new MotionBindingContext(null, null, null));
+                    break;
+                case 1:
+                    _ = GetDuration();
+                    break;
+                case 2:
+                    CollectEvents(0.0f, 0.0f, 1.0f, new List<ClipEvent>());
+                    break;
+                default:
+                    ComputeRootDelta(0.0f, 0.0f, rig, out _, out _);
+                    break;
+            }
+        }
+    }
+
     private sealed class ReentrantMotionNode : MotionNode
     {
         public ReentrantMotionNode() : base(MotionKind.Clip)

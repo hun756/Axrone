@@ -29,6 +29,7 @@ public sealed class AdditiveMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Bind(in MotionBindingContext context)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         if (context.Parameters is not null)
         {
             _weightHandle = context.Parameters.ResolveHandle(WeightParameter);
@@ -40,7 +41,11 @@ public sealed class AdditiveMotionNode : MotionNode
     }
 
     /// <inheritdoc/>
-    public override float GetDuration() => MotionDispatcher.GetDuration(BaseChild);
+    public override float GetDuration()
+    {
+        using EvaluationGuard guard = EnterEvaluation();
+        return MotionDispatcher.GetDuration(BaseChild);
+    }
 
     /// <inheritdoc/>
     public override bool IsDurationStable => BaseChild.IsDurationStable;
@@ -82,6 +87,7 @@ public sealed class AdditiveMotionNode : MotionNode
     /// <inheritdoc/>
     public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         MotionDispatcher.ComputeRootDelta(BaseChild, prevNormTime, curNormTime, rig, out deltaPos, out deltaRot);
     }
 
@@ -89,11 +95,19 @@ public sealed class AdditiveMotionNode : MotionNode
     public void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, ParameterStore parameters, out Vec3 deltaPos, out Quat deltaRot)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        using EvaluationGuard guard = EnterEvaluation();
         MotionDispatcher.ComputeRootDelta(BaseChild, prevNormTime, curNormTime, rig, parameters, out deltaPos, out deltaRot);
     }
 
     /// <inheritdoc/>
     public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+    {
+        using EvaluationGuard guard = EnterEvaluation();
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref sink);
+    }
+
+    private void CollectEventsCore<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        where TSink : struct, IClipEventSink
     {
         if (layerWeight <= 0.0f)
         {
@@ -108,7 +122,8 @@ public sealed class AdditiveMotionNode : MotionNode
     public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
     {
         ArgumentNullException.ThrowIfNull(outEvents);
+        using EvaluationGuard guard = EnterEvaluation();
         var adapter = new CollectionEventSinkAdapter(outEvents);
-        CollectEvents(prevNormTime, curNormTime, layerWeight, ref adapter);
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref adapter);
     }
 }

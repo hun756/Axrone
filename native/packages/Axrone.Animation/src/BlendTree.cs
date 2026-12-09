@@ -26,8 +26,11 @@ public enum MotionKind
 /// <remarks>
 /// Instances are stateful (scratch buffers, bound handles, cached weights and
 /// motion-matching selection) and are neither thread-safe nor re-entrant: one
-/// node instance must be evaluated by a single thread at a time. Share the clip
-/// and rig across characters, never the node instance.
+/// node instance must be used by a single thread at a time. Every entry point
+/// (<c>Evaluate</c>, <c>Bind</c>, duration, root-delta and event queries) is
+/// guarded; overlapping use throws <c>EvaluationReentrancy</c> instead of
+/// corrupting state silently. Share the clip and rig across characters, never
+/// the node instance.
 /// </remarks>
 public abstract class MotionNode
 {

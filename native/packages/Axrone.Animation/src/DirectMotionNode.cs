@@ -42,6 +42,7 @@ public sealed class DirectMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Bind(in MotionBindingContext context)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         _durationVersion = -1;
         _cachedStore = null;
         if (context.Parameters is not null)
@@ -66,6 +67,12 @@ public sealed class DirectMotionNode : MotionNode
     /// <inheritdoc/>
     public override float GetDuration()
     {
+        using EvaluationGuard guard = EnterEvaluation();
+        return GetDurationCore();
+    }
+
+    private float GetDurationCore()
+    {
         float max = 0.0f;
         for (int i = 0; i < _children.Length; i++)
         {
@@ -84,6 +91,7 @@ public sealed class DirectMotionNode : MotionNode
     public float GetDuration(ParameterStore parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        using EvaluationGuard guard = EnterEvaluation();
         if (_durationCacheable && ReferenceEquals(_cachedStore, parameters) && _durationVersion == parameters.Version)
         {
             return _cachedDuration;
@@ -112,7 +120,7 @@ public sealed class DirectMotionNode : MotionNode
             sum += weight * MotionDispatcher.GetDuration(_children[i], parameters);
         }
 
-        float result = total > AnimationConstants.BlendEpsilon ? sum / total : GetDuration();
+        float result = total > AnimationConstants.BlendEpsilon ? sum / total : GetDurationCore();
         if (_durationCacheable)
         {
             _cachedDuration = result;
@@ -127,6 +135,7 @@ public sealed class DirectMotionNode : MotionNode
     public void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, ParameterStore parameters, out Vec3 deltaPos, out Quat deltaRot)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        using EvaluationGuard guard = EnterEvaluation();
         int childCount = _children.Length;
         float[]? rootDeltaWeightArray = childCount > AnimationConstants.MaxStackScratchFrames
             ? _weightScratch ??= new float[childCount]
@@ -230,6 +239,7 @@ public sealed class DirectMotionNode : MotionNode
     /// <inheritdoc/>
     public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         if (_children.Length == 0)
         {
             deltaPos = Vec3.Zero;
@@ -242,6 +252,13 @@ public sealed class DirectMotionNode : MotionNode
 
     /// <inheritdoc/>
     public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+    {
+        using EvaluationGuard guard = EnterEvaluation();
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref sink);
+    }
+
+    private void CollectEventsCore<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        where TSink : struct, IClipEventSink
     {
         if (layerWeight <= 0.0f)
         {
@@ -258,7 +275,8 @@ public sealed class DirectMotionNode : MotionNode
     public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
     {
         ArgumentNullException.ThrowIfNull(outEvents);
+        using EvaluationGuard guard = EnterEvaluation();
         var adapter = new CollectionEventSinkAdapter(outEvents);
-        CollectEvents(prevNormTime, curNormTime, layerWeight, ref adapter);
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref adapter);
     }
 }

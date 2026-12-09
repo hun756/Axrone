@@ -24,6 +24,7 @@ public sealed class ClipMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Bind(in MotionBindingContext context)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         Clip.Bind(in context);
         _bindingContext = context;
         _hasBindingContext = true;
@@ -55,6 +56,7 @@ public sealed class ClipMotionNode : MotionNode
     /// <inheritdoc/>
     public override float GetDuration()
     {
+        using EvaluationGuard guard = EnterEvaluation();
         float speed = MathF.Abs(TimeScale);
         return speed > AnimationConstants.SoaEpsilon ? Clip.Duration / speed : Clip.Duration;
     }
@@ -95,6 +97,7 @@ public sealed class ClipMotionNode : MotionNode
     [SkipLocalsInit]
     public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         float duration = Clip.Duration;
         if (duration <= AnimationConstants.SoaEpsilon || Clip.Channels.Length == 0)
         {
@@ -175,6 +178,13 @@ public sealed class ClipMotionNode : MotionNode
     /// <inheritdoc/>
     public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
     {
+        using EvaluationGuard guard = EnterEvaluation();
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref sink);
+    }
+
+    private void CollectEventsCore<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        where TSink : struct, IClipEventSink
+    {
         if (layerWeight <= 0.0f)
         {
             return;
@@ -190,8 +200,9 @@ public sealed class ClipMotionNode : MotionNode
     public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
     {
         ArgumentNullException.ThrowIfNull(outEvents);
+        using EvaluationGuard guard = EnterEvaluation();
         var adapter = new CollectionEventSinkAdapter(outEvents);
-        CollectEvents(prevNormTime, curNormTime, layerWeight, ref adapter);
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref adapter);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

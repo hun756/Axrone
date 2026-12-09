@@ -101,6 +101,7 @@ public sealed class MotionMatchingMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Bind(in MotionBindingContext context)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         if (context.Parameters is not null)
         {
             _trajectoryXHandle = context.Parameters.ResolveHandle(_trajectoryX);
@@ -117,12 +118,17 @@ public sealed class MotionMatchingMotionNode : MotionNode
     }
 
     /// <inheritdoc/>
-    public override float GetDuration() => _selectedDuration;
+    public override float GetDuration()
+    {
+        using EvaluationGuard guard = EnterEvaluation();
+        return _selectedDuration;
+    }
 
     /// <summary>Duration of the clip selected for the current parameters.</summary>
     public float GetDuration(ParameterStore parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        using EvaluationGuard guard = EnterEvaluation();
         return _hasSelection ? _selectedDuration : _clips[0].GetDuration();
     }
 
@@ -146,11 +152,19 @@ public sealed class MotionMatchingMotionNode : MotionNode
     /// <inheritdoc/>
     public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
     {
+        using EvaluationGuard guard = EnterEvaluation();
         _clips[_selectedClip].ComputeRootDelta(MapTime(prevNormTime), MapTime(curNormTime), rig, out deltaPos, out deltaRot);
     }
 
     /// <inheritdoc/>
     public override void CollectEvents<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+    {
+        using EvaluationGuard guard = EnterEvaluation();
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref sink);
+    }
+
+    private void CollectEventsCore<TSink>(float prevNormTime, float curNormTime, float layerWeight, ref TSink sink)
+        where TSink : struct, IClipEventSink
     {
         if (layerWeight <= 0.0f)
         {
@@ -164,8 +178,9 @@ public sealed class MotionMatchingMotionNode : MotionNode
     public override void CollectEvents(float prevNormTime, float curNormTime, float layerWeight, ICollection<ClipEvent> outEvents)
     {
         ArgumentNullException.ThrowIfNull(outEvents);
+        using EvaluationGuard guard = EnterEvaluation();
         var adapter = new CollectionEventSinkAdapter(outEvents);
-        CollectEvents(prevNormTime, curNormTime, layerWeight, ref adapter);
+        CollectEventsCore(prevNormTime, curNormTime, layerWeight, ref adapter);
     }
 
     private void UpdateSelection(float normalizedTime, ParameterStore parameters)
