@@ -1114,6 +1114,50 @@ public class AuditRegressionTests
         rebuiltPos.X.Should().BeApproximately(2.0f, 1e-5f, "the cached root channel index must follow the clip revision");
     }
 
+    [Fact]
+    public void ControllerBatchUpdate_MatchesSequentialUpdates()
+    {
+        AnimationController MakeController(int index, float slideTo)
+        {
+            var clip = new AnimationClip(new ClipId($"slide-{index}"), 1.0f, [
+                Translation(1, [0.0f, 1.0f], [0.0f, 0.0f, 0.0f, slideTo, 0.0f, 0.0f]),
+            ]);
+            var idle = new AnimationState(new StateId("idle"), new ClipMotionNode(clip));
+            var machine = new StateMachineInstance([idle], [], 0);
+            var controller = new AnimationController(TwoBone(), EmptyParams(), null);
+            controller.AddLayer(new AnimationLayer(new LayerId("base"), machine));
+            return controller;
+        }
+
+        var controllers = new AnimationController[] { MakeController(0, 2.0f), MakeController(1, 4.0f), MakeController(2, 6.0f) };
+        try
+        {
+            IList<ICollection<ClipEvent>> eventLists = [new List<ClipEvent>(), new List<ClipEvent>(), new List<ClipEvent>()];
+            Vec3[] rootDeltas = new Vec3[controllers.Length];
+            Quat[] rootRotations = new Quat[controllers.Length];
+
+            AnimationController.UpdateAll(controllers, 0.5f, eventLists, rootDeltas, rootRotations);
+
+            for (int i = 0; i < controllers.Length; i++)
+            {
+                float expected = (i + 1);
+                controllers[i].CurrentFrame.ReadTranslations()[1].X.Should().BeApproximately(expected, 1e-5f);
+                rootDeltas[i].Should().Be(Vec3.Zero);
+            }
+
+            Action mismatch = () => AnimationController.UpdateAll(
+                controllers, 0.5f, new List<ICollection<ClipEvent>> { eventLists[0], eventLists[1] }, rootDeltas, rootRotations);
+            mismatch.Should().Throw<ValidationException>();
+        }
+        finally
+        {
+            foreach (AnimationController controller in controllers)
+            {
+                controller.Dispose();
+            }
+        }
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()

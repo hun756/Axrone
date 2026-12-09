@@ -1,5 +1,7 @@
 namespace Axrone.Animation;
 
+using System.Threading.Tasks;
+
 /// <summary>Layer composition mode.</summary>
 public enum LayerMode
 {
@@ -305,6 +307,40 @@ public sealed class AnimationController : IDisposable
         {
             AnimationTelemetry.RecordEvaluationLatency(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
         }
+    }
+
+    /// <summary>
+    /// Updates a set of independent controllers concurrently. Each controller
+    /// must appear once and own its parameter store and event list; sharing a
+    /// store or a controller between slots is a caller error. Results land in
+    /// the supplied spans at the controller's index.
+    /// </summary>
+    public static void UpdateAll(
+        IReadOnlyList<AnimationController> controllers,
+        float deltaTime,
+        IList<ICollection<ClipEvent>> eventLists,
+        Vec3[] rootMotionDeltas,
+        Quat[] rootMotionRotations)
+    {
+        ArgumentNullException.ThrowIfNull(controllers);
+        ArgumentNullException.ThrowIfNull(eventLists);
+        ArgumentNullException.ThrowIfNull(rootMotionDeltas);
+        ArgumentNullException.ThrowIfNull(rootMotionRotations);
+        int count = controllers.Count;
+        if (eventLists.Count != count || rootMotionDeltas.Length < count || rootMotionRotations.Length < count)
+        {
+            AnimationThrowHelper.ThrowValidation(
+                AnimationErrorCode.ValidationInvalidArgument,
+                $"Batch update needs {count} event lists and root-motion slots.");
+        }
+
+        if (count == 0)
+        {
+            return;
+        }
+
+        Parallel.For(0, count, index =>
+            controllers[index].Update(deltaTime, eventLists[index], out rootMotionDeltas[index], out rootMotionRotations[index]));
     }
 
     private static void ApplyIkLayers(AnimationLayer layer, AnimationFrame frame)
