@@ -151,8 +151,12 @@ public sealed class ParameterStore
     public void SetFloat(in ParameterHandle handle, float value)
     {
         int index = RequireHandle(in handle);
-        _floats[index] = float.IsFinite(value) ? value : 0.0f;
-        Version++;
+        float sanitized = float.IsFinite(value) ? value : 0.0f;
+        if (_floats[index] != sanitized)
+        {
+            _floats[index] = sanitized;
+            Version++;
+        }
     }
 
     /// <summary>Reads an int by handle (no lookup).</summary>
@@ -163,8 +167,12 @@ public sealed class ParameterStore
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetInt(in ParameterHandle handle, int value)
     {
-        _ints[RequireHandle(in handle)] = value;
-        Version++;
+        int index = RequireHandle(in handle);
+        if (_ints[index] != value)
+        {
+            _ints[index] = value;
+            Version++;
+        }
     }
 
     /// <summary>Reads a bool by handle (no lookup).</summary>
@@ -175,8 +183,13 @@ public sealed class ParameterStore
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetBool(in ParameterHandle handle, bool value)
     {
-        _bools[RequireHandle(in handle)] = value ? (byte)1 : (byte)0;
-        Version++;
+        int index = RequireHandle(in handle);
+        byte next = value ? (byte)1 : (byte)0;
+        if (_bools[index] != next)
+        {
+            _bools[index] = next;
+            Version++;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -194,8 +207,12 @@ public sealed class ParameterStore
     {
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Float, name);
-        _floats[index] = float.IsFinite(value) ? value : 0.0f;
-        Version++;
+        float sanitized = float.IsFinite(value) ? value : 0.0f;
+        if (_floats[index] != sanitized)
+        {
+            _floats[index] = sanitized;
+            Version++;
+        }
     }
 
     /// <summary>Reads a float.</summary>
@@ -208,8 +225,11 @@ public sealed class ParameterStore
     {
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Int, name);
-        _ints[index] = value;
-        Version++;
+        if (_ints[index] != value)
+        {
+            _ints[index] = value;
+            Version++;
+        }
     }
 
     /// <summary>Reads an int.</summary>
@@ -222,8 +242,12 @@ public sealed class ParameterStore
     {
         int index = ResolveIndex(name);
         RequireType(index, ParameterType.Bool, name);
-        _bools[index] = value ? (byte)1 : (byte)0;
-        Version++;
+        byte next = value ? (byte)1 : (byte)0;
+        if (_bools[index] != next)
+        {
+            _bools[index] = next;
+            Version++;
+        }
     }
 
     /// <summary>Reads a bool.</summary>

@@ -280,6 +280,12 @@ public class AuditRegressionTests
         int afterSet = store.Version;
         store.ClearTriggers();
         store.Version.Should().Be(afterSet, "frame-boundary trigger clears must not invalidate duration caches");
+
+        store.SetFloat("speed", 1.0f);
+        store.Version.Should().Be(afterSet, "rewriting the same value must not invalidate duration caches either");
+
+        store.SetFloat("speed", 2.0f);
+        store.Version.Should().Be(afterSet + 1);
     }
 
     [Fact]
