@@ -981,6 +981,23 @@ public class AuditRegressionTests
         badOffset.Should().Throw<ValidationException>();
     }
 
+    [Fact]
+    public void Clip_SampleFailsBeforeWritingWhenACurveTargetIsMissing()
+    {
+        var morph = new CurveId("morph");
+        var clip = new AnimationClip(new ClipId("with-curve"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], [5.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f]),
+            new AnimationChannel(-1, ChannelTarget.Curve, InterpolationMode.Linear, [0.0f, 1.0f], [3.0f, 3.0f], morph),
+        ]);
+        var frame = new AnimationFrame(1, CurveLayout.Empty);
+
+        Action sample = () => clip.Sample(0.5f, frame);
+
+        sample.Should().Throw<AnimationException>()
+            .Where(e => e.Code == AnimationErrorCode.ResolutionCurveNotFound);
+        frame.ReadTranslations()[0].X.Should().Be(0.0f, "no channel may be written when prevalidation fails");
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()

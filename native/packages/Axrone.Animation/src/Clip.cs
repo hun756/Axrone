@@ -547,6 +547,7 @@ public sealed class AnimationClip
         AnimationChannel[] channels = snapshot.Channels;
         int[] hints = snapshot.Hints;
         bool handlesMatch = curveHandles.Length == channels.Length;
+        PrevalidateCurveTargets(channels, curveHandles, handlesMatch, outFrame);
 
         for (int i = 0; i < channels.Length; i++)
         {
@@ -589,6 +590,60 @@ public sealed class AnimationClip
                 default:
                     AnimationThrowHelper.ThrowUnreachable();
                     break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fails before any channel is written when a curve target cannot be
+    /// stored in the destination frame, so a bad call never leaves a
+    /// half-sampled pose behind.
+    /// </summary>
+    private static void PrevalidateCurveTargets(AnimationChannel[] channels, ReadOnlySpan<CurveHandle> curveHandles, bool handlesMatch, AnimationFrame outFrame)
+    {
+        bool needsIdLookup = !handlesMatch;
+        bool hasCurveTarget = false;
+        int curveCount = outFrame.Curves.Count;
+
+        for (int i = 0; i < channels.Length; i++)
+        {
+            AnimationChannel channel = channels[i];
+            if (channel.Target != ChannelTarget.Curve || !channel.TargetCurveId.HasValue)
+            {
+                continue;
+            }
+
+            hasCurveTarget = true;
+            if (handlesMatch && curveHandles[i].IsValid)
+            {
+                CurveHandle handle = curveHandles[i];
+                if (handle.Slot >= curveCount)
+                {
+                    AnimationThrowHelper.ThrowValidation(
+                        AnimationErrorCode.ValidationInvalidArgument,
+                        $"Curve slot {handle.Slot} is outside the frame's {curveCount} curve channels.");
+                }
+            }
+            else
+            {
+                needsIdLookup = true;
+            }
+        }
+
+        if (!hasCurveTarget || !needsIdLookup)
+        {
+            return;
+        }
+
+        for (int i = 0; i < channels.Length; i++)
+        {
+            AnimationChannel channel = channels[i];
+            if (channel.Target == ChannelTarget.Curve
+                && channel.TargetCurveId.HasValue
+                && (!handlesMatch || !curveHandles[i].IsValid)
+                && !outFrame.Curves.TryResolveHandle(channel.TargetCurveId.Value, out _))
+            {
+                AnimationThrowHelper.ThrowCurveNotFound(channel.TargetCurveId.Value);
             }
         }
     }
