@@ -42,6 +42,8 @@ public sealed class DirectMotionNode : MotionNode
     /// <inheritdoc/>
     public override void Bind(in MotionBindingContext context)
     {
+        _durationVersion = -1;
+        _cachedStore = null;
         if (context.Parameters is not null)
         {
             ParameterHandle[] handles = new ParameterHandle[_parameterNames.Length];
@@ -75,13 +77,14 @@ public sealed class DirectMotionNode : MotionNode
 
     private int _durationVersion = -1;
     private float _cachedDuration;
+    private ParameterStore? _cachedStore;
     private readonly bool _durationCacheable;
 
     /// <summary>Duration of the active children, weighted by their parameters.</summary>
     public float GetDuration(ParameterStore parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        if (_durationCacheable && _durationVersion == parameters.Version)
+        if (_durationCacheable && ReferenceEquals(_cachedStore, parameters) && _durationVersion == parameters.Version)
         {
             return _cachedDuration;
         }
@@ -114,6 +117,7 @@ public sealed class DirectMotionNode : MotionNode
         {
             _cachedDuration = result;
             _durationVersion = parameters.Version;
+            _cachedStore = parameters;
         }
 
         return result;

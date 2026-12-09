@@ -314,6 +314,46 @@ public class AuditRegressionTests
     }
 
     [Fact]
+    public void Blend1D_DurationCacheIsKeyedToTheParameterStore()
+    {
+        var shortClip = new AnimationClip(new ClipId("short"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        var longClip = new AnimationClip(new ClipId("long"), 3.0f, [
+            Translation(0, [0.0f, 3.0f], new float[6]),
+        ]);
+        var node = new Blend1DMotionNode("speed", [
+            (0.0f, new ClipMotionNode(shortClip)),
+            (1.0f, new ClipMotionNode(longClip)),
+        ]);
+
+        ParameterStore NewStore(float speed)
+        {
+            var store = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+            {
+                new("speed", ParameterType.Float),
+            });
+            store.SetFloat("speed", 999.0f);
+            store.SetFloat("speed", speed);
+            return store;
+        }
+
+        ParameterStore first = NewStore(0.0f);
+        node.GetDuration(first).Should().Be(1.0f);
+
+        // A fresh store is back at the same version number; the cache must not
+        // confuse the two stores just because their counters coincide.
+        ParameterStore second = NewStore(1.0f);
+        second.Version.Should().Be(first.Version);
+        node.GetDuration(second).Should().Be(3.0f);
+
+        node.Bind(new MotionBindingContext(first, null, null));
+        node.GetDuration(first).Should().Be(1.0f);
+        node.Bind(new MotionBindingContext(second, null, null));
+        node.GetDuration(second).Should().Be(3.0f, "rebinding must drop the previous store's cached duration");
+    }
+
+    [Fact]
     public void ChunkCodec_RejectsOversizedPayload()
     {
         var oversized = new byte[ChunkCodec.MaxPayloadBytes + 1];
