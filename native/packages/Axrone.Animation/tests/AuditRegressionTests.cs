@@ -1186,6 +1186,56 @@ public class AuditRegressionTests
         invalid.Should().Throw<ValidationException>();
     }
 
+    [Fact]
+    public void LaneKernels_MatchFrameKernels()
+    {
+        Rig rig = TwoBone();
+
+        static AnimationFrame Filled(int bones, float seed)
+        {
+            var frame = new AnimationFrame(bones, null);
+            for (int i = 0; i < bones; i++)
+            {
+                frame.GetTranslations()[i] = new Vec3(seed + i, seed * 2.0f, -i);
+                frame.GetRotations()[i] = Quat.Normalize(new Quat(0.1f * seed, 0.2f * i, -0.05f, 1.0f));
+                frame.GetScales()[i] = new Vec3(1.0f + seed, 1.0f, 0.5f + i);
+            }
+
+            return frame;
+        }
+
+        AnimationFrame baseFrame = Filled(2, 1.0f);
+        AnimationFrame overlayFrame = Filled(2, 3.0f);
+
+        var expectedBlend = new AnimationFrame(2, null);
+        BlendingKernels.BlendFrame(expectedBlend, baseFrame, overlayFrame, 0.3f);
+        var actualBlend = new AnimationFrame(2, null);
+        BlendingKernels.BlendFrame(actualBlend.GetLanes(), baseFrame.ReadLanes(), overlayFrame.ReadLanes(), 0.3f);
+        actualBlend.ReadTranslations().ToArray().Should().Equal(expectedBlend.ReadTranslations().ToArray());
+        actualBlend.ReadRotations().ToArray().Should().Equal(expectedBlend.ReadRotations().ToArray());
+        actualBlend.ReadScales().ToArray().Should().Equal(expectedBlend.ReadScales().ToArray());
+
+        var expectedAdditive = new AnimationFrame(2, null);
+        BlendingKernels.ApplyAdditiveFrame(expectedAdditive, baseFrame, overlayFrame, rig, 0.5f);
+        var actualAdditive = new AnimationFrame(2, null);
+        BlendingKernels.ApplyAdditiveFrame(actualAdditive.GetLanes(), baseFrame.ReadLanes(), overlayFrame.ReadLanes(), rig, 0.5f);
+        actualAdditive.ReadTranslations().ToArray().Should().Equal(expectedAdditive.ReadTranslations().ToArray());
+        actualAdditive.ReadRotations().ToArray().Should().Equal(expectedAdditive.ReadRotations().ToArray());
+        actualAdditive.ReadScales().ToArray().Should().Equal(expectedAdditive.ReadScales().ToArray());
+
+        Vec3[] expectedT = new Vec3[2];
+        Quat[] expectedR = new Quat[2];
+        Vec3[] expectedS = new Vec3[2];
+        Vec3[] actualT = new Vec3[2];
+        Quat[] actualR = new Quat[2];
+        Vec3[] actualS = new Vec3[2];
+        BlendingKernels.ForwardKinematics(rig, baseFrame, expectedT, expectedR, expectedS);
+        BlendingKernels.ForwardKinematics(rig, baseFrame.GetLanes(), actualT, actualR, actualS);
+        actualT.Should().Equal(expectedT);
+        actualR.Should().Equal(expectedR);
+        actualS.Should().Equal(expectedS);
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()
