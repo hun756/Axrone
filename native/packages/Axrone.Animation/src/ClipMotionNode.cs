@@ -11,6 +11,8 @@ public sealed class ClipMotionNode : MotionNode
 
     private CurveHandle[] _curveHandles = [];
     private int _boundRevision = -1;
+    private int _rootTranslationChannel = -1;
+    private int _rootRotationChannel = -1;
     private MotionBindingContext _bindingContext;
     private bool _hasBindingContext;
 
@@ -50,7 +52,32 @@ public sealed class ClipMotionNode : MotionNode
                     : CurveHandle.Invalid;
         }
 
+        RefreshRootChannels();
         _boundRevision = Clip.ChannelRevision;
+    }
+
+    private void RefreshRootChannels()
+    {
+        _rootTranslationChannel = -1;
+        _rootRotationChannel = -1;
+        ReadOnlySpan<AnimationChannel> channels = Clip.Channels;
+        for (int i = 0; i < channels.Length; i++)
+        {
+            AnimationChannel channel = channels[i];
+            if (channel.BoneIndex != 0 || channel.IsEmpty)
+            {
+                continue;
+            }
+
+            if (channel.Target == ChannelTarget.Translation)
+            {
+                _rootTranslationChannel = i;
+            }
+            else if (channel.Target == ChannelTarget.Rotation)
+            {
+                _rootRotationChannel = i;
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -89,6 +116,7 @@ public sealed class ClipMotionNode : MotionNode
         else
         {
             _curveHandles = [];
+            RefreshRootChannels();
             _boundRevision = revision;
         }
     }
@@ -98,6 +126,7 @@ public sealed class ClipMotionNode : MotionNode
     public override void ComputeRootDelta(float prevNormTime, float curNormTime, Rig rig, out Vec3 deltaPos, out Quat deltaRot)
     {
         using EvaluationGuard guard = EnterEvaluation();
+        EnsureCurveHandles();
         float duration = Clip.Duration;
         if (duration <= AnimationConstants.SoaEpsilon || Clip.Channels.Length == 0)
         {
@@ -119,27 +148,22 @@ public sealed class ClipMotionNode : MotionNode
         Quat r0 = Quat.Identity;
         Quat r1 = Quat.Identity;
 
-        foreach (AnimationChannel channel in Clip.Channels)
+        if (_rootTranslationChannel >= 0)
         {
-            if (channel.BoneIndex != 0 || channel.IsEmpty)
-            {
-                continue;
-            }
+            AnimationChannel channel = Clip.Channels[_rootTranslationChannel];
+            channel.Sample(t0, buf0);
+            p0 = new Vec3(buf0[0], buf0[1], buf0[2]);
+            channel.Sample(t1, buf1);
+            p1 = new Vec3(buf1[0], buf1[1], buf1[2]);
+        }
 
-            if (channel.Target == ChannelTarget.Translation)
-            {
-                channel.Sample(t0, buf0);
-                p0 = new Vec3(buf0[0], buf0[1], buf0[2]);
-                channel.Sample(t1, buf1);
-                p1 = new Vec3(buf1[0], buf1[1], buf1[2]);
-            }
-            else if (channel.Target == ChannelTarget.Rotation)
-            {
-                channel.Sample(t0, buf0);
-                r0 = new Quat(buf0[0], buf0[1], buf0[2], buf0[3]);
-                channel.Sample(t1, buf1);
-                r1 = new Quat(buf1[0], buf1[1], buf1[2], buf1[3]);
-            }
+        if (_rootRotationChannel >= 0)
+        {
+            AnimationChannel channel = Clip.Channels[_rootRotationChannel];
+            channel.Sample(t0, buf0);
+            r0 = new Quat(buf0[0], buf0[1], buf0[2], buf0[3]);
+            channel.Sample(t1, buf1);
+            r1 = new Quat(buf1[0], buf1[1], buf1[2], buf1[3]);
         }
 
         deltaPos = p1 - p0;
@@ -149,29 +173,24 @@ public sealed class ClipMotionNode : MotionNode
             return;
         }
 
-        foreach (AnimationChannel channel in Clip.Channels)
+        if (_rootTranslationChannel >= 0)
         {
-            if (channel.BoneIndex != 0 || channel.IsEmpty)
-            {
-                continue;
-            }
+            AnimationChannel channel = Clip.Channels[_rootTranslationChannel];
+            channel.Sample(duration, bufEnd);
+            channel.Sample(0.0f, bufStart);
+            Vec3 pEnd = new(bufEnd[0], bufEnd[1], bufEnd[2]);
+            Vec3 pStart = new(bufStart[0], bufStart[1], bufStart[2]);
+            deltaPos = (pEnd - p0) + (p1 - pStart);
+        }
 
-            if (channel.Target == ChannelTarget.Translation)
-            {
-                channel.Sample(duration, bufEnd);
-                channel.Sample(0.0f, bufStart);
-                Vec3 pEnd = new(bufEnd[0], bufEnd[1], bufEnd[2]);
-                Vec3 pStart = new(bufStart[0], bufStart[1], bufStart[2]);
-                deltaPos = (pEnd - p0) + (p1 - pStart);
-            }
-            else if (channel.Target == ChannelTarget.Rotation)
-            {
-                channel.Sample(duration, bufEnd);
-                channel.Sample(0.0f, bufStart);
-                Quat rEnd = new(bufEnd[0], bufEnd[1], bufEnd[2], bufEnd[3]);
-                Quat rStart = new(bufStart[0], bufStart[1], bufStart[2], bufStart[3]);
-                deltaRot = Quat.Normalize((Quat.Inverse(rStart) * r1) * (Quat.Inverse(r0) * rEnd));
-            }
+        if (_rootRotationChannel >= 0)
+        {
+            AnimationChannel channel = Clip.Channels[_rootRotationChannel];
+            channel.Sample(duration, bufEnd);
+            channel.Sample(0.0f, bufStart);
+            Quat rEnd = new(bufEnd[0], bufEnd[1], bufEnd[2], bufEnd[3]);
+            Quat rStart = new(bufStart[0], bufStart[1], bufStart[2], bufStart[3]);
+            deltaRot = Quat.Normalize((Quat.Inverse(rStart) * r1) * (Quat.Inverse(r0) * rEnd));
         }
     }
 

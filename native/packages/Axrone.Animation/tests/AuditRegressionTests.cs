@@ -1033,6 +1033,28 @@ public class AuditRegressionTests
         clip.ChannelRevision.Should().Be(0);
     }
 
+    [Fact]
+    public void ClipMotionNode_RootDeltaFollowsRebuiltChannels()
+    {
+        var clip = new AnimationClip(new ClipId("root"), 1.0f, [
+            Translation(1, [0.0f, 1.0f], new float[6]),
+            Translation(0, [0.0f, 1.0f], [0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f]),
+        ]);
+        var node = new ClipMotionNode(clip);
+        Rig rig = TwoBone();
+
+        node.ComputeRootDelta(0.25f, 0.75f, rig, out Vec3 deltaPos, out _);
+        deltaPos.X.Should().BeApproximately(5.0f, 1e-5f);
+
+        clip.RebuildChannels([
+            Translation(1, [0.0f, 1.0f], new float[6]),
+            Translation(0, [0.0f, 1.0f], [0.0f, 0.0f, 0.0f, 4.0f, 0.0f, 0.0f]),
+        ]);
+
+        node.ComputeRootDelta(0.25f, 0.75f, rig, out Vec3 rebuiltPos, out _);
+        rebuiltPos.X.Should().BeApproximately(2.0f, 1e-5f, "the cached root channel index must follow the clip revision");
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()
