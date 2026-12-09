@@ -17,4 +17,18 @@ internal static class SimdThrowHelper
     {
         throw new ArgumentException($"Alignment must be a non-zero power of two: {boundary}.", nameof(boundary));
     }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowEmptySpan(string paramName)
+    {
+        throw new ArgumentException("Source span must not be empty.", paramName);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowLengthMismatch(string paramName)
+    {
+        throw new ArgumentException("Span lengths must match.", paramName);
+    }
 }
