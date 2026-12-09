@@ -1,5 +1,7 @@
 namespace Axrone.Animation;
 
+using Axrone.Numeric.Soa;
+
 /// <summary>Pose-space kernels: forward kinematics plus override/weighted/additive blends.</summary>
 public static class BlendingKernels
 {

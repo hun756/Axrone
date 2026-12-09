@@ -1,5 +1,7 @@
 namespace Axrone.Animation;
 
+using Axrone.Numeric.Soa;
+
 /// <summary>
 /// Per-bone layer mask over a bitset. A default (null-backed) mask includes everything,
 /// so callers that do not mask pay nothing and cannot trip on uninitialized state.

@@ -1,6 +1,6 @@
 namespace Axrone.Animation;
 
-using Axrone.Simd;
+using Axrone.Numeric.Soa;
 
 /// <summary>
 /// Copies between <see cref="AnimationFrame"/> and <see cref="SoaPoseBuffer"/>.

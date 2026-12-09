@@ -1,6 +1,6 @@
 using Axrone.Animation;
 using Axrone.Numeric;
-using Axrone.Simd;
+using Axrone.Numeric.Soa;
 using BenchmarkDotNet.Attributes;
 
 namespace Axrone.Animation.Benchmarks;

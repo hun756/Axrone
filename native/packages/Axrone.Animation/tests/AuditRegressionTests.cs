@@ -1,6 +1,6 @@
 namespace Axrone.Animation.Tests;
 
-using Axrone.Simd;
+using Axrone.Numeric.Soa;
 
 /// <summary>
 /// Regression tests for the findings of the animation package audit. Each test
@@ -1177,13 +1177,11 @@ public class AuditRegressionTests
         PoseLanes soaLanes = PoseLanes.FromSoa(pose);
         soaLanes.BoneCount.Should().Be(2);
         soaLanes.Scales[0] = new Vec3(2.0f, 3.0f, 4.0f);
-        pose.Scales.FullSpan[0].Should().Be(2.0f);
-        pose.Scales.FullSpan[1].Should().Be(3.0f);
-        pose.Scales.FullSpan[2].Should().Be(4.0f);
+        pose.Scales[0].Should().Be(new Vec3(2.0f, 3.0f, 4.0f));
         soaLanes.Curves.IsEmpty.Should().BeTrue();
 
         Action invalid = () => _ = new PoseLanes(new float[3], new float[8], new float[6], default, boneCount: 2);
-        invalid.Should().Throw<ValidationException>();
+        invalid.Should().Throw<ArgumentException>();
     }
 
     [Fact]
@@ -1248,8 +1246,8 @@ public class AuditRegressionTests
 
         using var pose = new SoaPoseBuffer(2);
         frame.CopyToSoa(pose);
-        pose.Translations.FullSpan[3].Should().Be(5.0f);
-        pose.Rotations.FullSpan[3].Should().BeApproximately(frame.ReadRotations()[0].W, 1e-6f);
+        pose.Translations[1].Should().Be(new Vec3(5.0f, 6.0f, 7.0f));
+        pose.Rotations[0].W.Should().BeApproximately(frame.ReadRotations()[0].W, 1e-6f);
 
         var restored = new AnimationFrame(2, layout);
         restored.Curves.Write(new CurveId("morph"), 0.25f);
