@@ -267,6 +267,19 @@ public sealed class AnimationFrame
     public ReadOnlySpan<Vec3> ReadScales() =>
         MemoryMarshal.Cast<float, Vec3>(_poseBuffer.AsSpan(BoneCount * 7, BoneCount * 3));
 
+    /// <summary>All lanes as one zero-cost view over the backing buffer.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public PoseLanes GetLanes() => new(
+        _poseBuffer.AsSpan(0, BoneCount * 3),
+        _poseBuffer.AsSpan(BoneCount * 3, BoneCount * 4),
+        _poseBuffer.AsSpan(BoneCount * 7, BoneCount * 3),
+        Curves.AsSpan(),
+        BoneCount);
+
+    /// <summary>All lanes, read-only.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ReadOnlyPoseLanes ReadLanes() => GetLanes().AsReadOnly();
+
     /// <summary>Deep-copies pose and curves.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void CopyFrom(AnimationFrame source)

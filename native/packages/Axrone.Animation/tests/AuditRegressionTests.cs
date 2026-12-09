@@ -1,5 +1,7 @@
 namespace Axrone.Animation.Tests;
 
+using Axrone.Simd;
+
 /// <summary>
 /// Regression tests for the findings of the animation package audit. Each test
 /// pins one silent-corruption or crash path that used to pass unnoticed.
@@ -1156,6 +1158,32 @@ public class AuditRegressionTests
                 controller.Dispose();
             }
         }
+    }
+
+    [Fact]
+    public void PoseLanes_AliasFrameAndSoaStorageWithoutCopying()
+    {
+        var frame = new AnimationFrame(2, null);
+        PoseLanes lanes = frame.GetLanes();
+        lanes.BoneCount.Should().Be(2);
+        lanes.Translations[1] = new Vec3(7.0f, 8.0f, 9.0f);
+        frame.ReadTranslations()[1].Should().Be(new Vec3(7.0f, 8.0f, 9.0f));
+
+        ReadOnlyPoseLanes readOnly = lanes.AsReadOnly();
+        readOnly.Rotations.Length.Should().Be(2);
+        readOnly.Curves.IsEmpty.Should().BeTrue();
+
+        using var pose = new SoaPoseBuffer(2);
+        PoseLanes soaLanes = PoseLanes.FromSoa(pose);
+        soaLanes.BoneCount.Should().Be(2);
+        soaLanes.Scales[0] = new Vec3(2.0f, 3.0f, 4.0f);
+        pose.Scales.FullSpan[0].Should().Be(2.0f);
+        pose.Scales.FullSpan[1].Should().Be(3.0f);
+        pose.Scales.FullSpan[2].Should().Be(4.0f);
+        soaLanes.Curves.IsEmpty.Should().BeTrue();
+
+        Action invalid = () => _ = new PoseLanes(new float[3], new float[8], new float[6], default, boneCount: 2);
+        invalid.Should().Throw<ValidationException>();
     }
 
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
