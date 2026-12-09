@@ -912,6 +912,33 @@ public class AuditRegressionTests
         held.Should().NotBeSameAs(first);
     }
 
+    [Fact]
+    public void StateMachine_NonFiniteDeltaTimeDoesNotPoisonTheClock()
+    {
+        var clip = new AnimationClip(new ClipId("idle"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        AnimationState[] states = [new(new StateId("idle"), new ClipMotionNode(clip))];
+        var machine = new StateMachineInstance(states, [], 0);
+        ParameterStore store = EmptyParams();
+        var events = new List<ClipEvent>();
+
+        machine.Update(float.NaN, store, events, 1.0f);
+        float.IsFinite(machine.StateNormalizedTime).Should().BeTrue();
+        machine.StateNormalizedTime.Should().Be(0.0f);
+
+        machine.Update(float.PositiveInfinity, store, events, 1.0f);
+        machine.StateNormalizedTime.Should().Be(0.0f);
+
+        machine.Update(0.5f, store, events, 1.0f);
+        machine.StateNormalizedTime.Should().BeGreaterThan(0.0f);
+
+        Action badDuration = () => machine.CrossFade(0, float.NaN);
+        badDuration.Should().Throw<ValidationException>();
+        Action badOffset = () => machine.CrossFade(0, 0.1f, float.NaN);
+        badOffset.Should().Throw<ValidationException>();
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()

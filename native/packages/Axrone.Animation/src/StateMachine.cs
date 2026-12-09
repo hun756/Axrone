@@ -175,6 +175,16 @@ public sealed class StateMachineInstance
             AnimationThrowHelper.ThrowValidation(AnimationErrorCode.StateMachineInvalidTransition, "Cross-fade target out of range.");
         }
 
+        if (!float.IsFinite(duration) || duration < 0.0f)
+        {
+            AnimationThrowHelper.ThrowValidation(AnimationErrorCode.StateMachineInvalidTransition, $"Cross-fade duration {duration} is negative or non-finite.");
+        }
+
+        if (!float.IsFinite(offset))
+        {
+            AnimationThrowHelper.ThrowValidation(AnimationErrorCode.StateMachineInvalidTransition, "Cross-fade offset is non-finite.");
+        }
+
         if (targetStateIndex == CurrentStateIndex && !_activeTransition.IsActive)
         {
             return;
@@ -234,6 +244,13 @@ public sealed class StateMachineInstance
     {
         ArgumentNullException.ThrowIfNull(parameters);
         EnsureBound(parameters);
+
+        // A non-finite step would poison the normalized clock permanently;
+        // treat it as no time passing, matching the controller's policy.
+        if (!float.IsFinite(deltaTime))
+        {
+            deltaTime = 0.0f;
+        }
 
         AnimationState current = _states[CurrentStateIndex];
         float motionDuration = MotionDispatcher.GetDuration(current.RootMotion, parameters);
