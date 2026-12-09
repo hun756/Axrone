@@ -1236,6 +1236,38 @@ public class AuditRegressionTests
         actualS.Should().Equal(expectedS);
     }
 
+    [Fact]
+    public void SoaInterop_RoundTripsPoseLanesAndRejectsCountMismatch()
+    {
+        var layout = new CurveLayout(new Dictionary<CurveId, int> { [new CurveId("morph")] = 0 });
+        var frame = new AnimationFrame(2, layout);
+        frame.GetTranslations()[1] = new Vec3(5.0f, 6.0f, 7.0f);
+        frame.GetRotations()[0] = Quat.Normalize(new Quat(0.1f, 0.2f, 0.3f, 1.0f));
+        frame.GetScales()[0] = new Vec3(2.0f, 2.0f, 2.0f);
+        frame.Curves.Write(new CurveId("morph"), 0.75f);
+
+        using var pose = new SoaPoseBuffer(2);
+        frame.CopyToSoa(pose);
+        pose.Translations.FullSpan[3].Should().Be(5.0f);
+        pose.Rotations.FullSpan[3].Should().BeApproximately(frame.ReadRotations()[0].W, 1e-6f);
+
+        var restored = new AnimationFrame(2, layout);
+        restored.Curves.Write(new CurveId("morph"), 0.25f);
+        restored.CopyFromSoa(pose);
+        restored.ReadTranslations().ToArray().Should().Equal(frame.ReadTranslations().ToArray());
+        restored.ReadRotations().ToArray().Should().Equal(frame.ReadRotations().ToArray());
+        restored.ReadScales().ToArray().Should().Equal(frame.ReadScales().ToArray());
+        restored.Curves.Read(new CurveId("morph")).Should().Be(0.25f, "SoA has no curves; the frame's channels stay untouched");
+
+        using var wrongSize = new SoaPoseBuffer(3);
+        Action copyIn = () => frame.CopyToSoa(wrongSize);
+        copyIn.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipMismatch);
+        Action copyOut = () => restored.CopyFromSoa(wrongSize);
+        copyOut.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipMismatch);
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()
