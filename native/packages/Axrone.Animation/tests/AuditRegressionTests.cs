@@ -421,6 +421,48 @@ public class AuditRegressionTests
     }
 
     [Fact]
+    public async Task ChunkCodec_DecodeAsyncRejectsOversizedNonSeekableStreams()
+    {
+        // Leading whitespace keeps the reader consuming instead of failing on
+        // the first byte, so the decode must stop when the cap is exceeded.
+        byte[] data = new byte[ChunkCodec.MaxPayloadBytes + 16];
+        data.AsSpan().Fill((byte)' ');
+        data[^2] = (byte)'{';
+        data[^1] = (byte)'}';
+        var oversized = new NonSeekableReadStream(data);
+
+        Func<Task> decode = async () => await ChunkCodec.DecodeAsync(oversized);
+        await decode.Should().ThrowAsync<StreamingException>()
+            .Where(e => e.Code == AnimationErrorCode.StreamingChunkIncompatible);
+    }
+
+    private sealed class NonSeekableReadStream(byte[] data) : Stream
+    {
+        private readonly MemoryStream _inner = new(data);
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+        public override int Read(Span<byte> buffer) => _inner.Read(buffer);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(buffer, cancellationToken);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
     public async Task ChunkCodec_DecodeAsyncHonorsCancellation()
     {
         using var stream = new MemoryStream([123, 125]);

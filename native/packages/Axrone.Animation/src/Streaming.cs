@@ -112,7 +112,8 @@ public static class ChunkCodec
     /// <summary>
     /// Decodes and validates a payload from a stream without blocking the caller,
     /// honoring cancellation. The byte cap is enforced up front for seekable
-    /// streams; non-seekable streams are validated after decoding.
+    /// streams and continuously while reading otherwise, so a non-seekable
+    /// source cannot force an unbounded allocation.
     /// </summary>
     public static async ValueTask<ChunkPayloadDto> DecodeAsync(Stream json, CancellationToken cancellationToken = default)
     {
@@ -124,21 +125,83 @@ public static class ChunkCodec
                 $"Chunk payload exceeds the {MaxPayloadBytes}-byte limit.");
         }
 
+        using Stream limited = new PayloadLimitStream(json, MaxPayloadBytes);
         ChunkPayloadDto? payload;
         try
         {
             payload = await JsonSerializer.DeserializeAsync(
-                json,
+                limited,
                 ChunkJsonSerializerContext.Default.ChunkPayloadDto,
                 cancellationToken).ConfigureAwait(false);
         }
+        catch (StreamingException)
+        {
+            throw;
+        }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
+            if (ex.InnerException is StreamingException streaming)
+            {
+                throw streaming;
+            }
+
             AnimationThrowHelper.ThrowStreaming(AnimationErrorCode.StreamingChunkCorrupt, $"Chunk JSON corrupt: {ex.Message}");
             throw new UnreachableException();
         }
 
         return Validate(payload);
+    }
+
+    /// <summary>Counts bytes read and fails the decode once the payload cap is exceeded.</summary>
+    private sealed class PayloadLimitStream(Stream inner, int maxBytes) : Stream
+    {
+        private long _totalRead;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = inner.Read(buffer, offset, count);
+            Count(read);
+            return read;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            int read = inner.Read(buffer);
+            Count(read);
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            Count(read);
+            return read;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        private void Count(int read)
+        {
+            _totalRead += read;
+            if (_totalRead > maxBytes)
+            {
+                AnimationThrowHelper.ThrowStreaming(
+                    AnimationErrorCode.StreamingChunkIncompatible,
+                    $"Chunk payload exceeds the {maxBytes}-byte limit.");
+            }
+        }
     }
 
     private static ChunkPayloadDto Validate(ChunkPayloadDto? payload)
