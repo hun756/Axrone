@@ -309,15 +309,28 @@ public sealed class Blend2DMotionNode : MotionNode
             return;
         }
 
+        // Only children carrying weight are evaluated. Freeform mode gives
+        // every child outside the containing triangle a zero weight; sampling
+        // it would burn arena frames and blend work for nothing.
+        int written = 0;
         for (int i = 0; i < childCount; i++)
         {
-            holder[i] = arena.Alloc();
-            MotionDispatcher.Evaluate(_children[i], normalizedTime, holder[i], arena, rig, parameters, depth + 1);
+            float weight = weights[i];
+            if (!(weight > 0.0f))
+            {
+                continue;
+            }
+
+            AnimationFrame frame = arena.Alloc();
+            MotionDispatcher.Evaluate(_children[i], normalizedTime, frame, arena, rig, parameters, depth + 1);
+            holder[written] = frame;
+            weights[written] = weight; // written <= i, so compaction is safe in place
+            written++;
         }
 
-        BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, childCount), weights, rig);
+        BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, written), weights[..written], rig);
 
-        for (int i = 0; i < childCount; i++)
+        for (int i = 0; i < written; i++)
         {
             arena.Free();
         }

@@ -814,6 +814,48 @@ public class AuditRegressionTests
         }
     }
 
+    [Fact]
+    public void Blend2DFreeform_SkipsChildrenOutsideTheContainingTriangle()
+    {
+        static ClipMotionNode CornerClip(string id, float marker)
+        {
+            var clip = new AnimationClip(new ClipId(id), 1.0f, [
+                Translation(0, [0.0f], [marker, 0.0f, 0.0f]),
+            ]);
+            return new ClipMotionNode(clip);
+        }
+
+        // The fourth corner's clip writes a bone the rig does not have, so
+        // evaluating it throws. At (0.1, 0.1) it sits outside the containing
+        // triangle and must carry zero weight — it may never be sampled.
+        var poisonClip = new AnimationClip(new ClipId("outside"), 1.0f, [
+            Translation(99, [0.0f], [999.0f, 0.0f, 0.0f]),
+        ]);
+
+        var node = new Blend2DMotionNode("x", "y", [
+            (new Vec2(0.0f, 0.0f), CornerClip("c0", 0.0f)),
+            (new Vec2(1.0f, 0.0f), CornerClip("c1", 1.0f)),
+            (new Vec2(0.0f, 1.0f), CornerClip("c2", 2.0f)),
+            (new Vec2(1.0f, 1.0f), new ClipMotionNode(poisonClip)),
+        ], Blend2DMode.Freeform);
+
+        var store = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("x", ParameterType.Float),
+            new("y", ParameterType.Float),
+        });
+        store.SetFloat("x", 0.1f);
+        store.SetFloat("y", 0.1f);
+
+        var frame = new AnimationFrame(1, null);
+        var arena = new FrameArena(1, null, capacity: 8);
+
+        Action evaluate = () => node.Evaluate(0.0f, frame, arena, OneBone(), store, 0);
+
+        evaluate.Should().NotThrow("the zero-weight corner must be skipped, not sampled");
+        frame.ReadTranslations()[0].X.Should().BeApproximately(0.3f, 1e-5f);
+    }
+
     private sealed class ReentrantMotionNode : MotionNode
     {
         public ReentrantMotionNode() : base(MotionKind.Clip)
