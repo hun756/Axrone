@@ -278,19 +278,24 @@ public sealed class AnimationController : IDisposable
             }
 
             AnimationFrame layerFrame = Arena.Alloc();
-            layer.Machine.Evaluate(layerFrame, Arena, Rig, Parameters);
-            ApplyIkLayers(layer, layerFrame);
-
-            if (layer.Mode == LayerMode.Override)
+            try
             {
-                BlendingKernels.BlendFrame(CurrentFrame, CurrentFrame, layerFrame, weight, layer.BoneMask);
-            }
-            else
-            {
-                BlendingKernels.ApplyAdditiveFrame(CurrentFrame, CurrentFrame, layerFrame, Rig, weight, layer.BoneMask, layer.AdditiveReference);
-            }
+                layer.Machine.Evaluate(layerFrame, Arena, Rig, Parameters);
+                ApplyIkLayers(layer, layerFrame);
 
-            Arena.Free();
+                if (layer.Mode == LayerMode.Override)
+                {
+                    BlendingKernels.BlendFrame(CurrentFrame, CurrentFrame, layerFrame, weight, layer.BoneMask);
+                }
+                else
+                {
+                    BlendingKernels.ApplyAdditiveFrame(CurrentFrame, CurrentFrame, layerFrame, Rig, weight, layer.BoneMask, layer.AdditiveReference);
+                }
+            }
+            finally
+            {
+                Arena.Free();
+            }
         }
 
         Parameters.ClearTriggers();

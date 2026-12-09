@@ -218,13 +218,18 @@ public sealed class Blend1DMotionNode : MotionNode
         AnimationFrame frame0 = arena.Alloc();
         AnimationFrame frame1 = arena.Alloc();
 
-        MotionDispatcher.Evaluate(Children[segment.Index0], normalizedTime, frame0, arena, rig, parameters, depth + 1);
-        MotionDispatcher.Evaluate(Children[segment.Index1], normalizedTime, frame1, arena, rig, parameters, depth + 1);
+        try
+        {
+            MotionDispatcher.Evaluate(Children[segment.Index0], normalizedTime, frame0, arena, rig, parameters, depth + 1);
+            MotionDispatcher.Evaluate(Children[segment.Index1], normalizedTime, frame1, arena, rig, parameters, depth + 1);
 
-        BlendingKernels.BlendFrame(outFrame, frame0, frame1, segment.Weight);
-
-        arena.Free();
-        arena.Free();
+            BlendingKernels.BlendFrame(outFrame, frame0, frame1, segment.Weight);
+        }
+        finally
+        {
+            arena.Free();
+            arena.Free();
+        }
     }
 
     /// <inheritdoc/>

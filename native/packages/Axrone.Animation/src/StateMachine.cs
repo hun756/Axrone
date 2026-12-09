@@ -382,13 +382,18 @@ public sealed class StateMachineInstance
         AnimationFrame sourceFrame = arena.Alloc();
         AnimationFrame targetFrame = arena.Alloc();
 
-        MotionDispatcher.Evaluate(_states[active.SourceStateIndex].RootMotion, StateNormalizedTime, sourceFrame, arena, rig, parameters, 0);
-        MotionDispatcher.Evaluate(_states[active.TargetStateIndex].RootMotion, active.TargetNormalizedTime, targetFrame, arena, rig, parameters, 0);
+        try
+        {
+            MotionDispatcher.Evaluate(_states[active.SourceStateIndex].RootMotion, StateNormalizedTime, sourceFrame, arena, rig, parameters, 0);
+            MotionDispatcher.Evaluate(_states[active.TargetStateIndex].RootMotion, active.TargetNormalizedTime, targetFrame, arena, rig, parameters, 0);
 
-        BlendingKernels.BlendFrame(outFrame, sourceFrame, targetFrame, active.Easing.Evaluate(active.Progress));
-
-        arena.Free();
-        arena.Free();
+            BlendingKernels.BlendFrame(outFrame, sourceFrame, targetFrame, active.Easing.Evaluate(active.Progress));
+        }
+        finally
+        {
+            arena.Free();
+            arena.Free();
+        }
     }
 
     /// <summary>

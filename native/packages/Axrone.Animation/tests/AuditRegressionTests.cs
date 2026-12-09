@@ -873,6 +873,45 @@ public class AuditRegressionTests
             .Where(e => e.Code == AnimationErrorCode.EvaluationReentrancy);
     }
 
+    [Fact]
+    public void Blend1D_ReleasesArenaFramesWhenAChildThrows()
+    {
+        var goodClip = new AnimationClip(new ClipId("good"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+        var poisonClip = new AnimationClip(new ClipId("poison"), 1.0f, [
+            Translation(99, [0.0f, 1.0f], new float[6]),
+        ]);
+        var node = new Blend1DMotionNode("speed", [
+            (0.0f, new ClipMotionNode(goodClip)),
+            (1.0f, new ClipMotionNode(poisonClip)),
+        ]);
+        var store = new ParameterStore(new KeyValuePair<string, ParameterType>[]
+        {
+            new("speed", ParameterType.Float),
+        });
+        store.SetFloat("speed", 0.5f);
+
+        var arena = new FrameArena(1, null, capacity: 4);
+        var frame = new AnimationFrame(1, null);
+        AnimationFrame held = arena.Alloc();
+
+        Action evaluate = () => node.Evaluate(0.0f, frame, arena, OneBone(), store, 0);
+        evaluate.Should().Throw<IndexOutOfRangeException>();
+
+        AnimationFrame first = arena.Alloc();
+        arena.Free();
+
+        evaluate.Should().Throw<IndexOutOfRangeException>();
+
+        AnimationFrame second = arena.Alloc();
+        second.Should().BeSameAs(first, "the frames borrowed by the failed evaluation must be returned");
+
+        arena.Free();
+        arena.Free();
+        held.Should().NotBeSameAs(first);
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()

@@ -322,26 +322,31 @@ public sealed class Blend2DMotionNode : MotionNode
         // every child outside the containing triangle a zero weight; sampling
         // it would burn arena frames and blend work for nothing.
         int written = 0;
-        for (int i = 0; i < childCount; i++)
+        try
         {
-            float weight = weights[i];
-            if (!(weight > 0.0f))
+            for (int i = 0; i < childCount; i++)
             {
-                continue;
+                float weight = weights[i];
+                if (!(weight > 0.0f))
+                {
+                    continue;
+                }
+
+                AnimationFrame frame = arena.Alloc();
+                written++;
+                MotionDispatcher.Evaluate(_children[i], normalizedTime, frame, arena, rig, parameters, depth + 1);
+                holder[written - 1] = frame;
+                weights[written - 1] = weight; // written - 1 <= i, so compaction is safe in place
             }
 
-            AnimationFrame frame = arena.Alloc();
-            MotionDispatcher.Evaluate(_children[i], normalizedTime, frame, arena, rig, parameters, depth + 1);
-            holder[written] = frame;
-            weights[written] = weight; // written <= i, so compaction is safe in place
-            written++;
+            BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, written), weights[..written], rig);
         }
-
-        BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, written), weights[..written], rig);
-
-        for (int i = 0; i < written; i++)
+        finally
         {
-            arena.Free();
+            for (int i = 0; i < written; i++)
+            {
+                arena.Free();
+            }
         }
     }
 

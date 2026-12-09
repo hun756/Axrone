@@ -75,13 +75,18 @@ public sealed class AdditiveMotionNode : MotionNode
         AnimationFrame baseFrame = arena.Alloc();
         AnimationFrame additiveFrame = arena.Alloc();
 
-        MotionDispatcher.Evaluate(BaseChild, normalizedTime, baseFrame, arena, rig, parameters, depth + 1);
-        MotionDispatcher.Evaluate(AdditiveChild, normalizedTime, additiveFrame, arena, rig, parameters, depth + 1);
+        try
+        {
+            MotionDispatcher.Evaluate(BaseChild, normalizedTime, baseFrame, arena, rig, parameters, depth + 1);
+            MotionDispatcher.Evaluate(AdditiveChild, normalizedTime, additiveFrame, arena, rig, parameters, depth + 1);
 
-        BlendingKernels.ApplyAdditiveFrame(outFrame, baseFrame, additiveFrame, rig, weight);
-
-        arena.Free();
-        arena.Free();
+            BlendingKernels.ApplyAdditiveFrame(outFrame, baseFrame, additiveFrame, rig, weight);
+        }
+        finally
+        {
+            arena.Free();
+            arena.Free();
+        }
     }
 
     /// <inheritdoc/>

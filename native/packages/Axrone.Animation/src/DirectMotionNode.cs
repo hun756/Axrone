@@ -213,26 +213,31 @@ public sealed class DirectMotionNode : MotionNode
         // Only active children are evaluated and blended; zero-weight children
         // would otherwise burn arena frames and sampling work for nothing.
         int written = 0;
-        for (int i = 0; i < childCount; i++)
+        try
         {
-            float w = weights[i];
-            if (w <= 0.0f)
+            for (int i = 0; i < childCount; i++)
             {
-                continue;
+                float w = weights[i];
+                if (w <= 0.0f)
+                {
+                    continue;
+                }
+
+                AnimationFrame frame = arena.Alloc();
+                written++;
+                MotionDispatcher.Evaluate(_children[i], normalizedTime, frame, arena, rig, parameters, depth + 1);
+                holder[written - 1] = frame;
+                weights[written - 1] = w; // written - 1 <= i, so compaction is safe in place
             }
 
-            AnimationFrame frame = arena.Alloc();
-            MotionDispatcher.Evaluate(_children[i], normalizedTime, frame, arena, rig, parameters, depth + 1);
-            holder[written] = frame;
-            weights[written] = w; // written <= i, so compaction is safe in place
-            written++;
+            BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, written), weights[..written], rig);
         }
-
-        BlendingKernels.BlendWeightedFrames(outFrame, holder.AsSpan(0, written), weights[..written], rig);
-
-        for (int i = 0; i < written; i++)
+        finally
         {
-            arena.Free();
+            for (int i = 0; i < written; i++)
+            {
+                arena.Free();
+            }
         }
     }
 
