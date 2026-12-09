@@ -11,6 +11,9 @@ public static class AnimationTelemetry
     private static readonly Counter<long> s_ikIterations = s_meter.CreateCounter<long>("animation.ik_iterations");
     private static readonly Histogram<double> s_evaluationLatencyMs = s_meter.CreateHistogram<double>("animation.eval_latency_ms");
 
+    /// <summary>Whether latency recording is currently observed by a listener.</summary>
+    internal static bool LatencyEnabled => s_evaluationLatencyMs.Enabled;
+
     /// <summary>Records one composed frame.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RecordFrameEvaluated()

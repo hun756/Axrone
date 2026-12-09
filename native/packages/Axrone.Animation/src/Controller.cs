@@ -216,7 +216,7 @@ public sealed class AnimationController : IDisposable
             deltaTime = 0.0f;
         }
 
-        long startTimestamp = Stopwatch.GetTimestamp();
+        long startTimestamp = AnimationTelemetry.LatencyEnabled ? Stopwatch.GetTimestamp() : 0;
         outEvents.Clear();
         Arena.Reset();
 
@@ -301,7 +301,10 @@ public sealed class AnimationController : IDisposable
         Parameters.ClearTriggers();
 
         AnimationTelemetry.RecordFrameEvaluated();
-        AnimationTelemetry.RecordEvaluationLatency(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+        if (AnimationTelemetry.LatencyEnabled)
+        {
+            AnimationTelemetry.RecordEvaluationLatency(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+        }
     }
 
     private static void ApplyIkLayers(AnimationLayer layer, AnimationFrame frame)
