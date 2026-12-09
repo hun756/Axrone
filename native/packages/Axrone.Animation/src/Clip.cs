@@ -419,6 +419,7 @@ public sealed class AnimationClip
     public void RebuildChannels(AnimationChannel[] newChannels)
     {
         ArgumentNullException.ThrowIfNull(newChannels);
+        ValidateUniqueTracks(Id, newChannels);
         Volatile.Write(ref _snapshot, new ChannelSnapshot(newChannels, new int[newChannels.Length]));
         Interlocked.Increment(ref _channelRevision);
     }

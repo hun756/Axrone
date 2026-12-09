@@ -1015,6 +1015,24 @@ public class AuditRegressionTests
         frame.ReadTranslations()[0].X.Should().Be(0.0f, "no channel may be written when prevalidation fails");
     }
 
+    [Fact]
+    public void Clip_RebuildChannelsRejectsDuplicateTracksAndKeepsTheOldSet()
+    {
+        var clip = new AnimationClip(new ClipId("stream"), 1.0f, [
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+
+        Action rebuild = () => clip.RebuildChannels([
+            Translation(0, [0.0f, 1.0f], new float[6]),
+            Translation(0, [0.0f, 1.0f], new float[6]),
+        ]);
+
+        rebuild.Should().Throw<ValidationException>()
+            .Where(e => e.Code == AnimationErrorCode.ValidationClipDuplicateTrack);
+        clip.Channels.Length.Should().Be(1, "a rejected rebuild must not publish a partial snapshot");
+        clip.ChannelRevision.Should().Be(0);
+    }
+
     private sealed class GuardProbeMotionNode(int probe) : MotionNode(MotionKind.Clip)
     {
         public override float GetDuration()
