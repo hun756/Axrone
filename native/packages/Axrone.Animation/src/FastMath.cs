@@ -357,18 +357,12 @@ public static class FastMath
         }
     }
 
-    /// <summary>Row-major 4x4 product.</summary>
+    /// <summary>Row-major 4x4 product via the SIMD/FMA path in <see cref="Mat4"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void MultiplyMatrix4x4(ReadOnlySpan<float> a, ReadOnlySpan<float> b, Span<float> dest)
     {
-        for (int r = 0; r < 4; r++)
-        {
-            int r4 = r * 4;
-            float a0 = a[r4], a1 = a[r4 + 1], a2 = a[r4 + 2], a3 = a[r4 + 3];
-            dest[r4] = (a0 * b[0]) + (a1 * b[4]) + (a2 * b[8]) + (a3 * b[12]);
-            dest[r4 + 1] = (a0 * b[1]) + (a1 * b[5]) + (a2 * b[9]) + (a3 * b[13]);
-            dest[r4 + 2] = (a0 * b[2]) + (a1 * b[6]) + (a2 * b[10]) + (a3 * b[14]);
-            dest[r4 + 3] = (a0 * b[3]) + (a1 * b[7]) + (a2 * b[11]) + (a3 * b[15]);
-        }
+        Mat4 left = MemoryMarshal.Cast<float, Mat4>(a)[0];
+        Mat4 right = MemoryMarshal.Cast<float, Mat4>(b)[0];
+        MemoryMarshal.Cast<float, Mat4>(dest)[0] = Mat4.Multiply(left, right);
     }
 }
