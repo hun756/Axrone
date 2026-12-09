@@ -35,8 +35,7 @@ public static class FastMath
             return Quat.Identity;
         }
 
-        float invLen = 1.0f / MathF.Sqrt(lenSq);
-        return new Quat(q.X * invLen, q.Y * invLen, q.Z * invLen, q.W * invLen);
+        return Quat.Normalize(q);
     }
 
     /// <summary>
@@ -227,21 +226,11 @@ public static class FastMath
 
     /// <summary>Hamilton product.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static Quat Multiply(in Quat a, in Quat b)
-    {
-        return new Quat(
-            (a.W * b.X) + (a.X * b.W) + (a.Y * b.Z) - (a.Z * b.Y),
-            (a.W * b.Y) - (a.X * b.Z) + (a.Y * b.W) + (a.Z * b.X),
-            (a.W * b.Z) + (a.X * b.Y) - (a.Y * b.X) + (a.Z * b.W),
-            (a.W * b.W) - (a.X * b.X) - (a.Y * b.Y) - (a.Z * b.Z));
-    }
+    public static Quat Multiply(in Quat a, in Quat b) => a * b;
 
     /// <summary>Conjugate (unit-Quat inverse).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static Quat Invert(in Quat q)
-    {
-        return new Quat(-q.X, -q.Y, -q.Z, q.W);
-    }
+    public static Quat Invert(in Quat q) => q.Conjugate();
 
     /// <summary>
     /// Zero-safe general inverse: unit inputs match <see cref="Invert"/> bit-for-bit
@@ -257,8 +246,7 @@ public static class FastMath
             return Quat.Identity;
         }
 
-        float inv = 1.0f / lenSq;
-        return new Quat(-q.X * inv, -q.Y * inv, -q.Z * inv, q.W * inv);
+        return Quat.Inverse<ReturnIdentityPolicy>(q);
     }
 
     /// <summary>
