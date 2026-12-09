@@ -616,6 +616,65 @@ public class AuditRegressionTests
     }
 
     [Fact]
+    public void MotionMatchingIndex_SearchKMatchesLinearSearchK()
+    {
+        var random = new Lcg(4242);
+        MotionMatchCandidate[] candidates = new MotionMatchCandidate[257];
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            var position = new Vec3(random.NextFloat(-10.0f, 10.0f), 0.0f, random.NextFloat(-10.0f, 10.0f));
+            var facing = new Vec3(random.NextFloat(-1.0f, 1.0f), 0.0f, random.NextFloat(-1.0f, 1.0f));
+            HashSet<string>? tags = i % 3 == 0 ? new HashSet<string> { "walk" } : null;
+            candidates[i] = new MotionMatchCandidate(i % 5, i * 0.1f, position, facing, tags, random.NextFloat(-1.0f, 1.0f));
+        }
+
+        var index = new MotionMatchingIndex(candidates);
+        Span<int> expectedIndices = stackalloc int[8];
+        Span<float> expectedScores = stackalloc float[8];
+        Span<int> actualIndices = stackalloc int[8];
+        Span<float> actualScores = stackalloc float[8];
+
+        for (int q = 0; q < 100; q++)
+        {
+            var query = new MotionMatchQuery(
+                new Vec3(random.NextFloat(-15.0f, 15.0f), 0.0f, random.NextFloat(-15.0f, 15.0f)),
+                new Vec3(random.NextFloat(-1.0f, 1.0f), 0.0f, random.NextFloat(-1.0f, 1.0f)),
+                ContinuityBias: q % 2 == 0 ? 1.5f : 0.0f,
+                ContinuityClipIndex: q % 5,
+                RequiredTags: q % 4 == 0 ? new HashSet<string> { "walk" } : null);
+
+            int expectedCount = MotionMatching.SearchK(query, candidates, expectedIndices, expectedScores);
+            int actualCount = index.SearchK(query, actualIndices, actualScores);
+
+            actualCount.Should().Be(expectedCount);
+            actualIndices[..actualCount].ToArray().Should().Equal(expectedIndices[..expectedCount].ToArray());
+            actualScores[..actualCount].ToArray().Should().Equal(expectedScores[..expectedCount].ToArray());
+        }
+    }
+
+    [Fact]
+    public void MotionMatchingIndex_SearchKBreaksTiesByCandidateIndex()
+    {
+        MotionMatchCandidate[] candidates =
+        [
+            new MotionMatchCandidate(0, 0.0f, Vec3.Zero, Vec3.UnitZ, null),
+            new MotionMatchCandidate(0, 0.0f, Vec3.UnitX, Vec3.UnitZ, null),
+            new MotionMatchCandidate(0, 0.0f, Vec3.Zero, Vec3.UnitZ, null),
+            new MotionMatchCandidate(0, 0.0f, Vec3.Zero, Vec3.UnitZ, null),
+            new MotionMatchCandidate(0, 0.0f, new Vec3(9.0f, 0.0f, 9.0f), Vec3.UnitZ, null),
+        ];
+        var index = new MotionMatchingIndex(candidates);
+        var query = new MotionMatchQuery(Vec3.Zero, Vec3.UnitZ, ContinuityBias: 0.0f, ContinuityClipIndex: -1);
+        Span<int> indices = stackalloc int[3];
+        Span<float> scores = stackalloc float[3];
+
+        int count = index.SearchK(query, indices, scores);
+
+        count.Should().Be(3);
+        indices[..count].ToArray().Should().Equal([0, 2, 3], "equal scores resolve to the lowest candidate indices");
+    }
+
+    [Fact]
     public void MotionMatchingIndex_HandlesEmptyAndSingleCandidateSets()
     {
         var empty = new MotionMatchingIndex([]);

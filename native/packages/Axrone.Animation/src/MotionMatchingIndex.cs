@@ -58,6 +58,100 @@ public sealed class MotionMatchingIndex
         return bestIndex;
     }
 
+    /// <summary>
+    /// Collects the best <paramref name="indices"/>.Length candidates in
+    /// ascending (score, index) order — identical to
+    /// <see cref="MotionMatching.SearchK"/> — without allocating.
+    /// </summary>
+    public int SearchK(in MotionMatchQuery query, Span<int> indices, Span<float> scores)
+    {
+        int capacity = Math.Min(indices.Length, scores.Length);
+        if (capacity == 0 || _nodes.Length == 0)
+        {
+            return 0;
+        }
+
+        Span<int> keptIndices = indices[..capacity];
+        Span<float> keptScores = scores[..capacity];
+        int count = 0;
+        SearchNodeK(0, in query, keptIndices, keptScores, ref count);
+        return count;
+    }
+
+    private void SearchNodeK(int nodeIndex, in MotionMatchQuery query, Span<int> indices, Span<float> scores, ref int count)
+    {
+        Node node = _nodes[nodeIndex];
+        if (count == scores.Length && LowerBound(in query, in node) > scores[count - 1])
+        {
+            return;
+        }
+
+        if (node.Axis < 0)
+        {
+            for (int k = node.Start; k < node.Start + node.Count; k++)
+            {
+                int candidateIndex = _indices[k];
+                if (!MotionMatching.TryScore(in query, in _candidates[candidateIndex], out float score))
+                {
+                    continue;
+                }
+
+                InsertCandidate(candidateIndex, score, indices, scores, ref count);
+            }
+
+            return;
+        }
+
+        Node left = _nodes[node.Left];
+        Node right = _nodes[node.Right];
+        float leftDistance = MinTrajectoryDistanceSq(query.TrajectoryPos, in left);
+        float rightDistance = MinTrajectoryDistanceSq(query.TrajectoryPos, in right);
+
+        if (leftDistance <= rightDistance)
+        {
+            SearchNodeK(node.Left, in query, indices, scores, ref count);
+            SearchNodeK(node.Right, in query, indices, scores, ref count);
+        }
+        else
+        {
+            SearchNodeK(node.Right, in query, indices, scores, ref count);
+            SearchNodeK(node.Left, in query, indices, scores, ref count);
+        }
+    }
+
+    private static void InsertCandidate(int candidateIndex, float score, Span<int> indices, Span<float> scores, ref int count)
+    {
+        int capacity = scores.Length;
+        int insert = count;
+        while (insert > 0 && IsBefore(candidateIndex, score, indices[insert - 1], scores[insert - 1]))
+        {
+            insert--;
+        }
+
+        if (insert >= capacity)
+        {
+            return;
+        }
+
+        int last = Math.Min(count, capacity - 1);
+        for (int move = last; move > insert; move--)
+        {
+            scores[move] = scores[move - 1];
+            indices[move] = indices[move - 1];
+        }
+
+        scores[insert] = score;
+        indices[insert] = candidateIndex;
+        if (count < capacity)
+        {
+            count++;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsBefore(int candidateIndex, float score, int otherIndex, float otherScore) =>
+        score < otherScore || (score == otherScore && candidateIndex < otherIndex);
+
     private void SearchNode(int nodeIndex, in MotionMatchQuery query, ref float bestScore, ref int bestIndex)
     {
         Node node = _nodes[nodeIndex];
