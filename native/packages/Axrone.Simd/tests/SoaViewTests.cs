@@ -1,4 +1,6 @@
-namespace Axrone.Numeric.Soa.Tests;
+using Axrone.Simd;
+
+namespace Axrone.Simd.Tests;
 
 public sealed class SoaViewTests
 {

@@ -23,7 +23,7 @@ public readonly ref struct PoseLanes
             || rotations.Length < boneCount * 4
             || scales.Length < boneCount * 3)
         {
-            ThrowHelper.ThrowArgument(
+            SoaThrowHelper.ThrowArgument(
                 "Pose lane spans do not cover the declared bone count.",
                 nameof(boneCount));
         }
@@ -82,7 +82,7 @@ public readonly ref struct ReadOnlyPoseLanes
             || rotations.Length < boneCount * 4
             || scales.Length < boneCount * 3)
         {
-            ThrowHelper.ThrowArgument(
+            SoaThrowHelper.ThrowArgument(
                 "Pose lane spans do not cover the declared bone count.",
                 nameof(boneCount));
         }

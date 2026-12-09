@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// A structure-of-arrays table: one contiguous native slab, partitioned into
@@ -44,7 +44,7 @@ public class SoaTable<TAlignment, TZeroing, TGrowth> : ISoaMutableSurface, ISoaN
     {
         ArgumentNullException.ThrowIfNull(schema);
         if (capacity < 0)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(capacity));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(capacity));
         _zeroing = default;
         _growth = default;
         _alignment = SoaSlabSubstrate.ValidateAlignment(default(TAlignment).Alignment);
@@ -106,11 +106,11 @@ public class SoaTable<TAlignment, TZeroing, TGrowth> : ISoaMutableSurface, ISoaN
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(schema);
         if (length < 0)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(length));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(length));
         SoaSlabSubstrate.ValidateAlignment(alignment);
         SoaColumnDescriptor[] descriptors = SoaSlabSubstrate.CloneAndLayout(schema, alignment, length, out long requiredBytes);
         if (buffer.Length < requiredBytes)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(buffer), $"Buffer has {buffer.Length} bytes; the schema layout at {length} rows requires {requiredBytes} bytes.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(buffer), $"Buffer has {buffer.Length} bytes; the schema layout at {length} rows requires {requiredBytes} bytes.");
         GCHandle pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
         var state = new SoaSlabState((nint)pin.AddrOfPinnedObject(), requiredBytes, ownsMemory: false);
         return (descriptors, state, pin);
@@ -125,11 +125,11 @@ public class SoaTable<TAlignment, TZeroing, TGrowth> : ISoaMutableSurface, ISoaN
     {
         ThrowIfDisposed();
         if (requiredCapacity < 0)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(requiredCapacity));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(requiredCapacity));
         if (requiredCapacity <= _capacity)
             return;
         if (_external)
-            ThrowHelper.ThrowInvalidOperation("An external-buffer SoA table cannot grow; allocate an owned table instead.");
+            SoaThrowHelper.ThrowInvalidOperation("An external-buffer SoA table cannot grow; allocate an owned table instead.");
         int newCapacity = _growth.Grow(_capacity, requiredCapacity);
         if (newCapacity < requiredCapacity)
             newCapacity = requiredCapacity;
@@ -145,7 +145,7 @@ public class SoaTable<TAlignment, TZeroing, TGrowth> : ISoaMutableSurface, ISoaN
     {
         ThrowIfDisposed();
         if ((uint)length > (uint)_capacity)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(length), $"Length {length} exceeds capacity {_capacity}.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(length), $"Length {length} exceeds capacity {_capacity}.");
         if (length > _length)
         {
             foreach (SoaColumnDescriptor descriptor in _descriptors)
@@ -293,19 +293,19 @@ public class SoaTable<TAlignment, TZeroing, TGrowth> : ISoaMutableSurface, ISoaN
     private SoaColumnDescriptor GetDescriptor(int columnIndex)
     {
         if ((uint)columnIndex >= (uint)_descriptors.Length)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(columnIndex), $"Table has {_descriptors.Length} columns; index {columnIndex} is out of range.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(columnIndex), $"Table has {_descriptors.Length} columns; index {columnIndex} is out of range.");
         return _descriptors[columnIndex];
     }
 
     private static void EnsureColumnType<T>(SoaColumnDescriptor descriptor, int columnIndex) where T : unmanaged
     {
         if (descriptor.TypeId != ColumnTypeId<T>.Id || descriptor.ElementType != typeof(T))
-            ThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {columnIndex}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
+            SoaThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {columnIndex}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
     }
 
     private void ThrowIfDisposed()
     {
         if (_disposed)
-            ThrowHelper.ThrowObjectDisposed("SoaTable");
+            SoaThrowHelper.ThrowObjectDisposed("SoaTable");
     }
 }

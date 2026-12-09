@@ -89,7 +89,7 @@ public sealed class SoaPoseBuffer : IDisposable
     public SoaBoneHandle Bone(int index)
     {
         if ((uint)index >= (uint)BoneCount)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(index));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(index));
         return new SoaBoneHandle(this, index);
     }
 

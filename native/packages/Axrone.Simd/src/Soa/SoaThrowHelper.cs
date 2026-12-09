@@ -1,7 +1,7 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>Centralized exception factories for the SoA substrate.</summary>
-internal static class ThrowHelper
+internal static class SoaThrowHelper
 {
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]

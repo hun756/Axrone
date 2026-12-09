@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>Validation shared by every view accessor.</summary>
 internal static class SoaViewHelper
@@ -10,11 +10,11 @@ internal static class SoaViewHelper
     internal static void ValidateState(SoaSlabState? state, int expectedVersion)
     {
         if (state is null)
-            ThrowHelper.ThrowInvalidOperation("Cannot access columns through a default (uninitialized) SoA view.");
+            SoaThrowHelper.ThrowInvalidOperation("Cannot access columns through a default (uninitialized) SoA view.");
         if (state.IsDisposed)
-            ThrowHelper.ThrowObjectDisposed("SoaTable");
+            SoaThrowHelper.ThrowObjectDisposed("SoaTable");
         if (state.Version != expectedVersion)
-            ThrowHelper.ThrowInvalidOperation("Stale SoA view: the underlying table was grown, resized or disposed after this view was captured. Capture a fresh view.");
+            SoaThrowHelper.ThrowInvalidOperation("Stale SoA view: the underlying table was grown, resized or disposed after this view was captured. Capture a fresh view.");
     }
 
     /// <summary><see cref="ValidateState"/> plus a row-index bounds check against the captured length.</summary>
@@ -22,6 +22,6 @@ internal static class SoaViewHelper
     {
         ValidateState(state, expectedVersion);
         if ((uint)index >= (uint)length)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(index), $"Row index {index} is outside the captured view length {length}.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(index), $"Row index {index} is outside the captured view length {length}.");
     }
 }

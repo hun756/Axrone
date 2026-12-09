@@ -1,7 +1,8 @@
+using Axrone.Simd;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Axrone.Numeric.Soa.Tests;
+namespace Axrone.Simd.Tests;
 
 public sealed class SoaTableTests
 {

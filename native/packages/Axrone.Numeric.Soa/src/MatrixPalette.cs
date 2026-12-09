@@ -89,6 +89,6 @@ public sealed class SoaMatrixPalette : IDisposable
     private void ValidateBone(int index)
     {
         if ((uint)index >= (uint)BoneCount)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(index));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(index));
     }
 }

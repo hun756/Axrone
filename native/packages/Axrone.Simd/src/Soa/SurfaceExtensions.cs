@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// C# 14 extension members over the SoA surfaces: float-column convenience

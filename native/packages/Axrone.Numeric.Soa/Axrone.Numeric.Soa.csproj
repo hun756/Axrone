@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Axrone.Numeric.Soa</RootNamespace>
     <AssemblyName>Axrone.Numeric.Soa</AssemblyName>
-    <Description>Zero-cost structure-of-arrays storage substrate for the Axrone engine: policy-based aligned slabs, schema-typed columns, stale-safe views and SIMD column kernels.</Description>
+    <Description>Typed SoA pose facade for the Axrone engine, built on the Axrone.Simd SoA substrate: SoaPoseBuffer, SoaMatrixPalette, zero-cost PoseLanes views and the per-thread scratch pool.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="AotCompatibility">

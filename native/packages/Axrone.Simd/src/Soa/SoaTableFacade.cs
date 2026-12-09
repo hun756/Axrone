@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// Default-policy facade: a single-policy <see cref="SoaTable{TAlignment,TZeroing,TGrowth}"/>

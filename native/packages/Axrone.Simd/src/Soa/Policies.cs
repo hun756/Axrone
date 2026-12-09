@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// Alignment policy for a SoA table slab. Implementations report the required

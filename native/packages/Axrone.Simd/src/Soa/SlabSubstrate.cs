@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>Process-local identity of a column element type, used as a fast type check.</summary>
 internal static class ColumnTypeId<T>
@@ -141,7 +141,7 @@ internal static unsafe class SoaSlabSubstrate
     internal static SoaSlabState AllocOwned(long byteLength, int alignment)
     {
         if (byteLength < 0)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(byteLength));
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(byteLength));
         ValidateAlignment(alignment);
         if (byteLength == 0)
             return new SoaSlabState(0, 0, ownsMemory: true);
@@ -180,7 +180,7 @@ internal static unsafe class SoaSlabSubstrate
     internal static int ValidateAlignment(int alignment)
     {
         if (alignment <= 0 || (alignment & (alignment - 1)) != 0)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(alignment), "Alignment must be a positive power of two.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(alignment), "Alignment must be a positive power of two.");
         return alignment;
     }
 

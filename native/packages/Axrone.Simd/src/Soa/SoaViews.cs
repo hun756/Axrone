@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// Mutable snapshot view over a <see cref="SoaTable{TAlignment,TZeroing,TGrowth}"/>.

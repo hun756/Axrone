@@ -1,4 +1,4 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
 
 /// <summary>
 /// Typed handle to one column of a <see cref="SoaSchema"/>. Handles are only
@@ -91,10 +91,10 @@ public sealed class SoaSchema
     public SoaColumn<T> GetColumn<T>(int index) where T : unmanaged
     {
         if ((uint)index >= (uint)_columns.Length)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(index), $"Schema has {_columns.Length} columns; index {index} is out of range.");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(index), $"Schema has {_columns.Length} columns; index {index} is out of range.");
         SoaColumnDescriptor descriptor = _columns[index];
         if (descriptor.ElementType != typeof(T))
-            ThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {index}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
+            SoaThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {index}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
         return new SoaColumn<T>(descriptor.Name, index, Id);
     }
 
@@ -103,7 +103,7 @@ public sealed class SoaSchema
     {
         int index = IndexOf(name);
         if (index < 0)
-            ThrowHelper.ThrowArgument($"Schema has no column named '{name}'.", nameof(name));
+            SoaThrowHelper.ThrowArgument($"Schema has no column named '{name}'.", nameof(name));
         return GetColumn<T>(index);
     }
 
@@ -114,12 +114,12 @@ public sealed class SoaSchema
     internal int ResolveIndex<T>(SoaColumn<T> column) where T : unmanaged
     {
         if (column.SchemaId != Id)
-            ThrowHelper.ThrowArgument("Column handle was minted by a different schema.", nameof(column));
+            SoaThrowHelper.ThrowArgument("Column handle was minted by a different schema.", nameof(column));
         if ((uint)column.Index >= (uint)_columns.Length)
-            ThrowHelper.ThrowArgumentOutOfRange(nameof(column), $"Column index {column.Index} is outside this schema ({_columns.Length} columns).");
+            SoaThrowHelper.ThrowArgumentOutOfRange(nameof(column), $"Column index {column.Index} is outside this schema ({_columns.Length} columns).");
         SoaColumnDescriptor descriptor = _columns[column.Index];
         if (descriptor.TypeId != ColumnTypeId<T>.Id || descriptor.ElementType != typeof(T))
-            ThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {column.Index}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
+            SoaThrowHelper.ThrowInvalidOperation($"Column '{descriptor.Name}' (index {column.Index}) contains {descriptor.ElementType.Name}, not {typeof(T).Name}.");
         return column.Index;
     }
 }
@@ -145,7 +145,7 @@ public sealed class SoaSchemaBuilder
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (!_names.Add(name))
-            ThrowHelper.ThrowArgument($"Duplicate column name '{name}'.", nameof(name));
+            SoaThrowHelper.ThrowArgument($"Duplicate column name '{name}'.", nameof(name));
         var descriptor = new SoaColumnDescriptor(
             name,
             typeof(T),

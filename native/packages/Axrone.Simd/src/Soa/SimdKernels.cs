@@ -1,4 +1,7 @@
-namespace Axrone.Numeric.Soa;
+namespace Axrone.Simd;
+
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 /// <summary>
 /// Column kernels operating on raw spans. The <see cref="float"/> kernels use
@@ -11,7 +14,7 @@ internal static class SimdColumnKernels
     internal static unsafe void Copy<T>(ReadOnlySpan<T> source, Span<T> destination) where T : unmanaged
     {
         if (source.Length != destination.Length)
-            ThrowHelper.ThrowArgument(nameof(destination), "Source and destination columns must have identical lengths.");
+            SoaThrowHelper.ThrowArgument(nameof(destination), "Source and destination columns must have identical lengths.");
         if (source.IsEmpty)
             return;
 
@@ -32,7 +35,7 @@ internal static class SimdColumnKernels
     internal static void AddInPlace(Span<float> destination, ReadOnlySpan<float> source)
     {
         if (destination.Length != source.Length)
-            ThrowHelper.ThrowArgument(nameof(source), "Source and destination columns must have identical lengths.");
+            SoaThrowHelper.ThrowArgument(nameof(source), "Source and destination columns must have identical lengths.");
         int length = destination.Length;
         if (length == 0)
             return;
