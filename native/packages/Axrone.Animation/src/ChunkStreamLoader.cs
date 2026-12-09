@@ -82,7 +82,10 @@ public sealed class ChunkStreamLoader
         return null;
     }
 
-    private static bool IsTransient(Exception ex) => ex is IOException or TimeoutException;
+    // A source-side OperationCanceledException (its own internal timeout token,
+    // not the caller's) lands here too: the first catch rethrows only when the
+    // caller's token fired, so anything reaching this predicate is retryable.
+    private static bool IsTransient(Exception ex) => ex is IOException or TimeoutException or OperationCanceledException;
 
     private TimeSpan Backoff(int attempt)
     {

@@ -533,6 +533,23 @@ public class AuditRegressionTests
     }
 
     [Fact]
+    public async Task ChunkStreamLoader_RetriesSourceSideCancellation()
+    {
+        var scheduler = new StreamingScheduler();
+        var clip = new ClipId("clip");
+        var key = new ChunkKey(clip, 0);
+        var source = new FakeChunkSource(new OperationCanceledException("source-side timeout"));
+        var loader = new ChunkStreamLoader(source, scheduler, maxAttempts: 2, baseDelay: TimeSpan.Zero);
+        var request = new ChunkRequest(0.0f, 1.0f, false, key);
+
+        ChunkPayloadDto? payload = await loader.LoadAsync(request);
+
+        payload.Should().NotBeNull();
+        source.Calls.Should().Be(2);
+        scheduler.GetStatus(key).Should().Be(ChunkStatus.Loaded);
+    }
+
+    [Fact]
     public async Task ChunkStreamLoader_MarksFailedAfterExhaustingAttempts()
     {
         var scheduler = new StreamingScheduler();
