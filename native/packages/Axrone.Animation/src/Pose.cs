@@ -269,7 +269,7 @@ public sealed class AnimationFrame
     public ReadOnlySpan<Vec3> ReadScales() =>
         MemoryMarshal.Cast<float, Vec3>(_poseBuffer.AsSpan(BoneCount * 7, BoneCount * 3));
 
-    /// <summary>All lanes as one zero-cost view over the backing buffer.</summary>
+    /// <summary>All lanes as one allocation-free view over the backing buffer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public PoseLanes GetLanes() => new(
         _poseBuffer.AsSpan(0, BoneCount * 3),

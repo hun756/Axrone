@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Axrone.Numeric.Soa</RootNamespace>
     <AssemblyName>Axrone.Numeric.Soa</AssemblyName>
-    <Description>Typed SoA pose facade for the Axrone engine, built on the Axrone.Simd SoA substrate: SoaPoseBuffer, SoaMatrixPalette, zero-cost PoseLanes views and the per-thread scratch pool.</Description>
+    <Description>Typed SoA pose facade for the Axrone engine, built on the Axrone.Simd SoA substrate: SoaPoseBuffer, SoaMatrixPalette, allocation-free PoseLanes views and the per-thread scratch pool.</Description>
   </PropertyGroup>
 
   <PropertyGroup Label="AotCompatibility">

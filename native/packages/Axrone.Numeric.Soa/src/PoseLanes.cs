@@ -1,7 +1,7 @@
 namespace Axrone.Numeric.Soa;
 
 /// <summary>
-/// Zero-cost lane view over pose storage: translation, rotation, scale and
+/// Allocation-free lane view over pose storage: translation, rotation, scale and
 /// curve blocks sharing one bone index. Storage backings lay those blocks out
 /// as interleaved floats (3 per translation/scale, 4 per rotation), so a view
 /// is four slice headers and no copy. Kernel code operates on lanes; pose
