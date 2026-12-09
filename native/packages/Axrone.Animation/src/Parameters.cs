@@ -1,5 +1,7 @@
 namespace Axrone.Animation;
 
+using System.Collections.Frozen;
+
 /// <summary>State machine parameter kind.</summary>
 public enum ParameterType
 {
@@ -51,7 +53,7 @@ public record struct ParameterCondition(string ParameterName, ConditionOperator 
 /// </summary>
 public sealed class ParameterStore
 {
-    private readonly Dictionary<string, int> _nameToIndex;
+    private readonly FrozenDictionary<string, int> _nameToIndex;
     private readonly ParameterType[] _types;
     private readonly float[] _floats;
     private readonly int[] _ints;
@@ -64,7 +66,7 @@ public sealed class ParameterStore
         ArgumentNullException.ThrowIfNull(definitions);
         var materialized = new List<KeyValuePair<string, ParameterType>>(definitions);
         int count = materialized.Count;
-        _nameToIndex = new Dictionary<string, int>(count, StringComparer.Ordinal);
+        var nameToIndex = new Dictionary<string, int>(count, StringComparer.Ordinal);
         _types = new ParameterType[count];
         _floats = new float[count];
         _ints = new int[count];
@@ -74,7 +76,7 @@ public sealed class ParameterStore
         int index = 0;
         foreach (KeyValuePair<string, ParameterType> definition in materialized)
         {
-            if (!_nameToIndex.TryAdd(definition.Key, index))
+            if (!nameToIndex.TryAdd(definition.Key, index))
             {
                 AnimationThrowHelper.ThrowValidation(AnimationErrorCode.StateMachineParameterNotFound, $"Duplicate parameter '{definition.Key}'.");
             }
@@ -82,6 +84,8 @@ public sealed class ParameterStore
             _types[index] = definition.Value;
             index++;
         }
+
+        _nameToIndex = nameToIndex.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     /// <summary>Parameter count.</summary>
