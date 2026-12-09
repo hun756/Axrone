@@ -245,6 +245,13 @@ public sealed class StreamingScheduler
     /// <summary>Binary-search insertion point (shifts still cost O(n); search is O(log n)).</summary>
     private static void InsertSorted(Collection<ChunkRequest> requests, in ChunkRequest request)
     {
+        // Sequential chunk indices arrive in order; appending avoids the shift.
+        if (requests.Count == 0 || request.CompareTo(requests[^1]) >= 0)
+        {
+            requests.Add(request);
+            return;
+        }
+
         int low = 0;
         int high = requests.Count - 1;
         while (low <= high)
