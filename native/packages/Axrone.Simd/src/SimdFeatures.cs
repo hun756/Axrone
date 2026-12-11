@@ -326,3 +326,20 @@ public enum SimdDispatchTier : byte
     /// <summary>512-bit AVX-512 path.</summary>
     Avx512 = 3,
 }
+
+/// <summary>
+/// Hybrid-topology core kind reported by CPUID leaf 0x1A for the core that
+/// executed the probe. Diagnostics only: on hybrid parts the value depends on
+/// which core ran the probing thread, so it must never drive dispatch.
+/// </summary>
+public enum SimdCpuHybridKind : byte
+{
+    /// <summary>Not a hybrid part (or not x86).</summary>
+    None = 0,
+
+    /// <summary>Efficiency core (E-core).</summary>
+    EfficiencyCore = 0x20,
+
+    /// <summary>Performance core (P-core).</summary>
+    PerformanceCore = 0x40,
+}
