@@ -48,6 +48,7 @@
   <ItemGroup Label="PublicApi">
     <InternalsVisibleTo Include="Axrone.Simd.Tests" />
     <InternalsVisibleTo Include="Axrone.Numeric.Soa" />
+    <InternalsVisibleTo Include="Axrone.Simd.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
@@ -56,6 +57,7 @@
 
   <ItemGroup>
     <Compile Remove="tests/**" />
+    <Compile Remove="benchmarks/**" />
     <Compile Remove="reference/**" />
   </ItemGroup>
 
