@@ -31,4 +31,53 @@ internal static class SimdThrowHelper
     {
         throw new ArgumentException("Span lengths must match.", paramName);
     }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowNegativeCount(string paramName)
+    {
+        throw new ArgumentOutOfRangeException(paramName);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowNullPointer(string paramName)
+    {
+        throw new ArgumentNullException(paramName);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowObjectDisposed(string objectName)
+    {
+        throw new ObjectDisposedException(objectName);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowInvalidCheckpoint()
+    {
+        throw new InvalidOperationException("Checkpoint does not belong to the current arena epoch.");
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowInvalidScopeOrder()
+    {
+        throw new InvalidOperationException("Scratch scopes must be exited in LIFO order within the current epoch.");
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowInvalidHandle()
+    {
+        throw new InvalidOperationException("Vector handle is invalid or belongs to a previous arena epoch.");
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowOutOfMemory()
+    {
+        throw new OutOfMemoryException("Aligned slab allocation failed.");
+    }
 }

@@ -180,3 +180,19 @@ public readonly struct FastMathPolicy : ISimdMathPolicy
     /// <inheritdoc />
     public static bool UseFmaEstimate => true;
 }
+
+/// <summary>Byte-source surface shared by aligned buffers and span views (extension-method target).</summary>
+public interface ISimdByteSource
+{
+    /// <summary>Gets the total byte length.</summary>
+    int ByteLength { get; }
+
+    /// <summary>Gets the element count.</summary>
+    int ElementCount { get; }
+
+    /// <summary>Gets a value indicating whether the storage is 64-byte aligned.</summary>
+    bool IsAligned64 { get; }
+
+    /// <summary>Returns the bytes.</summary>
+    ReadOnlySpan<byte> AsBytes();
+}
