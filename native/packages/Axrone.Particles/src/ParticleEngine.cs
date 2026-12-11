@@ -1,3 +1,4 @@
+using Axrone.Simd;
 using StandardPipeline = Axrone.Particles.PipelineStage<
     Axrone.Particles.VelocityModule,
     Axrone.Particles.PipelineStage<
@@ -203,10 +204,14 @@ public sealed class ParticleSystemEngine<TPipeline, TSink> : IDisposable
         float* pz = Storage.PosZ;
         ParticleId* ids = Storage.DenseToId;
 
+        // Bulk age increment first (bit-identical: ages*1 + dt); the serial
+        // scan below only handles expiry/bounds and swap-back removal.
+        Span<float> ageSpan = new(ages, Storage.ActiveCount);
+        SimdFloat32.TransformLinear(ageSpan, 1f, dt, ageSpan);
+
         while (i < Storage.ActiveCount)
         {
-            float newAge = ages[i] + dt;
-            ages[i] = newAge;
+            float newAge = ages[i];
             float life = lifetimes[i];
             ParticleId id = ids[i];
 
