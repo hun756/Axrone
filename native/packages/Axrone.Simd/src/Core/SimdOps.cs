@@ -53,6 +53,8 @@ internal interface ITernaryOp<T> where T : unmanaged
 /// <summary>Unary reduction with per-width accumulation and horizontal finalization.</summary>
 internal interface IAggregateUnaryOp<T> where T : unmanaged
 {
+    /// <summary>Gets the identity element used to seed accumulators (empty-input result for non-seeded ops).</summary>
+    static abstract T Identity { get; }
     static abstract bool UsesElementSeed { get; }
     static abstract bool SupportsVector { get; }
     static abstract Vector512<T> Accumulate(Vector512<T> acc, Vector512<T> x);
@@ -305,7 +307,7 @@ internal readonly struct MinOp<T, TMath> : IBinaryOp<T>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Invoke(T x, T y)
-        => TMath.UseFastNative ? VectorPrimitives.MinNativeValue(x, y) : T.Min(x, y);
+        => TMath.UseFastNative ? VectorPrimitives.MinNativeValue(x, y) : (x < y ? x : y);
 }
 
 internal readonly struct MaxOp<T, TMath> : IBinaryOp<T>
@@ -328,7 +330,7 @@ internal readonly struct MaxOp<T, TMath> : IBinaryOp<T>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Invoke(T x, T y)
-        => TMath.UseFastNative ? VectorPrimitives.MaxNativeValue(x, y) : T.Max(x, y);
+        => TMath.UseFastNative ? VectorPrimitives.MaxNativeValue(x, y) : (x > y ? x : y);
 }
 
 internal readonly struct AxpyOp<T, TMath> : IBinaryScalarOp<T>
@@ -419,6 +421,7 @@ internal readonly struct FmsOp<T> : ITernaryOp<T> where T : unmanaged, INumber<T
 
 internal readonly struct SumAggregateOp<T> : IAggregateUnaryOp<T> where T : unmanaged, INumber<T>
 {
+    public static T Identity => T.Zero;
     public static bool UsesElementSeed => false;
     public static bool SupportsVector => true;
 
@@ -460,6 +463,7 @@ internal readonly struct SumOfSquaresAggregateOp<T, TMath> : IAggregateUnaryOp<T
     where T : unmanaged, INumber<T>
     where TMath : struct, ISimdMathPolicy
 {
+    public static T Identity => T.Zero;
     public static bool UsesElementSeed => false;
     public static bool SupportsVector => true;
 
@@ -503,6 +507,7 @@ internal readonly struct SumOfSquaresAggregateOp<T, TMath> : IAggregateUnaryOp<T
 
 internal readonly struct SumOfAbsAggregateOp<T> : IAggregateUnaryOp<T> where T : unmanaged, INumber<T>
 {
+    public static T Identity => T.Zero;
     public static bool UsesElementSeed => false;
     public static bool SupportsVector => true;
 
@@ -547,6 +552,7 @@ internal readonly struct MinAggregateOp<T, TMath> : IAggregateUnaryOp<T>
     where T : unmanaged, INumber<T>
     where TMath : struct, ISimdMathPolicy
 {
+    public static T Identity => T.Zero;
     public static bool UsesElementSeed => true;
     public static bool SupportsVector => true;
 
@@ -595,6 +601,7 @@ internal readonly struct MaxAggregateOp<T, TMath> : IAggregateUnaryOp<T>
     where T : unmanaged, INumber<T>
     where TMath : struct, ISimdMathPolicy
 {
+    public static T Identity => T.Zero;
     public static bool UsesElementSeed => true;
     public static bool SupportsVector => true;
 
@@ -744,4 +751,52 @@ internal readonly struct ManhattanDistanceAggregateOp<T> : IAggregateBinaryOp<T>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Horizontal(Vector128<T> acc) => Vector128.Sum(acc);
+}
+
+internal readonly struct ProductAggregateOp<T> : IAggregateUnaryOp<T> where T : unmanaged, INumber<T>
+{
+    public static T Identity => T.One;
+    public static bool UsesElementSeed => false;
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Accumulate(Vector512<T> acc, Vector512<T> x) => acc * x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Accumulate(Vector256<T> acc, Vector256<T> x) => acc * x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Accumulate(Vector128<T> acc, Vector128<T> x) => acc * x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Accumulate(T acc, T x) => acc * x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Combine(Vector512<T> left, Vector512<T> right) => left * right;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Combine(Vector256<T> left, Vector256<T> right) => left * right;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Combine(Vector128<T> left, Vector128<T> right) => left * right;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Combine(T left, T right) => left * right;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector512<T> acc)
+        => Horizontal(Combine(acc.GetLower(), acc.GetUpper()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector256<T> acc)
+        => Horizontal(Combine(acc.GetLower(), acc.GetUpper()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector128<T> acc)
+    {
+        T result = T.One;
+        for (int k = 0; k < Vector128<T>.Count; k++)
+            result *= acc.GetElement(k);
+        return result;
+    }
 }

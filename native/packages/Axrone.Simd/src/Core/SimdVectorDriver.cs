@@ -365,7 +365,7 @@ internal static class SimdVectorDriver
         {
             if (TOp.UsesElementSeed)
                 SimdThrowHelper.ThrowEmptySpan(nameof(source));
-            return T.Zero;
+            return TOp.Identity;
         }
 
         ref T srcRef = ref MemoryMarshal.GetReference(source);
@@ -378,7 +378,7 @@ internal static class SimdVectorDriver
         }
         else
         {
-            accScalar = T.Zero;
+            accScalar = TOp.Identity;
             i = 0;
         }
 
@@ -392,7 +392,7 @@ internal static class SimdVectorDriver
         if (Use512<TWidth, T>() && i + (nuint)Vector512<T>.Count <= len)
         {
             nuint v = (nuint)Vector512<T>.Count;
-            Vector512<T> acc0 = TOp.UsesElementSeed ? Vector512.Create(accScalar) : Vector512<T>.Zero;
+            Vector512<T> acc0 = TOp.UsesElementSeed ? Vector512.Create(accScalar) : Vector512.Create(TOp.Identity);
             Vector512<T> acc1 = acc0;
             Vector512<T> acc2 = acc0;
             Vector512<T> acc3 = acc0;
@@ -414,7 +414,7 @@ internal static class SimdVectorDriver
         if (Use256<TWidth, T>() && i + (nuint)Vector256<T>.Count <= len)
         {
             nuint v = (nuint)Vector256<T>.Count;
-            Vector256<T> acc = TOp.UsesElementSeed ? Vector256.Create(accScalar) : Vector256<T>.Zero;
+            Vector256<T> acc = TOp.UsesElementSeed ? Vector256.Create(accScalar) : Vector256.Create(TOp.Identity);
             for (; i + v <= len; i += v)
                 acc = TOp.Accumulate(acc, Vector256.LoadUnsafe(ref srcRef, i));
             accScalar = TOp.Combine(accScalar, TOp.Horizontal(acc));
@@ -423,7 +423,7 @@ internal static class SimdVectorDriver
         if (Use128<TWidth, T>() && i + (nuint)Vector128<T>.Count <= len)
         {
             nuint v = (nuint)Vector128<T>.Count;
-            Vector128<T> acc = TOp.UsesElementSeed ? Vector128.Create(accScalar) : Vector128<T>.Zero;
+            Vector128<T> acc = TOp.UsesElementSeed ? Vector128.Create(accScalar) : Vector128.Create(TOp.Identity);
             for (; i + v <= len; i += v)
                 acc = TOp.Accumulate(acc, Vector128.LoadUnsafe(ref srcRef, i));
             accScalar = TOp.Combine(accScalar, TOp.Horizontal(acc));
