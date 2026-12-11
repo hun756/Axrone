@@ -15,6 +15,10 @@ internal static class X8664Prober
         if (X86Base.IsSupported)
         {
             p0 |= 1UL << (byte)SimdFeature.X86Base;
+            if (X86Base.X64.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.X86Base64;
+            }
             if (Sse.IsSupported)
             {
                 p0 |= 1UL << (byte)SimdFeature.Sse;
@@ -65,9 +69,19 @@ internal static class X8664Prober
                 p0 |= 1UL << (byte)SimdFeature.Bmi1;
             }
 
+            if (Bmi1.X64.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Bmi1_64;
+            }
+
             if (Bmi2.IsSupported)
             {
                 p0 |= 1UL << (byte)SimdFeature.Bmi2;
+            }
+
+            if (Bmi2.X64.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Bmi2_64;
             }
 
             if (Popcnt.IsSupported)
@@ -75,9 +89,19 @@ internal static class X8664Prober
                 p0 |= 1UL << (byte)SimdFeature.Popcnt;
             }
 
+            if (Popcnt.X64.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Popcnt64;
+            }
+
             if (Lzcnt.IsSupported)
             {
                 p0 |= 1UL << (byte)SimdFeature.Lzcnt;
+            }
+
+            if (Lzcnt.X64.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Lzcnt64;
             }
 
             if (System.Runtime.Intrinsics.X86.Aes.IsSupported)
@@ -118,6 +142,78 @@ internal static class X8664Prober
             if (Avx512Vbmi2.IsSupported)
             {
                 p0 |= 1UL << (byte)SimdFeature.Avx512Vbmi2;
+            }
+
+            // Width variants, gated on the runtime intrinsics so OS enablement
+            // (XCR0 state) is authoritative, matching the base-feature checks.
+            if (Avx512F.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512FVL;
+            }
+
+            if (Avx512CD.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512CDVL;
+            }
+
+            if (Avx512BW.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512BWVL;
+            }
+
+            if (Avx512DQ.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512DQVL;
+            }
+
+            if (Avx512Vbmi.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512VbmiVL;
+            }
+
+            if (Avx512Vbmi2.VL.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx512Vbmi2VL;
+            }
+
+            if (AvxVnniInt8.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.AvxVnniInt8V512;
+            }
+
+            if (AvxVnniInt16.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.AvxVnniInt16V512;
+            }
+
+            if (Gfni.V256.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.GfniV256;
+            }
+
+            if (Gfni.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.GfniV512;
+            }
+
+            if (Pclmulqdq.V256.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.PclmulqdqV256;
+            }
+
+            if (Pclmulqdq.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.PclmulqdqV512;
+            }
+
+            if (Avx10v1.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx10v1V512;
+            }
+
+            if (Avx10v2.V512.IsSupported)
+            {
+                p0 |= 1UL << (byte)SimdFeature.Avx10v2V512;
             }
 
             if (AvxVnni.IsSupported)

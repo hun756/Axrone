@@ -121,6 +121,42 @@ public readonly struct FeatureBitmask256 : IEquatable<FeatureBitmask256>
     /// <summary>Empty set.</summary>
     public static FeatureBitmask256 Empty => default;
 
+    /// <summary>x86-64 psABI level 1 (SSE2 baseline).</summary>
+    public static FeatureBitmask256 X86_64_V1 { get; } =
+        Create(SimdFeature.X86Base) | Create(SimdFeature.X86Base64) |
+        Create(SimdFeature.Sse) | Create(SimdFeature.Sse2);
+
+    /// <summary>x86-64 psABI level 2 (SSE3 + SSSE3 + SSE4.1/4.2 + POPCNT).</summary>
+    public static FeatureBitmask256 X86_64_V2 { get; } =
+        X86_64_V1 |
+        Create(SimdFeature.Sse3) | Create(SimdFeature.Ssse3) |
+        Create(SimdFeature.Sse41) | Create(SimdFeature.Sse42) |
+        Create(SimdFeature.Popcnt) | Create(SimdFeature.Popcnt64);
+
+    /// <summary>x86-64 psABI level 3 (AVX2 + BMI/FMA/LZCNT family).</summary>
+    public static FeatureBitmask256 X86_64_V3 { get; } =
+        X86_64_V2 |
+        Create(SimdFeature.Avx) | Create(SimdFeature.Avx2) | Create(SimdFeature.Fma) |
+        Create(SimdFeature.Bmi1) | Create(SimdFeature.Bmi1_64) |
+        Create(SimdFeature.Bmi2) | Create(SimdFeature.Bmi2_64) |
+        Create(SimdFeature.Lzcnt) | Create(SimdFeature.Lzcnt64);
+
+    /// <summary>x86-64 psABI level 4 (AVX-512 foundation + VL forms).</summary>
+    public static FeatureBitmask256 X86_64_V4 { get; } =
+        X86_64_V3 |
+        Create(SimdFeature.Avx512F) | Create(SimdFeature.Avx512FVL) |
+        Create(SimdFeature.Avx512BW) | Create(SimdFeature.Avx512BWVL) |
+        Create(SimdFeature.Avx512CD) | Create(SimdFeature.Avx512CDVL) |
+        Create(SimdFeature.Avx512DQ) | Create(SimdFeature.Avx512DQVL);
+
+    /// <summary>AVX10.1 requirement set (level 3 plus AVX10.1).</summary>
+    public static FeatureBitmask256 Avx10_V1 { get; } =
+        X86_64_V3 | Create(SimdFeature.Avx10v1);
+
+    /// <summary>AVX10.2 requirement set (AVX10.1 plus AVX10.2).</summary>
+    public static FeatureBitmask256 Avx10_V2 { get; } =
+        Avx10_V1 | Create(SimdFeature.Avx10v2);
+
     /// <summary>Creates a mask from raw partitions.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public FeatureBitmask256(ulong p0, ulong p1, ulong p2, ulong p3)
