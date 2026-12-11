@@ -47,29 +47,15 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
     public static void VectorDivide(ReadOnlySpan<T> left, ReadOnlySpan<T> right, Span<T> destination)
         => SimdVectorDriver.Binary<MaxWidthPolicy, T, DivideOp<T>>(left, right, destination);
 
+    /// <summary>
+    /// Canonical negation: sign flip in every tier, including signed zero
+    /// (<c>-0</c> negates to <c>+0</c> and vice versa). The previous inline
+    /// ladder negated via <c>Zero - x</c> in the vector tier, which mapped
+    /// <c>+0</c> to <c>+0</c> and disagreed with its own scalar tail.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorNegate(ReadOnlySpan<T> source, Span<T> destination)
-    {
-        ThrowHelper.ValidateDestinationSpan(source, destination);
-        nuint length = (nuint)source.Length;
-        if (length == 0) return;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        ref T dst = ref MemoryMarshal.GetReference(destination);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                (Vector<T>.Zero - Vector.LoadUnsafe(in src, i)).StoreUnsafe(ref dst, i);
-                (Vector<T>.Zero - Vector.LoadUnsafe(in src, i + step)).StoreUnsafe(ref dst, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-                (Vector<T>.Zero - Vector.LoadUnsafe(in src, i)).StoreUnsafe(ref dst, i);
-        }
-        for (; i < length; ++i) Unsafe.Add(ref dst, (nint)i) = -Unsafe.Add(ref src, (nint)i);
-    }
+        => SimdVectorDriver.Unary<MaxWidthPolicy, T, NegateOp<T>>(source, destination);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorAbs(ReadOnlySpan<T> source, Span<T> destination)
@@ -85,30 +71,7 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorFms(ReadOnlySpan<T> a, ReadOnlySpan<T> b, ReadOnlySpan<T> c, Span<T> destination)
-    {
-        ThrowHelper.ValidateTernarySpans(a, b, c, destination);
-        nuint length = (nuint)a.Length;
-        if (length == 0) return;
-        ref T aRef = ref MemoryMarshal.GetReference(a);
-        ref T bRef = ref MemoryMarshal.GetReference(b);
-        ref T cRef = ref MemoryMarshal.GetReference(c);
-        ref T dRef = ref MemoryMarshal.GetReference(destination);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                ((Vector.LoadUnsafe(in aRef, i) * Vector.LoadUnsafe(in bRef, i)) - Vector.LoadUnsafe(in cRef, i)).StoreUnsafe(ref dRef, i);
-                ((Vector.LoadUnsafe(in aRef, i + step) * Vector.LoadUnsafe(in bRef, i + step)) - Vector.LoadUnsafe(in cRef, i + step)).StoreUnsafe(ref dRef, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-                ((Vector.LoadUnsafe(in aRef, i) * Vector.LoadUnsafe(in bRef, i)) - Vector.LoadUnsafe(in cRef, i)).StoreUnsafe(ref dRef, i);
-        }
-        for (; i < length; ++i)
-            Unsafe.Add(ref dRef, (nint)i) = Unsafe.Add(ref aRef, (nint)i) * Unsafe.Add(ref bRef, (nint)i) - Unsafe.Add(ref cRef, (nint)i);
-    }
+        => SimdVectorDriver.Ternary<MaxWidthPolicy, T, FmsOp<T>>(a, b, c, destination);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorLerp(ReadOnlySpan<T> a, ReadOnlySpan<T> b, T t, Span<T> destination)
@@ -116,84 +79,15 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorClamp(ReadOnlySpan<T> source, T min, T max, Span<T> destination)
-    {
-        ThrowHelper.ValidateDestinationSpan(source, destination);
-        nuint length = (nuint)source.Length;
-        if (length == 0) return;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        ref T dst = ref MemoryMarshal.GetReference(destination);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count)
-        {
-            Vector<T> vMin = Vector.Create(min), vMax = Vector.Create(max);
-            nuint step = (nuint)Vector<T>.Count, limit = length - step + 1;
-            for (; i < limit; i += step)
-                Vector.Clamp(Vector.LoadUnsafe(in src, i), vMin, vMax).StoreUnsafe(ref dst, i);
-        }
-        for (; i < length; ++i)
-        {
-            T v = Unsafe.Add(ref src, (nint)i);
-            Unsafe.Add(ref dst, (nint)i) = v < min ? min : (v > max ? max : v);
-        }
-    }
+        => SimdVectorDriver.UnaryScalar<MaxWidthPolicy, T, ClampOp<T, StrictMathPolicy>>(source, min, max, destination);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void ElementWiseMax(ReadOnlySpan<T> left, ReadOnlySpan<T> right, Span<T> destination)
-    {
-        ThrowHelper.ValidateBinarySpans(left, right, destination);
-        nuint length = (nuint)left.Length;
-        if (length == 0) return;
-        ref T lRef = ref MemoryMarshal.GetReference(left);
-        ref T rRef = ref MemoryMarshal.GetReference(right);
-        ref T dRef = ref MemoryMarshal.GetReference(destination);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                Vector.Max(Vector.LoadUnsafe(in lRef, i), Vector.LoadUnsafe(in rRef, i)).StoreUnsafe(ref dRef, i);
-                Vector.Max(Vector.LoadUnsafe(in lRef, i + step), Vector.LoadUnsafe(in rRef, i + step)).StoreUnsafe(ref dRef, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-                Vector.Max(Vector.LoadUnsafe(in lRef, i), Vector.LoadUnsafe(in rRef, i)).StoreUnsafe(ref dRef, i);
-        }
-        for (; i < length; ++i)
-        {
-            T l = Unsafe.Add(ref lRef, (nint)i), r = Unsafe.Add(ref rRef, (nint)i);
-            Unsafe.Add(ref dRef, (nint)i) = l > r ? l : r;
-        }
-    }
+        => SimdVectorDriver.Binary<MaxWidthPolicy, T, MaxOp<T, StrictMathPolicy>>(left, right, destination);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void ElementWiseMin(ReadOnlySpan<T> left, ReadOnlySpan<T> right, Span<T> destination)
-    {
-        ThrowHelper.ValidateBinarySpans(left, right, destination);
-        nuint length = (nuint)left.Length;
-        if (length == 0) return;
-        ref T lRef = ref MemoryMarshal.GetReference(left);
-        ref T rRef = ref MemoryMarshal.GetReference(right);
-        ref T dRef = ref MemoryMarshal.GetReference(destination);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                Vector.Min(Vector.LoadUnsafe(in lRef, i), Vector.LoadUnsafe(in rRef, i)).StoreUnsafe(ref dRef, i);
-                Vector.Min(Vector.LoadUnsafe(in lRef, i + step), Vector.LoadUnsafe(in rRef, i + step)).StoreUnsafe(ref dRef, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-                Vector.Min(Vector.LoadUnsafe(in lRef, i), Vector.LoadUnsafe(in rRef, i)).StoreUnsafe(ref dRef, i);
-        }
-        for (; i < length; ++i)
-        {
-            T l = Unsafe.Add(ref lRef, (nint)i), r = Unsafe.Add(ref rRef, (nint)i);
-            Unsafe.Add(ref dRef, (nint)i) = l < r ? l : r;
-        }
-    }
+        => SimdVectorDriver.Binary<MaxWidthPolicy, T, MinOp<T, StrictMathPolicy>>(left, right, destination);
 
     // ── Utility ─────────────────────────────────────────────────────────
 
@@ -482,87 +376,15 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeSum(ReadOnlySpan<T> source)
-    {
-        nuint length = (nuint)source.Length;
-        if (length == 0) return T.Zero;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            Vector<T> acc0 = Vector<T>.Zero, acc1 = Vector<T>.Zero;
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                acc0 += Vector.LoadUnsafe(in src, i);
-                acc1 += Vector.LoadUnsafe(in src, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step) acc0 += Vector.LoadUnsafe(in src, i);
-            T sum = Vector.Sum(acc0) + Vector.Sum(acc1);
-            for (nuint j = i; j < length; ++j) sum += Unsafe.Add(ref src, (nint)j);
-            return sum;
-        }
-        T s = T.Zero;
-        for (nuint j = 0; j < length; ++j) s += Unsafe.Add(ref src, (nint)j);
-        return s;
-    }
+        => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, SumAggregateOp<T>>(source);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeProduct(ReadOnlySpan<T> source)
-    {
-        nuint length = (nuint)source.Length;
-        if (length == 0) return T.One;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count)
-        {
-            Vector<T> acc = Vector.Create(T.One);
-            nuint step = (nuint)Vector<T>.Count, limit = length - step + 1;
-            for (; i < limit; i += step) acc *= Vector.LoadUnsafe(in src, i);
-            T product = T.One;
-            Span<T> buf = stackalloc T[(int)step];
-            acc.CopyTo(buf);
-            for (int k = 0; k < (int)step; k++) product *= buf[k];
-            for (nuint j = i; j < length; ++j) product *= Unsafe.Add(ref src, (nint)j);
-            return product;
-        }
-        T p = T.One;
-        for (nuint j = 0; j < length; ++j) p *= Unsafe.Add(ref src, (nint)j);
-        return p;
-    }
+        => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, ProductAggregateOp<T>>(source);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeSumOfSquares(ReadOnlySpan<T> source)
-    {
-        nuint length = (nuint)source.Length;
-        if (length == 0) return T.Zero;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            Vector<T> acc0 = Vector<T>.Zero, acc1 = Vector<T>.Zero;
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                Vector<T> v0 = Vector.LoadUnsafe(in src, i);
-                Vector<T> v1 = Vector.LoadUnsafe(in src, i + step);
-                acc0 += v0 * v0;
-                acc1 += v1 * v1;
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-            {
-                Vector<T> v = Vector.LoadUnsafe(in src, i);
-                acc0 += v * v;
-            }
-            T sum = Vector.Sum(acc0) + Vector.Sum(acc1);
-            for (nuint j = i; j < length; ++j) { T v = Unsafe.Add(ref src, (nint)j); sum += v * v; }
-            return sum;
-        }
-        T s = T.Zero;
-        for (nuint j = 0; j < length; ++j) { T v = Unsafe.Add(ref src, (nint)j); s += v * v; }
-        return s;
-    }
+        => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, SumOfSquaresAggregateOp<T, FastMathPolicy>>(source);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeMean(ReadOnlySpan<T> source)
@@ -633,30 +455,7 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
     public static T ComputeDotProduct(ReadOnlySpan<T> left, ReadOnlySpan<T> right)
     {
         ThrowHelper.ValidateBinarySpans(left, right, left);
-        nuint length = (nuint)left.Length;
-        if (length == 0) return T.Zero;
-        ref T lRef = ref MemoryMarshal.GetReference(left);
-        ref T rRef = ref MemoryMarshal.GetReference(right);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            Vector<T> acc0 = Vector<T>.Zero, acc1 = Vector<T>.Zero;
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                acc0 += Vector.LoadUnsafe(in lRef, i) * Vector.LoadUnsafe(in rRef, i);
-                acc1 += Vector.LoadUnsafe(in lRef, i + step) * Vector.LoadUnsafe(in rRef, i + step);
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step)
-                acc0 += Vector.LoadUnsafe(in lRef, i) * Vector.LoadUnsafe(in rRef, i);
-            T dot = Vector.Sum(acc0) + Vector.Sum(acc1);
-            for (nuint j = i; j < length; ++j) dot += Unsafe.Add(ref lRef, (nint)j) * Unsafe.Add(ref rRef, (nint)j);
-            return dot;
-        }
-        T d = T.Zero;
-        for (nuint j = 0; j < length; ++j) d += Unsafe.Add(ref lRef, (nint)j) * Unsafe.Add(ref rRef, (nint)j);
-        return d;
+        return SimdVectorDriver.ReduceBinary<MaxWidthPolicy, T, DotAggregateOp<T, FastMathPolicy>>(left, right);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
@@ -670,30 +469,7 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeL1Norm(ReadOnlySpan<T> source)
-    {
-        nuint length = (nuint)source.Length;
-        if (length == 0) return T.Zero;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        nuint i = 0;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count * 2)
-        {
-            Vector<T> acc0 = Vector<T>.Zero, acc1 = Vector<T>.Zero;
-            nuint step = (nuint)Vector<T>.Count, limit = length - (step * 2) + 1;
-            for (; i < limit; i += step * 2)
-            {
-                acc0 += Vector.Abs(Vector.LoadUnsafe(in src, i));
-                acc1 += Vector.Abs(Vector.LoadUnsafe(in src, i + step));
-            }
-            nuint singleLimit = length - step + 1;
-            for (; i < singleLimit; i += step) acc0 += Vector.Abs(Vector.LoadUnsafe(in src, i));
-            T sum = Vector.Sum(acc0) + Vector.Sum(acc1);
-            for (nuint j = i; j < length; ++j) sum += T.Abs(Unsafe.Add(ref src, (nint)j));
-            return sum;
-        }
-        T s = T.Zero;
-        for (nuint j = 0; j < length; ++j) s += T.Abs(Unsafe.Add(ref src, (nint)j));
-        return s;
-    }
+        => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, SumOfAbsAggregateOp<T>>(source);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeLinfNorm(ReadOnlySpan<T> source)
