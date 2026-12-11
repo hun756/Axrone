@@ -1,5 +1,7 @@
 namespace Axrone.Animation;
 
+using Axrone.Simd;
+
 /// <summary>Linear keyframe reduction: drops interior keys a straight line predicts.</summary>
 public static class KeyframeOptimizer
 {
@@ -87,7 +89,7 @@ public static class KeyframeOptimizer
 
                 float factor = (t1 - t0) / (t2 - t0);
                 bool deviate = false;
-                if (Vector128.IsHardwareAccelerated && stride == 4)
+                if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated && stride == 4)
                 {
                     Vector128<float> v0 = Vector128.LoadUnsafe(ref valuesRef, (nuint)(anchor * stride));
                     Vector128<float> actual = Vector128.LoadUnsafe(ref valuesRef, (nuint)(i * stride));
