@@ -80,4 +80,11 @@ internal static class SimdThrowHelper
     {
         throw new OutOfMemoryException("Aligned slab allocation failed.");
     }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowInvalidFormat()
+    {
+        throw new FormatException();
+    }
 }
