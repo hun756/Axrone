@@ -549,19 +549,44 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
         ref T src = ref MemoryMarshal.GetReference(source);
         T minVal = Unsafe.Add(ref src, 0);
         nuint minIdx = 0;
-        nuint i = 0;
+        nuint i = 1;
         if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count)
         {
+            // Lane-wise running minimum over the vector region. Lane minima do
+            // not carry indices, so after the pass we (a) let a strictly smaller
+            // scalar-tail element win immediately, otherwise (b) rescan the
+            // vector region for the first occurrence of the lane minimum.
+            // (The previous implementation reported the post-loop cursor as the
+            // index, which is wrong whenever the extremum sits in a vector block.)
             Vector<T> vmin = Vector.LoadUnsafe(in src, 0);
             nuint step = (nuint)Vector<T>.Count, limit = length - step + 1;
-            for (; i < limit; i += step)
+            for (i = step; i < limit; i += step)
                 vmin = Vector.Min(vmin, Vector.LoadUnsafe(in src, i));
             Span<T> buf = stackalloc T[(int)step];
             vmin.CopyTo(buf);
             for (int k = 0; k < (int)step; k++)
             {
-                if (buf[k] < minVal) { minVal = buf[k]; minIdx = i; }
+                if (buf[k] < minVal) minVal = buf[k];
             }
+
+            nuint tailIdx = nuint.MaxValue;
+            T tailVal = minVal;
+            for (nuint j = i; j < length; ++j)
+            {
+                T v = Unsafe.Add(ref src, (nint)j);
+                if (v < tailVal) { tailVal = v; tailIdx = j; }
+            }
+
+            if (tailIdx != nuint.MaxValue)
+                return tailIdx;
+
+            for (nuint j = 0; j < i; ++j)
+            {
+                if (Unsafe.Add(ref src, (nint)j) == minVal)
+                    return j;
+            }
+
+            return 0;
         }
         for (; i < length; ++i)
         {
@@ -579,19 +604,40 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
         ref T src = ref MemoryMarshal.GetReference(source);
         T maxVal = Unsafe.Add(ref src, 0);
         nuint maxIdx = 0;
-        nuint i = 0;
+        nuint i = 1;
         if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count)
         {
+            // See ComputeArgMin: lane minima must be resolved back to the first
+            // occurrence index; the scalar tail wins only when strictly greater.
             Vector<T> vmax = Vector.LoadUnsafe(in src, 0);
             nuint step = (nuint)Vector<T>.Count, limit = length - step + 1;
-            for (; i < limit; i += step)
+            for (i = step; i < limit; i += step)
                 vmax = Vector.Max(vmax, Vector.LoadUnsafe(in src, i));
             Span<T> buf = stackalloc T[(int)step];
             vmax.CopyTo(buf);
             for (int k = 0; k < (int)step; k++)
             {
-                if (buf[k] > maxVal) { maxVal = buf[k]; maxIdx = i; }
+                if (buf[k] > maxVal) maxVal = buf[k];
             }
+
+            nuint tailIdx = nuint.MaxValue;
+            T tailVal = maxVal;
+            for (nuint j = i; j < length; ++j)
+            {
+                T v = Unsafe.Add(ref src, (nint)j);
+                if (v > tailVal) { tailVal = v; tailIdx = j; }
+            }
+
+            if (tailIdx != nuint.MaxValue)
+                return tailIdx;
+
+            for (nuint j = 0; j < i; ++j)
+            {
+                if (Unsafe.Add(ref src, (nint)j) == maxVal)
+                    return j;
+            }
+
+            return 0;
         }
         for (; i < length; ++i)
         {
