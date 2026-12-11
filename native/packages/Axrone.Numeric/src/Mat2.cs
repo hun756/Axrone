@@ -328,7 +328,7 @@ public struct Mat2 :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Mat2 operator +(Mat2 left, Mat2 right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Unsafe.SkipInit(out Mat2 result);
             ref float l = ref Unsafe.AsRef(in left.M11);
@@ -347,7 +347,7 @@ public struct Mat2 :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Mat2 operator -(Mat2 left, Mat2 right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Unsafe.SkipInit(out Mat2 result);
             ref float l = ref Unsafe.AsRef(in left.M11);
@@ -393,7 +393,7 @@ public struct Mat2 :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Mat2 operator *(Mat2 left, float scalar)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Unsafe.SkipInit(out Mat2 result);
             ref float l = ref Unsafe.AsRef(in left.M11);
@@ -442,7 +442,7 @@ public struct Mat2 :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Mat2 Lerp(Mat2 a, Mat2 b, float amount)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Unsafe.SkipInit(out Mat2 result);
             ref float aRef = ref Unsafe.AsRef(in a.M11);
@@ -487,7 +487,7 @@ public struct Mat2 :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static bool operator ==(Mat2 left, Mat2 right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             ref float l = ref Unsafe.AsRef(in left.M11);
             ref float r = ref Unsafe.AsRef(in right.M11);
