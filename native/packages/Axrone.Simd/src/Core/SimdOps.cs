@@ -100,7 +100,25 @@ internal readonly struct AbsOp<T> : IUnaryOp<T> where T : unmanaged, INumber<T>
         => VectorPrimitives.IsUnsignedInteger<T>() ? x : Vector128.Abs(x);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static T Invoke(T x) => T.Abs(x);
+    public static T Invoke(T x)
+    {
+        // Float/double keep T.Abs (signed zero clears to +0); integers use the
+        // legacy select formula, which wraps int.MinValue in unchecked contexts
+        // exactly like the previous SimdInt32.Abs scalar tail did.
+        if (typeof(T) == typeof(float))
+        {
+            float r = MathF.Abs(Unsafe.As<T, float>(ref x));
+            return Unsafe.As<float, T>(ref r);
+        }
+
+        if (typeof(T) == typeof(double))
+        {
+            double r = Math.Abs(Unsafe.As<T, double>(ref x));
+            return Unsafe.As<double, T>(ref r);
+        }
+
+        return x < T.Zero ? -x : x;
+    }
 }
 
 internal readonly struct NegateOp<T> : IUnaryOp<T> where T : unmanaged, INumber<T>
@@ -799,4 +817,72 @@ internal readonly struct ProductAggregateOp<T> : IAggregateUnaryOp<T> where T : 
             result *= acc.GetElement(k);
         return result;
     }
+}
+
+internal readonly struct BitwiseAndOp<T> : IBinaryOp<T> where T : unmanaged, IBitwiseOperators<T, T, T>
+{
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Invoke(Vector512<T> x, Vector512<T> y) => x & y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Invoke(Vector256<T> x, Vector256<T> y) => x & y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Invoke(Vector128<T> x, Vector128<T> y) => x & y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Invoke(T x, T y) => x & y;
+}
+
+internal readonly struct BitwiseOrOp<T> : IBinaryOp<T> where T : unmanaged, IBitwiseOperators<T, T, T>
+{
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Invoke(Vector512<T> x, Vector512<T> y) => x | y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Invoke(Vector256<T> x, Vector256<T> y) => x | y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Invoke(Vector128<T> x, Vector128<T> y) => x | y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Invoke(T x, T y) => x | y;
+}
+
+internal readonly struct BitwiseXorOp<T> : IBinaryOp<T> where T : unmanaged, IBitwiseOperators<T, T, T>
+{
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Invoke(Vector512<T> x, Vector512<T> y) => x ^ y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Invoke(Vector256<T> x, Vector256<T> y) => x ^ y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Invoke(Vector128<T> x, Vector128<T> y) => x ^ y;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Invoke(T x, T y) => x ^ y;
+}
+
+internal readonly struct BitwiseNotOp<T> : IUnaryOp<T> where T : unmanaged, IBitwiseOperators<T, T, T>
+{
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Invoke(Vector512<T> x) => ~x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Invoke(Vector256<T> x) => ~x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Invoke(Vector128<T> x) => ~x;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Invoke(T x) => ~x;
 }
