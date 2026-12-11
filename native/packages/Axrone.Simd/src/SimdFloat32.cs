@@ -52,6 +52,11 @@ public static unsafe partial class SimdFloat32
     public static void Axpy(float alpha, ReadOnlySpan<float> x, ReadOnlySpan<float> y, Span<float> destination)
         => SimdVectorDriver.BinaryScalar<Avx2WidthPolicy, float, AxpyOp<float, FastMathPolicy>>(x, y, alpha, destination);
 
+    /// <summary>Multiplies every element by <paramref name="scale"/> in place.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void Scale(Span<float> source, float scale)
+        => SimdVectorDriver.UnaryScalar<MaxWidthPolicy, float, ScaleOp<float>>(source, scale, 0f, source);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void VectorClamp(ReadOnlySpan<float> source, float min, float max, Span<float> destination)
         => SimdFloatingPointOps<float>.VectorClamp(source, min, max, destination);
