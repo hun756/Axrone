@@ -1,6 +1,7 @@
 namespace Axrone.Animation;
 
 using Axrone.Numeric.Soa;
+using Axrone.Simd;
 
 /// <summary>Pose-space kernels: forward kinematics plus override/weighted/additive blends.</summary>
 public static class BlendingKernels
@@ -236,11 +237,13 @@ public static class BlendingKernels
                     referenceCaptured = true;
                 }
 
+                Span<float> dstTFloats = MemoryMarshal.Cast<Vec3, float>(dstT[..boneCount]);
+                Span<float> dstSFloats = MemoryMarshal.Cast<Vec3, float>(dstS[..boneCount]);
+                SimdFloat32.Axpy(w, MemoryMarshal.Cast<Vec3, float>(ft[..boneCount]), dstTFloats, dstTFloats);
+                SimdFloat32.Axpy(w, MemoryMarshal.Cast<Vec3, float>(fs[..boneCount]), dstSFloats, dstSFloats);
+
                 for (int b = 0; b < boneCount; b++)
                 {
-                    dstT[b] += ft[b] * w;
-                    dstS[b] += fs[b] * w;
-
                     Quat q = fr[b];
                     Quat basis = reference[b];
                     float dot = (q.X * basis.X) + (q.Y * basis.Y) + (q.Z * basis.Z) + (q.W * basis.W);
@@ -249,25 +252,20 @@ public static class BlendingKernels
                 }
 
                 int curveCount = Math.Min(dstC.Length, fc.Length);
-                for (int c = 0; c < curveCount; c++)
-                {
-                    dstC[c] += fc[c] * w;
-                }
+                SimdFloat32.Axpy(w, fc[..curveCount], dstC[..curveCount], dstC[..curveCount]);
             }
 
             float invWeight = 1.0f / totalWeight;
+            SimdFloat32.Scale(MemoryMarshal.Cast<Vec3, float>(dstT[..boneCount]), invWeight);
+            SimdFloat32.Scale(MemoryMarshal.Cast<Vec3, float>(dstS[..boneCount]), invWeight);
+
             for (int b = 0; b < boneCount; b++)
             {
-                dstT[b] *= invWeight;
-                dstS[b] *= invWeight;
                 Vec4 q = acc[b];
                 dstR[b] = Quat.Normalize(new Quat(q.X, q.Y, q.Z, q.W));
             }
 
-            for (int c = 0; c < dstC.Length; c++)
-            {
-                dstC[c] *= invWeight;
-            }
+            SimdFloat32.Scale(dstC, invWeight);
         }
         finally
         {

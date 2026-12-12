@@ -1,5 +1,7 @@
 namespace Axrone.Terrain;
 
+using Axrone.Simd;
+
 /// <summary>Marker for one compile-time stage of the chunk generation pipeline.</summary>
 public interface IChunkStage
 {
@@ -156,24 +158,11 @@ internal static class TerrainChunkOps
     internal static void UpdateExtentsAndNormals(TerrainChunkView view, float cellSize)
     {
         Span<float> heights = view.Heights;
-        float min = float.PositiveInfinity;
-        float max = float.NegativeInfinity;
-        foreach (float height in heights)
-        {
-            if (height < min)
-            {
-                min = height;
-            }
-
-            if (height > max)
-            {
-                max = height;
-            }
-        }
+        ExtremaPair<float> extrema = SimdFloat32.ComputeExtrema(heights);
 
         ref TerrainChunkHeader header = ref view.Header;
-        header.MinHeight = min;
-        header.MaxHeight = max;
+        header.MinHeight = extrema.Min;
+        header.MaxHeight = extrema.Max;
         ComputeNormals(view, cellSize);
     }
 }

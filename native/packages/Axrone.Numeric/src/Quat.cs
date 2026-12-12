@@ -594,7 +594,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static float Dot(Quat left, Quat right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return Vector128.Dot(left.AsVector128(), right.AsVector128());
         }
@@ -623,7 +623,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public readonly Quat Conjugate()
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Vector128<float> mask = Vector128.Create(-0.0f, -0.0f, -0.0f, 0.0f);
             return FromVector128(Vector128.Xor(AsVector128(), mask));
@@ -1116,7 +1116,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat operator +(Quat left, Quat right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Add(left.AsVector128(), right.AsVector128()));
         }
@@ -1126,7 +1126,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat operator -(Quat left, Quat right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Subtract(left.AsVector128(), right.AsVector128()));
         }
@@ -1153,7 +1153,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat operator *(Quat left, float right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Multiply(left.AsVector128(), Vector128.Create(right)));
         }
@@ -1169,7 +1169,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat operator /(Quat left, float right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Divide(left.AsVector128(), Vector128.Create(right)));
         }
@@ -1180,7 +1180,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat operator -(Quat value)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Negate(value.AsVector128()));
         }
@@ -1194,7 +1194,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool operator ==(Quat left, Quat right)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return Vector128.EqualsAll(left.AsVector128(), right.AsVector128());
         }
@@ -1231,7 +1231,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat IsNaN(Quat quaternion)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.IsNaN(quaternion.AsVector128()));
         }
@@ -1264,7 +1264,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static Quat IsZero(Quat quaternion)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             return FromVector128(Vector128.Equals(quaternion.AsVector128(), Vector128<float>.Zero));
         }
@@ -1307,7 +1307,7 @@ public struct Quat :
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public readonly bool BitEquals(Quat other)
     {
-        if (Vector128.IsHardwareAccelerated)
+        if (SimdRuntime.IsSupported(SimdFeature.Vector128HardwareAccelerated) && Vector128.IsHardwareAccelerated)
         {
             Vector128<int> left = AsVector128().AsInt32();
             Vector128<int> right = other.AsVector128().AsInt32();
