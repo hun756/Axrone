@@ -1,5 +1,7 @@
 namespace Axrone.Simd;
 
+using Axrone.Utility.Alignment;
+
 /// <summary>
 /// Checked alignment arithmetic and alias analysis shared by the vector
 /// driver and the SoA substrate. All formulas are branch-light and allocation-free.
@@ -15,27 +17,14 @@ internal static unsafe class SimdMemoryAbi
     /// <summary>Hard allocation ceiling (1 GiB).</summary>
     internal const nuint MaxAllocationBytes = (nuint)(1024UL * 1024UL * 1024UL);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AlignProbe<T> where T : unmanaged
-    {
-        public byte Pad;
-        public T Value;
-    }
-
     /// <summary>
-    /// Exact natural alignment of <typeparamref name="T"/>: the byte offset of
-    /// <c>Value</c> inside a probe struct whose first field is a single byte.
-    /// Unlike size-derived heuristics this stays correct for packed layouts.
+    /// Exact natural alignment of <typeparamref name="T"/>. Delegates to the
+    /// single probe implementation in <see cref="MemoryAligner"/> (Utility is
+    /// the DAG leaf both packages build on, so the probe lives there once).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    [SkipLocalsInit]
     internal static nuint AlignOf<T>() where T : unmanaged
-    {
-        Unsafe.SkipInit(out AlignProbe<T> probe);
-        return (nuint)Unsafe.ByteOffset(
-            ref Unsafe.As<AlignProbe<T>, byte>(ref probe),
-            ref Unsafe.As<T, byte>(ref probe.Value));
-    }
+        => MemoryAligner.GetNaturalAlignment<T>().Value;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool IsAligned(void* ptr, nuint alignment)

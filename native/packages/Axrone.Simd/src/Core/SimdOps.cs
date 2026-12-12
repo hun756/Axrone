@@ -819,6 +819,59 @@ internal readonly struct ProductAggregateOp<T> : IAggregateUnaryOp<T> where T : 
     }
 }
 
+internal readonly struct AbsMaxAggregateOp<T, TMath> : IAggregateUnaryOp<T>
+    where T : unmanaged, INumber<T>
+    where TMath : struct, ISimdMathPolicy
+{
+    public static T Identity => T.Zero;
+    public static bool UsesElementSeed => false;
+    public static bool SupportsVector => true;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Accumulate(Vector512<T> acc, Vector512<T> x)
+        => Combine(acc, VectorPrimitives.IsUnsignedInteger<T>() ? x : Vector512.Abs(x));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Accumulate(Vector256<T> acc, Vector256<T> x)
+        => Combine(acc, VectorPrimitives.IsUnsignedInteger<T>() ? x : Vector256.Abs(x));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Accumulate(Vector128<T> acc, Vector128<T> x)
+        => Combine(acc, VectorPrimitives.IsUnsignedInteger<T>() ? x : Vector128.Abs(x));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Accumulate(T acc, T x)
+        => Combine(acc, x < T.Zero ? -x : x);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector512<T> Combine(Vector512<T> left, Vector512<T> right)
+        => TMath.UseFastNative ? Vector512.MaxNative(left, right) : Vector512.Max(left, right);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector256<T> Combine(Vector256<T> left, Vector256<T> right)
+        => TMath.UseFastNative ? Vector256.MaxNative(left, right) : Vector256.Max(left, right);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<T> Combine(Vector128<T> left, Vector128<T> right)
+        => TMath.UseFastNative ? Vector128.MaxNative(left, right) : Vector128.Max(left, right);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Combine(T left, T right)
+        => TMath.UseFastNative ? VectorPrimitives.MaxNativeValue(left, right) : T.Max(left, right);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector512<T> acc)
+        => Horizontal(Combine(acc.GetLower(), acc.GetUpper()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector256<T> acc)
+        => Horizontal(Combine(acc.GetLower(), acc.GetUpper()));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T Horizontal(Vector128<T> acc)
+        => VectorPrimitives.HorizontalMax<T, TMath>(acc);
+}
+
 internal readonly struct BitwiseAndOp<T> : IBinaryOp<T> where T : unmanaged, IBitwiseOperators<T, T, T>
 {
     public static bool SupportsVector => true;

@@ -745,12 +745,36 @@ public struct RotationModule : IParticleModulePolicy<RotationModule>
         Span<float> wy = new(storage.AngVelY, count);
         Span<float> wz = new(storage.AngVelZ, count);
 
-        SimdFloat32.Axpy(dt, wx, rx, rx);
-        SimdFloat32.Axpy(dt, wy, ry, ry);
-        SimdFloat32.Axpy(dt, wz, rz, rz);
-        SimdFloat32.Scale(wx, dragX);
-        SimdFloat32.Scale(wy, dragY);
-        SimdFloat32.Scale(wz, dragZ);
+        if (count >= 8192 && Environment.ProcessorCount > 1)
+        {
+            int workers = Environment.ProcessorCount;
+            Parallel.For(0, workers, w =>
+            {
+                int start = (int)((long)w * count / workers);
+                int length = (int)((long)(w + 1) * count / workers) - start;
+                Span<float> rxChunk = new(storage.RotX + start, length);
+                Span<float> ryChunk = new(storage.RotY + start, length);
+                Span<float> rzChunk = new(storage.RotZ + start, length);
+                Span<float> wxChunk = new(storage.AngVelX + start, length);
+                Span<float> wyChunk = new(storage.AngVelY + start, length);
+                Span<float> wzChunk = new(storage.AngVelZ + start, length);
+                SimdFloat32.Axpy(dt, wxChunk, rxChunk, rxChunk);
+                SimdFloat32.Axpy(dt, wyChunk, ryChunk, ryChunk);
+                SimdFloat32.Axpy(dt, wzChunk, rzChunk, rzChunk);
+                SimdFloat32.Scale(wxChunk, dragX);
+                SimdFloat32.Scale(wyChunk, dragY);
+                SimdFloat32.Scale(wzChunk, dragZ);
+            });
+        }
+        else
+        {
+            SimdFloat32.Axpy(dt, wx, rx, rx);
+            SimdFloat32.Axpy(dt, wy, ry, ry);
+            SimdFloat32.Axpy(dt, wz, rz, rz);
+            SimdFloat32.Scale(wx, dragX);
+            SimdFloat32.Scale(wy, dragY);
+            SimdFloat32.Scale(wz, dragZ);
+        }
     }
 }
 
@@ -946,15 +970,40 @@ public struct VelocityModule : IParticleModulePolicy<VelocityModule>
         {
             Span<float> total = rented.AsSpan(0, count);
             Span<float> term = rented.AsSpan(count, count);
-            IntegrateAxis(
-                new Span<float>(storage.PosX, count), new Span<float>(storage.VelX, count), new Span<float>(storage.AccX, count),
-                total, term, dt, halfDtSq, g.X, dampFactor);
-            IntegrateAxis(
-                new Span<float>(storage.PosY, count), new Span<float>(storage.VelY, count), new Span<float>(storage.AccY, count),
-                total, term, dt, halfDtSq, g.Y, dampFactor);
-            IntegrateAxis(
-                new Span<float>(storage.PosZ, count), new Span<float>(storage.VelZ, count), new Span<float>(storage.AccZ, count),
-                total, term, dt, halfDtSq, g.Z, dampFactor);
+            Span<float> posX = new(storage.PosX, count);
+            Span<float> velX = new(storage.VelX, count);
+            Span<float> accX = new(storage.AccX, count);
+            Span<float> posY = new(storage.PosY, count);
+            Span<float> velY = new(storage.VelY, count);
+            Span<float> accY = new(storage.AccY, count);
+            Span<float> posZ = new(storage.PosZ, count);
+            Span<float> velZ = new(storage.VelZ, count);
+            Span<float> accZ = new(storage.AccZ, count);
+
+            if (count >= 8192 && Environment.ProcessorCount > 1)
+            {
+                int workers = Environment.ProcessorCount;
+                Parallel.For(0, workers, w =>
+                {
+                    int start = (int)((long)w * count / workers);
+                    int length = (int)((long)(w + 1) * count / workers) - start;
+                    IntegrateAxis(
+                        new Span<float>(storage.PosX + start, length), new Span<float>(storage.VelX + start, length), new Span<float>(storage.AccX + start, length),
+                        rented.AsSpan(start, length), rented.AsSpan(count + start, length), dt, halfDtSq, g.X, dampFactor);
+                    IntegrateAxis(
+                        new Span<float>(storage.PosY + start, length), new Span<float>(storage.VelY + start, length), new Span<float>(storage.AccY + start, length),
+                        rented.AsSpan(start, length), rented.AsSpan(count + start, length), dt, halfDtSq, g.Y, dampFactor);
+                    IntegrateAxis(
+                        new Span<float>(storage.PosZ + start, length), new Span<float>(storage.VelZ + start, length), new Span<float>(storage.AccZ + start, length),
+                        rented.AsSpan(start, length), rented.AsSpan(count + start, length), dt, halfDtSq, g.Z, dampFactor);
+                });
+            }
+            else
+            {
+                IntegrateAxis(posX, velX, accX, total, term, dt, halfDtSq, g.X, dampFactor);
+                IntegrateAxis(posY, velY, accY, total, term, dt, halfDtSq, g.Y, dampFactor);
+                IntegrateAxis(posZ, velZ, accZ, total, term, dt, halfDtSq, g.Z, dampFactor);
+            }
         }
         finally
         {
