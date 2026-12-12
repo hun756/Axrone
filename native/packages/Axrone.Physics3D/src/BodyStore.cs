@@ -640,6 +640,63 @@ public sealed class BodyStore
         }
     }
 
+    /// <summary>
+    /// Range-parallel velocity integration for large worlds (the caller gates
+    /// on worker count and live body count). Per-body math is slot-local, so
+    /// results are bit-identical to the serial path. Small worlds never take
+    /// this path, keeping their steady-state steps allocation-free.
+    /// </summary>
+    internal void IntegrateVelocitiesParallel(float dt, Vec3 gravity, bool clearForces, int workers)
+    {
+        if (!(dt > 0.0f))
+        {
+            ThrowHelper.ThrowInvalidOperation("Time step must be positive.");
+        }
+
+        BodyState[] storage = _bodies;
+        int capacity = _capacity;
+        System.Threading.Tasks.Parallel.For(0, workers, w =>
+        {
+            int start = (int)((long)w * capacity / workers);
+            int end = (int)((long)(w + 1) * capacity / workers);
+            for (int i = start; i < end; i++)
+                IntegrateVelocityBody(ref storage[i], dt, gravity, clearForces);
+        });
+    }
+
+    private static void IntegrateVelocityBody(ref BodyState body, float dt, Vec3 gravity, bool clearForces)
+    {
+        if ((body.Flags & BodyFlags.Awake) == 0 || (body.Flags & BodyFlags.Active) == 0)
+        {
+            return;
+        }
+
+        if (body.Type != BodyType.Dynamic)
+        {
+            return;
+        }
+
+        body.LinearVelocity += dt * ((gravity * body.GravityScale) + (body.Force * body.InverseMass));
+        body.AngularVelocity += dt * ContactSolver.ApplyInverseInertia(body.Rotation, body.InverseInertia, body.Torque);
+
+        body.LinearVelocity *= 1.0f / (1.0f + (dt * body.LinearDamping));
+        body.AngularVelocity *= 1.0f / (1.0f + (dt * body.AngularDamping));
+
+        if ((body.Flags & BodyFlags.FixedRotation) != 0)
+        {
+            body.AngularVelocity = Vec3.Zero;
+        }
+
+        body.LinearVelocity = CapSpeed(body.LinearVelocity, PhysicsConstants.MaxVelocity);
+        body.AngularVelocity = CapSpeed(body.AngularVelocity, PhysicsConstants.MaxAngularVelocity);
+
+        if (clearForces)
+        {
+            body.Force = Vec3.Zero;
+            body.Torque = Vec3.Zero;
+        }
+    }
+
     /// <summary>Rescales a velocity vector onto a speed cap; anything already inside passes through.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vec3 CapSpeed(Vec3 velocity, float cap)

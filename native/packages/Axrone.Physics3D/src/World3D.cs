@@ -1056,7 +1056,14 @@ public sealed class World : IDisposable
         bool pushPositions = (Flags & SolverFlags.PositionCorrection) != 0;
 
         DrainWakeTriggers();
-        _bodies.IntegrateVelocities(h, Gravity, AutoClearForces);
+        if (WorkerThreads > 1 && _bodies.Count >= 256)
+        {
+            _bodies.IntegrateVelocitiesParallel(h, Gravity, AutoClearForces, WorkerThreads);
+        }
+        else
+        {
+            _bodies.IntegrateVelocities(h, Gravity, AutoClearForces);
+        }
         bool syncBroadphase = !sweptCcd && slice == 0 && (!_broadphaseSynced || _bodies.HasExternalDynamicMove);
         CollectSliceContacts(syncBroadphase, sweptCcd, slice, fullDt);
 
@@ -2401,7 +2408,14 @@ public sealed class World : IDisposable
         bool pushPositions = (Flags & SolverFlags.PositionCorrection) != 0;
 
         DrainWakeTriggers();
-        _bodies.IntegrateVelocities(h, Gravity, AutoClearForces);
+        if (WorkerThreads > 1 && _bodies.Count >= 256)
+        {
+            _bodies.IntegrateVelocitiesParallel(h, Gravity, AutoClearForces, WorkerThreads);
+        }
+        else
+        {
+            _bodies.IntegrateVelocities(h, Gravity, AutoClearForces);
+        }
         bool syncBroadphase = !sweptCcd && slice == 0 && (!_broadphaseSynced || _bodies.HasExternalDynamicMove);
         CollectSliceContacts(syncBroadphase, sweptCcd, slice, fullDt);
 
