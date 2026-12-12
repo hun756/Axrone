@@ -1134,10 +1134,22 @@ public sealed class World : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void IntegrateSlicePositions(float h, int slices)
     {
-        _bodies.IntegratePositions(
-            h,
-            PhysicsConstants.MaxTranslation / slices,
-            PhysicsConstants.MaxRotation / slices);
+        if (WorkerThreads > 1 && _bodies.Count >= 256)
+        {
+            _bodies.IntegratePositionsParallel(
+                h,
+                PhysicsConstants.MaxTranslation / slices,
+                PhysicsConstants.MaxRotation / slices,
+                WorkerThreads);
+        }
+        else
+        {
+            _bodies.IntegratePositions(
+                h,
+                PhysicsConstants.MaxTranslation / slices,
+                PhysicsConstants.MaxRotation / slices);
+        }
+
         DrainWakeTriggers();
     }
 
@@ -1373,6 +1385,11 @@ public sealed class World : IDisposable
         public int Count;
     }
 
+    // Deliberately not wired into the step yet: seed-partitioned pair order
+    // differs from the serial traversal order, which would change contact
+    // accumulation order (and fingerprints versus the C++ WASM reference in
+    // web/packages/physics-3d-wasm). Wiring it requires a canonical pair-order
+    // decision plus a serial-vs-parallel bit-parity test first.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private unsafe void FindPairsParallel()
     {
