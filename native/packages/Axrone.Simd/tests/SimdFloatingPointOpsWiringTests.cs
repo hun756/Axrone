@@ -161,4 +161,20 @@ public sealed class SimdFloatingPointOpsWiringTests
         Array.Fill(powers, 2f);
         SimdFloat32.ComputeProduct(powers).Should().Be(65536f);
     }
+
+    [Fact]
+    public void ComputeLinfNorm_FiniteParityAndNaNPropagation()
+    {
+        SimdFloat32.ComputeLinfNorm([1f, -7.5f, 3f, -2f]).Should().Be(7.5f);
+        SimdFloat32.ComputeLinfNorm(ReadOnlySpan<float>.Empty).Should().Be(0f);
+
+        // Decision: NaN propagates (consistent with Min/Max reductions), where
+        // the legacy ladder silently ignored NaN via > comparisons.
+        float.IsNaN(SimdFloat32.ComputeLinfNorm([1f, float.NaN, 3f])).Should().BeTrue();
+
+        float[] longData = new float[100];
+        Array.Fill(longData, 2f);
+        longData[50] = float.NaN;
+        float.IsNaN(SimdFloat32.ComputeLinfNorm(longData)).Should().BeTrue();
+    }
 }
