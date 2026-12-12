@@ -471,30 +471,14 @@ internal static class SimdFloatingPointOps<T> where T : unmanaged, IFloatingPoin
     public static T ComputeL1Norm(ReadOnlySpan<T> source)
         => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, SumOfAbsAggregateOp<T>>(source);
 
+    /// <summary>
+    /// Infinity norm (maximum absolute value). NaN inputs propagate, consistent
+    /// with the Min/Max reductions; the previous inline ladder ignored NaN via
+    /// <c>&gt;</c> comparisons.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static T ComputeLinfNorm(ReadOnlySpan<T> source)
-    {
-        nuint length = (nuint)source.Length;
-        if (length == 0) return T.Zero;
-        ref T src = ref MemoryMarshal.GetReference(source);
-        nuint i = 0;
-        T maxVal = T.Zero;
-        if (SimdRuntime.UseVectorPath && length >= (nuint)Vector<T>.Count)
-        {
-            Vector<T> vmax = Vector<T>.Zero;
-            nuint step = (nuint)Vector<T>.Count, limit = length - step + 1;
-            for (; i < limit; i += step) vmax = Vector.Max(vmax, Vector.Abs(Vector.LoadUnsafe(in src, i)));
-            Span<T> buf = stackalloc T[(int)step];
-            vmax.CopyTo(buf);
-            for (int k = 0; k < (int)step; k++) if (buf[k] > maxVal) maxVal = buf[k];
-        }
-        for (; i < length; ++i)
-        {
-            T v = T.Abs(Unsafe.Add(ref src, (nint)i));
-            if (v > maxVal) maxVal = v;
-        }
-        return maxVal;
-    }
+        => SimdVectorDriver.ReduceUnary<MaxWidthPolicy, T, AbsMaxAggregateOp<T, StrictMathPolicy>>(source);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static ExtremaPair<T> ComputeExtrema(ReadOnlySpan<T> source)
