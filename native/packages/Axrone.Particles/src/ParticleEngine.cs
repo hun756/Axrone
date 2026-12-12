@@ -207,7 +207,22 @@ public sealed class ParticleSystemEngine<TPipeline, TSink> : IDisposable
         // Bulk age increment first (bit-identical: ages*1 + dt); the serial
         // scan below only handles expiry/bounds and swap-back removal.
         Span<float> ageSpan = new(ages, Storage.ActiveCount);
-        SimdFloat32.TransformLinear(ageSpan, 1f, dt, ageSpan);
+        if (ageSpan.Length >= 8192 && Environment.ProcessorCount > 1)
+        {
+            int workers = Environment.ProcessorCount;
+            int ageCount = ageSpan.Length;
+            Parallel.For(0, workers, w =>
+            {
+                int start = (int)((long)w * ageCount / workers);
+                int length = (int)((long)(w + 1) * ageCount / workers) - start;
+                Span<float> chunk = new(Storage.Age + start, length);
+                SimdFloat32.TransformLinear(chunk, 1f, dt, chunk);
+            });
+        }
+        else
+        {
+            SimdFloat32.TransformLinear(ageSpan, 1f, dt, ageSpan);
+        }
 
         while (i < Storage.ActiveCount)
         {
