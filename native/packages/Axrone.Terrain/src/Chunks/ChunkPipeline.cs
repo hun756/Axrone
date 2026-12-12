@@ -65,8 +65,6 @@ internal static class StagedChunkExtensions
         float originX = coord.X * chunkSpan;
         float originZ = coord.Z * chunkSpan;
         Span<float> heights = view.Heights;
-        float min = float.PositiveInfinity;
-        float max = float.NegativeInfinity;
 
         for (var z = 0; z < TerrainChunkLayout.VerticesPerAxis; z++)
         {
@@ -77,22 +75,13 @@ internal static class StagedChunkExtensions
 
             for (var x = 0; x < row.Length; x++)
             {
-                float height = float.IsFinite(row[x]) ? Math.Clamp(row[x], 0f, 1f) : 0f;
-                row[x] = height;
-                if (height < min)
-                {
-                    min = height;
-                }
-
-                if (height > max)
-                {
-                    max = height;
-                }
+                row[x] = float.IsFinite(row[x]) ? Math.Clamp(row[x], 0f, 1f) : 0f;
             }
         }
 
-        header.MinHeight = min;
-        header.MaxHeight = max;
+        ExtremaPair<float> extrema = SimdFloat32.ComputeExtrema(heights);
+        header.MinHeight = extrema.Min;
+        header.MaxHeight = extrema.Max;
         return new StagedChunk<ChunkStages.HeightsPopulated>(view);
     }
 
