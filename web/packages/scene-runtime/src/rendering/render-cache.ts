@@ -290,6 +290,14 @@ const createPrimitiveCacheEntry = (): ScenePrimitiveCacheEntry => ({
  * Caches `RenderPrimitiveInstance` records and the primitive-id → render-item
  * lookup per render pass. `RenderPipeline.renderImmediate` only reads the
  * primitives array, so the retained array can be re-submitted untouched.
+ *
+ * Correctness contract: the cache compares render items POSITIONALLY by
+ * `(transform, renderer)` object identity plus their revisions. A hit or an
+ * in-place update therefore requires that slot `i` still belongs to the same
+ * transform and renderer component pair as when the primitives were built.
+ * Render items themselves are disposable snapshots -- every resolve rebinds
+ * the lookup map to the latest snapshots so retained primitives never alias a
+ * stale render item, even when the collector allocates fresh items each frame.
  */
 export class ScenePrimitiveCache {
     private readonly _entries = new Map<string, ScenePrimitiveCacheEntry>();
@@ -303,6 +311,7 @@ export class ScenePrimitiveCache {
 
         if (this._isHit(entry, params)) {
             entry.hit = true;
+            this._rebindLookup(entry, params.renderItems);
             return entry;
         }
 
@@ -311,6 +320,7 @@ export class ScenePrimitiveCache {
             // and no renderer was bumped — only transforms moved. Refresh the
             // retained primitives instead of rebuilding ids/snapshots/bounds.
             params.update(entry.primitives, params.renderItems);
+            this._rebindLookup(entry, params.renderItems);
             this._snapshotItems(entry, params.renderItems);
             entry.hit = false;
             return entry;
@@ -401,6 +411,22 @@ export class ScenePrimitiveCache {
         }
 
         return true;
+    }
+
+    /**
+     * Rebinds `primitive-id → render item` entries to the current item
+     * snapshots. Only valid on a hit or in-place update, where the positional
+     * component identity checks proved the primitive at `index` still belongs
+     * to `renderItems[index]`.
+     */
+    private _rebindLookup(
+        entry: ScenePrimitiveCacheEntry,
+        renderItems: readonly SceneRenderItem[]
+    ): void {
+        const count = Math.min(entry.primitives.length, renderItems.length);
+        for (let index = 0; index < count; index += 1) {
+            entry.lookup.set(entry.primitives[index]!.id, renderItems[index]!);
+        }
     }
 
     private _snapshotItems(
