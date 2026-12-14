@@ -195,6 +195,10 @@ export {
     DEFAULT_TERRAIN_FOLIAGE_SHADER_ID,
     createTerrainFoliageShaderDefinition,
 } from './terrain-foliage-shader';
+export {
+    DEFAULT_SCENE_WATER_SHADER_ID,
+    createWaterShaderDefinition,
+} from './water-shader';
 export type { AreaLightConfig, AreaLightShape } from './components/area-light';
 export { AreaLight } from './components/area-light';
 export type {
