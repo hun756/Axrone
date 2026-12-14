@@ -4,6 +4,11 @@ import type {
     RenderShaderPropertyDefinition,
 } from '@axrone/render-core/shader-effect';
 import { createSceneShaderDefinitionFromEffect } from './shader-effect';
+import {
+    SCENE_SHADER_FOG_APPLY_LINES,
+    SCENE_SHADER_FOG_DECLARATIONS,
+    SCENE_SHADER_FOG_PROPERTIES,
+} from './shader-fog';
 import type { SceneShaderDefinition } from './types';
 
 /**
@@ -104,6 +109,7 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
             inspector: HIDDEN_INSPECTOR,
         },
         ...createTerrainLightingProperties(),
+        ...SCENE_SHADER_FOG_PROPERTIES,
     ],
     vertex: {
         outputs: [
@@ -145,6 +151,7 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
                 '    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);',
                 '}',
             ],
+            SCENE_SHADER_FOG_DECLARATIONS,
         ],
         main: [
             'vec4 splat = texture(u_SplatMap, v_UV);',
@@ -186,7 +193,9 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
             '    color = albedo * (ambient + direct) + specular;',
             '}',
             '',
-            'vec3 mapped = pow(acesFilmTerrain(color), vec3(1.0 / 2.2));',
+            'vec3 tonemapped = acesFilmTerrain(color);',
+            ...SCENE_SHADER_FOG_APPLY_LINES,
+            'vec3 mapped = pow(tonemapped, vec3(1.0 / 2.2));',
             'o_Color = vec4(mapped, 1.0);',
         ],
     },

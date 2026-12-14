@@ -34,6 +34,43 @@ describe('createTerrainSplatShaderDefinition', () => {
         );
     });
 
+    it('declares the scene fog uniform contract and applies it under the FOG keyword', () => {
+        const definition = createTerrainSplatShaderDefinition();
+
+        expect(definition.uniforms).toEqual(
+            expect.arrayContaining([
+                'u_CameraPosition',
+                'u_FogEnabled',
+                'u_FogColor',
+                'u_FogMode',
+                'u_FogDensity',
+                'u_FogStartEnd',
+            ])
+        );
+        for (const uniform of [
+            'u_CameraPosition',
+            'u_FogEnabled',
+            'u_FogColor',
+            'u_FogMode',
+            'u_FogDensity',
+            'u_FogStartEnd',
+        ]) {
+            expect(definition.fragmentSource).toMatch(
+                new RegExp(`uniform \\w+ ${uniform}(\\[\\d+\\])?;`)
+            );
+        }
+        expect(definition.fragmentSource).toContain('#ifdef FOG');
+        expect(definition.fragmentSource).toContain(
+            'vec3 applyFog(vec3 color, vec3 worldPos, vec3 cameraPos) {'
+        );
+        expect(definition.fragmentSource).toContain(
+            'tonemapped = applyFog(tonemapped, v_WorldPos, u_CameraPosition);'
+        );
+        // The fog uniforms must not be declared twice (the shader-effect
+        // compiler already emits declarations from the property list).
+        expect(definition.fragmentSource.match(/uniform vec3 u_FogColor;/g)).toHaveLength(1);
+    });
+
     it('honors a custom shader id', () => {
         const definition = createTerrainSplatShaderDefinition('editor/terrain-splat');
         expect(definition.id).toBe('editor/terrain-splat');
