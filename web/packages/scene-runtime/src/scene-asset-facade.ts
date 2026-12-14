@@ -105,6 +105,16 @@ export class SceneAssetFacade<
         return await this._kernel.assets.registerTexture(definition);
     }
 
+    /**
+     * Synchronous texture registration for `color`, `checker` and `data`
+     * sources (no image decoding). Runtime systems such as terrain splat
+     * layers use this to publish textures before the next render.
+     */
+    registerTextureSync(definition: SceneTextureDefinition): SceneTextureHandle {
+        this.assertNotDisposed();
+        return this._kernel.assets.registerTextureSync(definition);
+    }
+
     getTexture(id: string): SceneTextureHandle | null {
         return this._kernel.assets.getTexture(id);
     }
