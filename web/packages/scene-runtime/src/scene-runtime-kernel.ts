@@ -40,6 +40,10 @@ import {
 import { SceneSnapshotRuntime } from './scene-snapshot-runtime';
 import type { PhysicsBridge3DOptions } from './components/physics-bridge-3d';
 import type { PhysicsBridge2DOptions } from './components/physics-bridge-2d';
+import type {
+    SceneTerrainRuntimeFactoryContext,
+    SceneTerrainRuntimeLike,
+} from './terrain-runtime';
 
 type RuntimeRegistry<R extends ComponentRegistry> = SceneRegistry<R>;
 
@@ -113,6 +117,16 @@ export interface SceneRuntimeComposition<
      */
     readonly createTilemapRuntimes?: () => readonly SceneTilemapRenderRuntimeLike[];
     /**
+     * Optional terrain runtime factory. Root scene entries inject the default
+     * terrain runtime so `Terrain` components become meshes/foliage
+     * automatically; lean entries omit it to keep `@axrone/terrain` runtime
+     * builders out of their module graph. Only invoked when the resolved
+     * registry exposes the `Terrain` component.
+     */
+    readonly createTerrainRuntime?: (
+        context: SceneTerrainRuntimeFactoryContext
+    ) => SceneTerrainRuntimeLike | null;
+    /**
      * Builds the physics bridges the resolved profile needs. The kernel calls
      * this once after the ECS world exists and never imports a physics package.
      */
@@ -166,6 +180,8 @@ export class SceneRuntimeKernel<R extends ComponentRegistry = Record<string, nev
     readonly lifecycle: SceneLifecycleRuntime;
     readonly physicsBridge3D: SceneRuntimePhysicsBridge | null;
     readonly physicsBridge2D: SceneRuntimePhysicsBridge | null;
+    /** Terrain sync adapter, present when the profile exposes `Terrain`. */
+    readonly terrainRuntime: SceneTerrainRuntimeLike | null;
     readonly profiler: SceneRuntimeProfiler;
     /**
      * Render families the resolved registry can produce. Computed once here so
@@ -254,6 +270,16 @@ export class SceneRuntimeKernel<R extends ComponentRegistry = Record<string, nev
                 this.assets.applyMissingVertexAttributeDefaults(mesh),
         });
         this.renderRuntime = renderRuntime;
+        this.terrainRuntime =
+            this.renderCapabilities.terrain &&
+            this.renderCapabilities.meshRenderers &&
+            sceneOptions.composition?.createTerrainRuntime
+                ? sceneOptions.composition.createTerrainRuntime({
+                      world: this.world,
+                      assets: this.assets,
+                      createEntity: (config) => this.entities.createEntity(config),
+                  })
+                : null;
         this.snapshots = new SceneSnapshotRuntime({
             sceneId: options.sceneId,
             defaultRenderPassId: DEFAULT_SCENE_RENDER_PASS_ID,
@@ -453,6 +479,10 @@ export class SceneRuntimeKernel<R extends ComponentRegistry = Record<string, nev
     }
 
     render(deltaTime: number): void {
+        // Convert Terrain components into registered meshes/materials/foliage
+        // entities before the render runtime collects render items, so the
+        // generic mesh path draws them in the same frame.
+        this.terrainRuntime?.sync();
         this.renderRuntime.render({
             frame: this.loop.frame,
             elapsedSeconds: this.loop.elapsed / 1000,

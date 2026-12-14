@@ -3,6 +3,7 @@ import { PhysicsBridge2D, type PhysicsBridge2DOptions } from './components/physi
 import { PhysicsBridge3D, type PhysicsBridge3DOptions } from './components/physics-bridge-3d';
 import { createFullSceneBatchRuntimes } from './scene-batch-runtimes';
 import { resolvePhysicsBridgesForProfile } from './scene-profile';
+import { createSceneTerrainRuntime } from './terrain-runtime';
 import { getDefaultSceneRuntimeProfile } from './scene-full-profile';
 import type {
     SceneRuntimeComposition,
@@ -60,6 +61,9 @@ const DEFAULT_SCENE_RUNTIME_COMPOSITION: SceneRuntimeComposition<any> = Object.f
     // Full built-in registry: every batch family the root profiles can produce
     // stays enabled, matching the pre-injection render runtime behavior.
     createRenderBatchRuntimes: createFullSceneBatchRuntimes,
+    // First-class terrain: Terrain components become surface meshes and
+    // deterministic foliage batches without manual builder wiring.
+    createTerrainRuntime: createSceneTerrainRuntime,
     // Mirrors the historical kernel behavior: 2D profile → 2D bridge only,
     // mixed profile → both bridges, everything else → 3D bridge only.
     createPhysicsBridges: (
@@ -103,12 +107,20 @@ export const resolveSceneRuntimeComposition = <
     composition: SceneRuntimeComposition<R> | undefined
 ): SceneRuntimeComposition<R> => {
     const defaultComposition = getDefaultSceneRuntimeComposition<R>();
-    if (!composition || composition.createRenderBatchRuntimes) {
-        return composition ?? defaultComposition;
+    if (!composition) {
+        return defaultComposition;
+    }
+    if (composition.createRenderBatchRuntimes && composition.createTerrainRuntime) {
+        return composition;
     }
 
     return {
         ...composition,
-        createRenderBatchRuntimes: defaultComposition.createRenderBatchRuntimes,
+        ...(composition.createRenderBatchRuntimes
+            ? {}
+            : { createRenderBatchRuntimes: defaultComposition.createRenderBatchRuntimes }),
+        ...(composition.createTerrainRuntime
+            ? {}
+            : { createTerrainRuntime: defaultComposition.createTerrainRuntime }),
     };
 };

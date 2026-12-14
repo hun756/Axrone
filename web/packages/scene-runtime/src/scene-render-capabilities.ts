@@ -21,6 +21,8 @@ export interface SceneRenderCapabilities {
     readonly particles: boolean;
     readonly lines: boolean;
     readonly billboards: boolean;
+    /** Terrain components can be converted into meshes/foliage by the terrain runtime. */
+    readonly terrain: boolean;
 }
 
 export const SCENE_RENDER_CAPABILITIES_ALL: SceneRenderCapabilities = Object.freeze({
@@ -30,6 +32,7 @@ export const SCENE_RENDER_CAPABILITIES_ALL: SceneRenderCapabilities = Object.fre
     particles: true,
     lines: true,
     billboards: true,
+    terrain: true,
 });
 
 const MESH_RENDERER_NAMES: ReadonlySet<string> = new Set(['MeshRenderer']);
@@ -43,6 +46,7 @@ const SPRITE_NAMES: ReadonlySet<string> = new Set(['SpriteRenderer', 'SpriteAnim
 const PARTICLE_NAMES: ReadonlySet<string> = new Set(['ParticleSystem']);
 const LINE_NAMES: ReadonlySet<string> = new Set(['LineRenderer', 'TrailRenderer']);
 const BILLBOARD_NAMES: ReadonlySet<string> = new Set(['BillboardRenderer']);
+const TERRAIN_NAMES: ReadonlySet<string> = new Set(['Terrain']);
 
 const matchesAny = (scriptName: string | undefined, names: ReadonlySet<string>): boolean =>
     scriptName !== undefined && names.has(scriptName);
@@ -67,6 +71,7 @@ export const resolveSceneRenderCapabilities = (
     let particles = false;
     let lines = false;
     let billboards = false;
+    let terrain = false;
 
     for (const key of Object.keys(registry)) {
         const component = registry[key];
@@ -98,6 +103,10 @@ export const resolveSceneRenderCapabilities = (
         }
         if (!billboards && matchesComponent(componentType, BILLBOARD_NAMES)) {
             billboards = true;
+            continue;
+        }
+        if (!terrain && matchesComponent(componentType, TERRAIN_NAMES)) {
+            terrain = true;
         }
     }
 
@@ -108,5 +117,6 @@ export const resolveSceneRenderCapabilities = (
         particles,
         lines,
         billboards,
+        terrain,
     });
 };
