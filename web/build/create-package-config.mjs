@@ -448,6 +448,17 @@ export const createMultiEntryConfig = ({
                 },
             ],
             plugins: [
+                // Output files are content-hashed chunks; without a clean
+                // step every rebuild leaves the previous hashes behind and
+                // `dist/chunks` grows without bound. Remove the package dist
+                // once before this package's JS build starts (the d.ts configs
+                // below then write into the freshly created directory).
+                {
+                    name: 'axrone-clean-dist',
+                    buildStart() {
+                        fs.rmSync(distDir, { recursive: true, force: true });
+                    },
+                },
                 peerDepsExternal(),
                 resolve({
                     extensions: ['.mjs', '.js', '.json', '.ts'],

@@ -1,8 +1,11 @@
 /**
- * Cleans all build caches for a full clean rebuild.
+ * Cleans all build caches and generated outputs for a full clean rebuild.
  *
  * Removes:
  *   - Nx task runner cache (.nx/cache)
+ *   - Prebuilt declaration tree (.dts-build)
+ *   - Every package's generated dist/ directory (stale hashed chunks, old
+ *     entry points and orphaned declaration files)
  *   - Legacy rollup-plugin-typescript2 caches (if any remain from prior builds)
  *
  * Usage: node ./scripts/clean-build-cache.mjs
@@ -41,8 +44,15 @@ const legacyCacheDirPatterns = ['.rpt2_cache', '.rts2_cache_cjs', '.rts2_cache_e
 
 if (fs.existsSync(packagesDir)) {
     const packages = fs.readdirSync(packagesDir, { withFileTypes: true });
+    let distCount = 0;
     for (const pkg of packages) {
         if (!pkg.isDirectory()) continue;
+
+        const distPath = path.join(packagesDir, pkg.name, 'dist');
+        if (removeDir(distPath)) {
+            distCount++;
+        }
+
         for (const cacheName of legacyCacheDirPatterns) {
             const cachePath = path.join(packagesDir, pkg.name, cacheName);
             if (removeDir(cachePath)) {
@@ -50,6 +60,10 @@ if (fs.existsSync(packagesDir)) {
                 cleaned++;
             }
         }
+    }
+    if (distCount > 0) {
+        console.log(`  Removed dist/ from ${distCount} package${distCount === 1 ? '' : 's'}`);
+        cleaned += distCount;
     }
 }
 
