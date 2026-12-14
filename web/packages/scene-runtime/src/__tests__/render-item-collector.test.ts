@@ -121,4 +121,54 @@ describe('SceneRenderItemCollector', () => {
 			'blend-near',
 		]);
 	});
+
+	it('returns fresh item snapshots and leaves earlier collections untouched across reorders', () => {
+		const opaqueTransform = new Transform();
+		const opaqueRenderer = new MeshRenderer({
+			materialId: 'opaque',
+			passId: 'main',
+		});
+		const blendTransform = new Transform();
+		blendTransform.position = new Vec3(0, 0, 4);
+		const blendRenderer = new MeshRenderer({
+			materialId: 'blend',
+			passId: 'main',
+		});
+		const entities = [
+			createMockEntity(blendTransform, blendRenderer),
+			createMockEntity(opaqueTransform, opaqueRenderer),
+		];
+		const collector = new SceneRenderItemCollector();
+		const sortOptions = {
+			cameraPosition: new Vec3(0, 0, 0),
+			isBlended: (renderer: MeshRenderer) => renderer.materialId === 'blend',
+		};
+
+		const first = collector.collect(entities, 'main', sortOptions);
+		const firstSnapshot = first.map((item) => ({
+			item,
+			materialId: item.renderer.materialId,
+			renderer: item.renderer,
+			transform: item.transform,
+		}));
+		expect(firstSnapshot.map((entry) => entry.materialId)).toEqual(['opaque', 'blend']);
+
+		// Move the camera: the collector re-runs and re-sorts. Earlier snapshots
+		// must keep describing the same entity even though the collector array
+		// is reuse-owned by the next call.
+		const second = collector.collect(entities, 'main', {
+			...sortOptions,
+			cameraPosition: new Vec3(0, 0, 1),
+		});
+
+		expect(second.map((item) => item.renderer.materialId)).toEqual(['opaque', 'blend']);
+		for (const entry of firstSnapshot) {
+			expect(entry.item.renderer).toBe(entry.renderer);
+			expect(entry.item.transform).toBe(entry.transform);
+			expect(entry.item.renderer.materialId).toBe(entry.materialId);
+		}
+		for (const entry of firstSnapshot) {
+			expect(second).not.toContain(entry.item);
+		}
+	});
 });

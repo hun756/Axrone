@@ -89,6 +89,17 @@ export class SceneRenderItemCollector {
         radius: 0,
     };
 
+    /**
+     * Collects, culls and sorts the render items for one pass.
+     *
+     * Every call returns a fresh snapshot: item objects are never pooled or
+     * mutated after being returned. Downstream caches hold references to
+     * earlier snapshots (hidden primitive → item links, lookup maps), so
+     * reusing item objects across collects silently aliases those references
+     * to whichever entity ends up in the sorted slot after the next reorder.
+     * The returned array itself remains collector-owned and is overwritten by
+     * the next call; callers that retain it must copy the elements.
+     */
     collect(
         entities: readonly Entity[],
         passId: string,
@@ -131,20 +142,13 @@ export class SceneRenderItemCollector {
                 continue;
             }
 
-            const existing = this._items[count] as
-                | (SceneRenderItem & SceneRenderItemSortKeys)
-                | undefined;
-            const item =
-                existing ??
-                ({
-                    transform,
-                    renderer,
-                    renderOrder: 0,
-                    blended: false,
-                    distanceSq: 0,
-                } as SceneRenderItem & SceneRenderItemSortKeys);
-            item.transform = transform;
-            item.renderer = renderer;
+            const item = {
+                transform,
+                renderer,
+                renderOrder: 0,
+                blended: false,
+                distanceSq: 0,
+            } as SceneRenderItem & SceneRenderItemSortKeys;
 
             const renderOrder = renderer.renderOrder;
             const blended = evaluateBlended ? evaluateBlended(renderer) : false;
