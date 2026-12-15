@@ -87,7 +87,12 @@ export class SceneLightingCollector {
         this._removeStaleLights();
         this._syncEnvironment(ambientBase, skyLightBase, groundLightBase);
 
-        return this._resolver.resolve(this._rig, {
+        // The published frame declarations re-declare the rig access symbol as a
+        // separate unique symbol, so LightingRig and LightingRigReadable do not
+        // line up across the package boundary. The runtime value is the same rig.
+        const readableRig = this._rig as unknown as Parameters<LightingFrameResolver['resolve']>[0];
+
+        return this._resolver.resolve(readableRig, {
             cameraPosition,
         });
     }
