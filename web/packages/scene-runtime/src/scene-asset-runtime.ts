@@ -10,7 +10,7 @@ import {
     createTorus,
 } from '@axrone/geometry';
 import {
-    ContextSource,
+    type ContextSource,
     FilterMode,
     TextureFormat,
     TextureFormatInfo,

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T18:09:38.306Z",
+  "generatedAt": "2026-12-15T18:59:32.956Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -42194,7 +42194,7 @@
     {
       "name": "TextureDimension",
       "package": "@axrone/render-webgl2",
-      "kind": "unknown"
+      "kind": "enum"
     },
     {
       "name": "TextureDimension",
@@ -42214,7 +42214,7 @@
     {
       "name": "TextureFormat",
       "package": "@axrone/render-webgl2",
-      "kind": "unknown"
+      "kind": "enum"
     },
     {
       "name": "TextureFormat",
@@ -42254,7 +42254,7 @@
     {
       "name": "TextureUsage",
       "package": "@axrone/render-webgl2",
-      "kind": "unknown"
+      "kind": "enum"
     },
     {
       "name": "TextureUsage",
@@ -58213,9 +58213,21 @@
       "package": "@axrone/render-webgl2"
     },
     {
+      "name": "TextureDimension",
+      "kind": "enum",
+      "code": "declare enum TextureDimension { TEXTURE_1D = \"1D\", TEXTURE_2D = \"2D\", TEXTURE_3D = \"3D\", TEXTURE_CUBE = \"CUBE\", TEXTURE_2D_ARRAY = \"2D_ARRAY\", TEXTURE_CUBE_ARRAY = \"CUBE_ARRAY\" }",
+      "package": "@axrone/render-webgl2"
+    },
+    {
       "name": "TextureError",
       "kind": "class",
       "code": "declare class TextureError extends Error { constructor(message: string, code: TextureErrorCode, textureId?: string | undefined, cause?: Error | undefined); … }",
+      "package": "@axrone/render-webgl2"
+    },
+    {
+      "name": "TextureFormat",
+      "kind": "enum",
+      "code": "declare enum TextureFormat { R8 = \"R8\", RG8 = \"RG8\", RGB8 = \"RGB8\", RGBA8 = \"RGBA8\", R16F = \"R16F\", RG16F = \"RG16F\", RGB16F = \"RGB16F\", RGBA16F = \"RGBA16F\", R32F = \"R32F\", RG32F = \"RG32F\", RGB32F = \"RGB32F\", RGBA32F = \"RGBA32F\", R8I = \"R8I\", RG",
       "package": "@axrone/render-webgl2"
     },
     {
@@ -58229,6 +58241,12 @@
       "kind": "class",
       "code": "declare class TextureSheetModule extends BaseModule<'texture'> { constructor(configuration: TextureSheetConfiguration); addAnimationSequence(name: string, startFrame: number, endFrame: number, fps: number, loop?: boolean): boolean; removeAnimationSequence(name: string): boolean; setParticleAnimatio…",
       "package": "@axrone/particle-system"
+    },
+    {
+      "name": "TextureUsage",
+      "kind": "enum",
+      "code": "declare enum TextureUsage { STATIC = \"STATIC\", DYNAMIC = \"DYNAMIC\", STREAM = \"STREAM\", RENDER_TARGET = \"RENDER_TARGET\", DEPTH_BUFFER = \"DEPTH_BUFFER\", COMPUTE = \"COMPUTE\" }",
+      "package": "@axrone/render-webgl2"
     },
     {
       "name": "TextureUtils",
