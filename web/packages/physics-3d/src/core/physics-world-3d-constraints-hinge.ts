@@ -92,14 +92,14 @@ function prepareHinge(
     const errorZ = worldAnchorB.z - worldAnchorA.z;
 
     // Convention (matches configurable + cone-twist):
-    //   j1Angular = -(rA × j1Linear)
+    //   j1Angular = +(rA × j1Linear)
     //   j2Angular = +(rB × j2Linear)
     //
     // Row 1: X constraint
     out.push(createRow(
         bodyIdA, bodyIdB,
         { x: -1, y: 0, z: 0 },
-        { x: 0, y: rA.z, z: -rA.y },
+        { x: 0, y: -rA.z, z: rA.y },
         { x: 1, y: 0, z: 0 },
         { x: 0, y: rB.z, z: -rB.y },
         BAUMGARTE * errorX / h,
@@ -110,7 +110,7 @@ function prepareHinge(
     out.push(createRow(
         bodyIdA, bodyIdB,
         { x: 0, y: -1, z: 0 },
-        { x: -rA.z, y: 0, z: rA.x },
+        { x: rA.z, y: 0, z: -rA.x },
         { x: 0, y: 1, z: 0 },
         { x: -rB.z, y: 0, z: rB.x },
         BAUMGARTE * errorY / h,
@@ -121,7 +121,7 @@ function prepareHinge(
     out.push(createRow(
         bodyIdA, bodyIdB,
         { x: 0, y: 0, z: -1 },
-        { x: rA.y, y: -rA.x, z: 0 },
+        { x: -rA.y, y: rA.x, z: 0 },
         { x: 0, y: 0, z: 1 },
         { x: rB.y, y: -rB.x, z: 0 },
         BAUMGARTE * errorZ / h,
@@ -228,19 +228,6 @@ function prepareHinge(
                 zeroVec3(), { x: hingeAxis.x, y: hingeAxis.y, z: hingeAxis.z },
                 BAUMGARTE * limitError / h,
                 -limitError,
-                -Infinity, Infinity,
-            );
-            limitRow.hasLimit = true;
-            out.push(limitRow);
-        } else if (!enableMotor) {
-            // Within limits and no motor: bilateral row with zero bias to prevent drift.
-            // When motor is active, we skip this row to allow free rotation within limits.
-            // The limit row will only activate when the limit is violated.
-            const limitRow = createRow(
-                bodyIdA, bodyIdB,
-                zeroVec3(), { x: -hingeAxis.x, y: -hingeAxis.y, z: -hingeAxis.z },
-                zeroVec3(), { x: hingeAxis.x, y: hingeAxis.y, z: hingeAxis.z },
-                0, 0,
                 -Infinity, Infinity,
             );
             limitRow.hasLimit = true;
