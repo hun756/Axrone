@@ -65,6 +65,26 @@ describe('Spatial Data Structures', () => {
             expect(quadTree.query([{ x: 15, y: 15 }, { x: 16, y: 16 }]).length).toBe(1);
         });
 
+        it('should remove items by handle and reject stale handles', () => {
+            const quadTree = new QuadTree<string>(bounds);
+
+            const handle = quadTree.insert(
+                [
+                    { x: 10, y: 10 },
+                    { x: 20, y: 20 },
+                ],
+                'test-item'
+            );
+            expect(quadTree.size).toBe(1);
+
+            expect(quadTree.remove(handle)).toBe(true);
+            expect(quadTree.size).toBe(0);
+            expect(quadTree.isAlive(handle)).toBe(false);
+            expect(quadTree.tryGetItem(handle)).toBeUndefined();
+            expect(quadTree.tryGetBounds(handle)).toBeNull();
+            expect(quadTree.remove(handle)).toBe(false);
+        });
+
     });
 
     describe('Octree', () => {
