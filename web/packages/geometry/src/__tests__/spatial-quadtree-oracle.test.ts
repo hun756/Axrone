@@ -1,0 +1,343 @@
+import { describe, expect, it } from 'vitest';
+import { QuadTree, SpatialBoundsError, SpatialMutationError } from '@axrone/geometry';
+import type { QuadHandle, QuadTreeConfig } from '@axrone/geometry';
+
+type Bounds2D = readonly [{ x: number; y: number }, { x: number; y: number }];
+
+interface Item {
+    id: number;
+    box: Bounds2D;
+}
+
+const WORLD: Bounds2D = [
+    { x: 0, y: 0 },
+    { x: 1000, y: 1000 },
+];
+
+function mulberry32(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function boxOf(x1: number, y1: number, x2: number, y2: number): Bounds2D {
+    return [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+    ];
+}
+
+function randomBox(rnd: () => number, maxSize: number): Bounds2D {
+    const sizeX = rnd() < 0.05 ? 0 : rnd() * maxSize;
+    const sizeY = rnd() < 0.05 ? 0 : rnd() * maxSize;
+    const x = rnd() * (1000 - sizeX);
+    const y = rnd() * (1000 - sizeY);
+    return boxOf(x, y, x + sizeX, y + sizeY);
+}
+
+function makeItems(count: number, seed: number, maxSize: number, bigEvery = 0): Item[] {
+    const rnd = mulberry32(seed);
+    const items: Item[] = [];
+    for (let i = 0; i < count; i++) {
+        const size = bigEvery > 0 && i % bigEvery === 0 ? 800 : maxSize;
+        items.push({ id: i, box: randomBox(rnd, size) });
+    }
+    return items;
+}
+
+function randomRegion(rnd: () => number, maxHalf: number): Bounds2D {
+    const cx = rnd() * 1000;
+    const cy = rnd() * 1000;
+    const hx = 5 + rnd() * maxHalf;
+    const hy = 5 + rnd() * maxHalf;
+    return boxOf(cx - hx, cy - hy, cx + hx, cy + hy);
+}
+
+function bruteOverlap(items: readonly Item[], region: Bounds2D): number[] {
+    const [min, max] = region;
+    return items
+        .filter((it) => {
+            const [imin, imax] = it.box;
+            return imin.x <= max.x && imax.x >= min.x && imin.y <= max.y && imax.y >= min.y;
+        })
+        .map((it) => it.id)
+        .sort((a, b) => a - b);
+}
+
+function bruteContains(items: readonly Item[], region: Bounds2D): number[] {
+    const [min, max] = region;
+    return items
+        .filter((it) => {
+            const [imin, imax] = it.box;
+            return min.x <= imin.x && imax.x <= max.x && min.y <= imin.y && imax.y <= max.y;
+        })
+        .map((it) => it.id)
+        .sort((a, b) => a - b);
+}
+
+function brutePoint(items: readonly Item[], x: number, y: number): number[] {
+    return items
+        .filter((it) => {
+            const [imin, imax] = it.box;
+            return x >= imin.x && x <= imax.x && y >= imin.y && y <= imax.y;
+        })
+        .map((it) => it.id)
+        .sort((a, b) => a - b);
+}
+
+function pointToBoxDistanceSq(px: number, py: number, box: Bounds2D): number {
+    const [min, max] = box;
+    const dx = px < min.x ? min.x - px : px > max.x ? px - max.x : 0;
+    const dy = py < min.y ? min.y - py : py > max.y ? py - max.y : 0;
+    return dx * dx + dy * dy;
+}
+
+function bruteCircle(items: readonly Item[], cx: number, cy: number, radius: number): number[] {
+    const rSq = radius * radius;
+    return items
+        .filter((it) => pointToBoxDistanceSq(cx, cy, it.box) <= rSq)
+        .map((it) => it.id)
+        .sort((a, b) => a - b);
+}
+
+function bruteNearestDistanceSq(items: readonly Item[], x: number, y: number): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (const it of items) {
+        const d = pointToBoxDistanceSq(x, y, it.box);
+        if (d < best) best = d;
+    }
+    return best;
+}
+
+function bruteRayBox(
+    ox: number,
+    oy: number,
+    dx: number,
+    dy: number,
+    maxDistance: number,
+    box: Bounds2D
+): number {
+    const [min, max] = box;
+    let tMin = 0;
+    let tMax = maxDistance;
+
+    if (dx === 0) {
+        if (ox < min.x || ox > max.x) return -1;
+    } else {
+        let t1 = (min.x - ox) / dx;
+        let t2 = (max.x - ox) / dx;
+        if (t1 > t2) {
+            const tmp = t1;
+            t1 = t2;
+            t2 = tmp;
+        }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) return -1;
+    }
+
+    if (dy === 0) {
+        if (oy < min.y || oy > max.y) return -1;
+    } else {
+        let t1 = (min.y - oy) / dy;
+        let t2 = (max.y - oy) / dy;
+        if (t1 > t2) {
+            const tmp = t1;
+            t1 = t2;
+            t2 = tmp;
+        }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) return -1;
+    }
+
+    return tMin;
+}
+
+function normalizeDirection(dx: number, dy: number): { x: number; y: number } {
+    const len = Math.hypot(dx, dy);
+    return { x: dx / len, y: dy / len };
+}
+
+function bruteRaycast(
+    items: readonly Item[],
+    ox: number,
+    oy: number,
+    dirX: number,
+    dirY: number,
+    maxDistance: number
+): { id: number; t: number }[] {
+    const d = normalizeDirection(dirX, dirY);
+    const hits: { id: number; t: number }[] = [];
+    for (const it of items) {
+        const t = bruteRayBox(ox, oy, d.x, d.y, maxDistance, it.box);
+        if (t >= 0) hits.push({ id: it.id, t });
+    }
+    return hits;
+}
+
+function collectIds(
+    tree: QuadTree<number>,
+    query: Bounds2D
+): { ids: number[]; count: number } {
+    const ids: number[] = [];
+    const count = tree.queryOverlaps(query, {
+        visit(_handle, _minX, _minY, _maxX, _maxY, item) {
+            ids.push(item);
+            return true;
+        },
+    });
+    return { ids: ids.sort((a, b) => a - b), count };
+}
+
+function collectIdsFor<T>(
+    tree: QuadTree<number>,
+    invoke: (visitor: {
+        visit(
+            handle: QuadHandle,
+            minX: number,
+            minY: number,
+            maxX: number,
+            maxY: number,
+            item: number
+        ): boolean;
+    }) => number
+): number[] {
+    const ids: number[] = [];
+    invoke({
+        visit(_handle, _minX, _minY, _maxX, _maxY, item) {
+            ids.push(item);
+            return true;
+        },
+    });
+    return ids.sort((a, b) => a - b);
+}
+
+const TIGHT_FINE: Partial<QuadTreeConfig> = {
+    maxLeafItems: 4,
+    maxDepth: 12,
+    mergeThreshold: 2,
+    placement: 'tight',
+    initialNodeCapacity: 4,
+    initialElementCapacity: 8,
+};
+
+const LOOSE_BALANCED: Partial<QuadTreeConfig> = {
+    maxLeafItems: 8,
+    maxDepth: 10,
+    mergeThreshold: 4,
+    placement: 'loose',
+};
+
+function buildTree(items: readonly Item[], config: Partial<QuadTreeConfig>): QuadTree<number> {
+    const tree = new QuadTree<number>(WORLD, config);
+    for (const it of items) {
+        tree.insert(it.box, it.id);
+    }
+    return tree;
+}
+
+function verifyQueries(
+    tree: QuadTree<number>,
+    items: readonly Item[],
+    rnd: () => number,
+    rounds: number,
+    includeRaycast: boolean
+): void {
+    for (let q = 0; q < rounds; q++) {
+        const region = randomRegion(rnd, 120);
+        const expectedOverlap = bruteOverlap(items, region);
+        const { ids: gotOverlap, count } = collectIds(tree, region);
+        expect(gotOverlap).toEqual(expectedOverlap);
+        expect(count).toBe(expectedOverlap.length);
+        expect(tree.countOverlaps(region)).toBe(expectedOverlap.length);
+        expect(tree.anyOverlap(region)).toBe(expectedOverlap.length > 0);
+
+        const handles: QuadHandle[] = [];
+        expect(tree.collectOverlaps(region, handles)).toBe(expectedOverlap.length);
+        expect(handles.length).toBe(expectedOverlap.length);
+
+        const enumIds: number[] = [];
+        for (const hit of tree.enumerateOverlaps(region)) {
+            enumIds.push(hit.item);
+        }
+        expect(enumIds.sort((a, b) => a - b)).toEqual(expectedOverlap);
+
+        expect(collectIdsFor(tree, (v) => tree.queryContains(region, v))).toEqual(
+            bruteContains(items, region)
+        );
+
+        const px = rnd() * 1000;
+        const py = rnd() * 1000;
+        expect(collectIdsFor(tree, (v) => tree.queryPoint(px, py, v))).toEqual(
+            brutePoint(items, px, py)
+        );
+
+        const cx = rnd() * 1000;
+        const cy = rnd() * 1000;
+        const radius = 10 + rnd() * 110;
+        expect(collectIdsFor(tree, (v) => tree.queryCircle(cx, cy, radius, v))).toEqual(
+            bruteCircle(items, cx, cy, radius)
+        );
+
+        const nx = rnd() * 1000;
+        const ny = rnd() * 1000;
+        const nearest = tree.findNearest({ x: nx, y: ny });
+        if (items.length === 0) {
+            expect(nearest).toBeNull();
+        } else {
+            const best = bruteNearestDistanceSq(items, nx, ny);
+            expect(nearest).not.toBeNull();
+            expect(nearest!.distanceSquared).toBeCloseTo(best, 3);
+            expect(tree.isAlive(nearest!.handle)).toBe(true);
+            expect(nearest!.item).toBeGreaterThanOrEqual(0);
+        }
+
+        if (includeRaycast) {
+            const ox = rnd() * 1000;
+            const oy = rnd() * 1000;
+            const angle = rnd() * Math.PI * 2;
+            const scale = rnd() < 0.5 ? 1 : 3.5;
+            const dirX = Math.cos(angle) * scale;
+            const dirY = Math.sin(angle) * scale;
+            const maxDistance = 50 + rnd() * 450;
+            const expectedHits = bruteRaycast(items, ox, oy, dirX, dirY, maxDistance).sort(
+                (a, b) => a.t - b.t
+            );
+
+            const hits = tree.raycast({ x: ox, y: oy }, { x: dirX, y: dirY }, maxDistance);
+            expect(hits.length).toBe(expectedHits.length);
+            const expectedById = new Map(expectedHits.map((hit) => [hit.id, hit.t] as const));
+            const seen = new Set<number>();
+            for (let i = 0; i < hits.length; i++) {
+                const hit = hits[i]!;
+                expect(expectedById.has(hit.item)).toBe(true);
+                expect(seen.has(hit.item)).toBe(false);
+                seen.add(hit.item);
+                expect(hit.distance).toBeCloseTo(expectedById.get(hit.item)!, 4);
+                if (i > 0) {
+                    expect(hit.distance).toBeGreaterThanOrEqual(hits[i - 1]!.distance);
+                }
+            }
+
+            const first = tree.raycastFirst({ x: ox, y: oy }, { x: dirX, y: dirY }, maxDistance);
+            if (expectedHits.length === 0) {
+                expect(first).toBeNull();
+            } else {
+                expect(first).not.toBeNull();
+                expect(first!.distance).toBeCloseTo(expectedHits[0]!.t, 4);
+                expect(expectedById.has(first!.item)).toBe(true);
+                expect(first!.distance).toBeCloseTo(expectedById.get(first!.item)!, 4);
+            }
+        }
+    }
+}
+
+describe('QuadTree oracle', () => {
+
+});
