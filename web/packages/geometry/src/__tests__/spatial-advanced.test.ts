@@ -62,6 +62,13 @@ describe('QuadTree – advanced', () => {
             expect(qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 }, 8.9).length).toBe(1);
         });
 
+        it('returns empty array when ray misses all items', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(10, 10, 20, 20), 'item');
+
+            expect(qt.raycast({ x: -60, y: 0 }, { x: -1, y: 0 }).length).toBe(0);
+        });
+
     });
 
     describe('clear', () => {
