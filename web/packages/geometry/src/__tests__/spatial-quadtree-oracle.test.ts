@@ -369,4 +369,92 @@ describe('QuadTree oracle', () => {
         verifyQueries(tree, items, rnd, 14, true);
     });
 
+    it('mixed mutations match brute force', () => {
+        const rnd = mulberry32(0xc0ffee);
+        const tree = new QuadTree<number>(WORLD, {
+            ...TIGHT_FINE,
+            initialNodeCapacity: 8,
+            initialElementCapacity: 16,
+        });
+
+        const live = new Map<number, { box: Bounds2D; handle: QuadHandle }>();
+        const dead: QuadHandle[] = [];
+        let nextId = 0;
+
+        const itemsList = () => {
+            const out: Item[] = [];
+            for (const [id, entry] of live) out.push({ id, box: entry.box });
+            return out;
+        };
+
+        for (let i = 0; i < 64; i++) {
+            const id = nextId++;
+            const box = randomBox(rnd, 40);
+            live.set(id, { box, handle: tree.insert(box, id) });
+        }
+
+        for (let op = 0; op < 180; op++) {
+            const kind = Math.floor(rnd() * 6);
+            if (kind === 0 || kind === 1) {
+                const id = nextId++;
+                const box = randomBox(rnd, rnd() < 0.2 ? 500 : 20);
+                const handle = tree.insert(box, id);
+                live.set(id, { box, handle });
+            } else if (kind === 2 && live.size > 0) {
+                const ids = [...live.keys()];
+                const id = ids[Math.floor(rnd() * ids.length)]!;
+                const entry = live.get(id)!;
+                const outside = rnd() < 0.1;
+                const moved = outside ? boxOf(-10, -10, 5, 5) : randomBox(rnd, 40);
+                const replaced = rnd() < 0.5;
+                const ok = replaced
+                    ? tree.update(entry.handle, moved, id)
+                    : tree.update(entry.handle, moved);
+                expect(ok).toBe(!outside);
+                if (!outside) {
+                    live.set(id, { box: moved, handle: entry.handle });
+                    expect(tree.tryGetBounds(entry.handle)).toEqual({
+                        min: { x: moved[0].x, y: moved[0].y },
+                        max: { x: moved[1].x, y: moved[1].y },
+                    });
+                }
+            } else if (kind === 3 && live.size > 0) {
+                const ids = [...live.keys()];
+                const id = ids[Math.floor(rnd() * ids.length)]!;
+                const entry = live.get(id)!;
+                expect(tree.remove(entry.handle)).toBe(true);
+                expect(tree.remove(entry.handle)).toBe(false);
+                expect(tree.isAlive(entry.handle)).toBe(false);
+                live.delete(id);
+                dead.push(entry.handle);
+            } else {
+                const region = randomRegion(rnd, 120);
+                const { ids } = collectIds(tree, region);
+                expect(ids).toEqual(bruteOverlap(itemsList(), region));
+                const nx = rnd() * 1000;
+                const ny = rnd() * 1000;
+                const nearest = tree.findNearest({ x: nx, y: ny });
+                if (live.size === 0) {
+                    expect(nearest).toBeNull();
+                } else {
+                    expect(nearest!.distanceSquared).toBeCloseTo(
+                        bruteNearestDistanceSq(itemsList(), nx, ny),
+                        3
+                    );
+                }
+            }
+
+            expect(tree.size).toBe(live.size);
+        }
+
+        for (const entry of live.values()) {
+            expect(tree.isAlive(entry.handle)).toBe(true);
+        }
+        for (const handle of dead) {
+            expect(tree.isAlive(handle)).toBe(false);
+            expect(tree.tryGetBounds(handle)).toBeNull();
+            expect(tree.tryGetItem(handle)).toBeUndefined();
+        }
+    });
+
 });
