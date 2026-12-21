@@ -80,6 +80,11 @@ describe('QuadTree – advanced', () => {
             expect(qt.raycastFirst({ x: 0, y: 0 }, { x: -1, y: 0 })).toBeNull();
         });
 
+        it('rejects degenerate rays', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            expect(() => qt.raycast({ x: 0, y: 0 }, { x: 0, y: 0 })).toThrow(SpatialError);
+            expect(() => qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 }, -1)).toThrow(SpatialError);
+        });
     });
 
     describe('clear', () => {
