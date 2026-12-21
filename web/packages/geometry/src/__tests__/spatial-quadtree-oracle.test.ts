@@ -492,4 +492,42 @@ describe('QuadTree oracle', () => {
         expect(tree.isAlive(live)).toBe(false);
     });
 
+    it('raycast handles axis-aligned grazing and interior origins', () => {
+        const tree = new QuadTree<number>(WORLD);
+        const boxes = [
+            boxOf(10, 0, 20, 5),
+            boxOf(10, 10, 20, 15),
+            boxOf(30, 0, 40, 5),
+        ];
+        boxes.forEach((b, i) => tree.insert(b, i));
+
+        const grazing = tree.raycast({ x: 0, y: 0 }, { x: 1, y: 0 });
+        expect(grazing.map((h) => h.item)).toEqual([0, 2]);
+        expect(grazing[0]!.distance).toBeCloseTo(10, 6);
+        expect(grazing[1]!.distance).toBeCloseTo(30, 6);
+
+        const upward = tree.raycast({ x: 0, y: 0 }, { x: 0, y: 1 });
+        expect(upward).toEqual([]);
+
+        const justOutside = tree.raycast({ x: 0, y: -0.001 }, { x: 1, y: 0 });
+        expect(justOutside.length).toBe(0);
+
+        const inside = new QuadTree<number>(WORLD);
+        inside.insert(boxOf(40, 40, 60, 60), 7);
+        const fromInside = inside.raycastFirst({ x: 50, y: 50 }, { x: 1, y: 0 }, 10);
+        expect(fromInside?.item).toBe(7);
+        expect(fromInside?.distance).toBe(0);
+        expect(fromInside?.point).toEqual({ x: 50, y: 50 });
+
+        const negative = tree.raycast({ x: 50, y: 2 }, { x: -1, y: 0 });
+        expect(negative.map((h) => h.item)).toEqual([2, 0]);
+        expect(negative[0]!.distance).toBeCloseTo(10, 6);
+        expect(negative[0]!.normal).toEqual({ x: 1, y: 0 });
+
+        const exact = tree.raycast({ x: 0, y: 2 }, { x: 1, y: 0 }, 10);
+        expect(exact.length).toBe(1);
+        const below = tree.raycast({ x: 0, y: 2 }, { x: 1, y: 0 }, 9.999);
+        expect(below.length).toBe(0);
+    });
+
 });
