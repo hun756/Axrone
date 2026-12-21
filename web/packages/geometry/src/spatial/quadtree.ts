@@ -356,4 +356,121 @@ export class QuadTree<TItem> {
     private readonly _candidateIndex = new Int32Array(4);
     private readonly _candidateMetric = new Float64Array(4);
 
+    private _containsRoot(minX: number, minY: number, maxX: number, maxY: number): boolean {
+        return (
+            minX >= this._rootMinX &&
+            maxX <= this._rootMaxX &&
+            minY >= this._rootMinY &&
+            maxY <= this._rootMaxY
+        );
+    }
+
+    private _tryDecodeBounds(bounds: readonly [IVec2Like, IVec2Like]): boolean {
+        if (!Array.isArray(bounds) || bounds.length !== 2) {
+            return false;
+        }
+        const min = bounds[0];
+        const max = bounds[1];
+        if (!min || !max) {
+            return false;
+        }
+        const minX = min.x;
+        const minY = min.y;
+        const maxX = max.x;
+        const maxY = max.y;
+        if (
+            !Number.isFinite(minX) ||
+            !Number.isFinite(minY) ||
+            !Number.isFinite(maxX) ||
+            !Number.isFinite(maxY) ||
+            minX > maxX ||
+            minY > maxY
+        ) {
+            return false;
+        }
+        this._inMinX = minX;
+        this._inMinY = minY;
+        this._inMaxX = maxX;
+        this._inMaxY = maxY;
+        return true;
+    }
+
+    private _decodeBounds(bounds: readonly [IVec2Like, IVec2Like]): void {
+        if (!this._tryDecodeBounds(bounds)) {
+            throw new SpatialBoundsError('Invalid bounds: finite and min must be <= max', {
+                bounds,
+            });
+        }
+    }
+
+    private _validateConfig(): void {
+        const config = this._config;
+        if (!Number.isInteger(config.maxLeafItems) || config.maxLeafItems < 1) {
+            throw new SpatialConfigError('maxLeafItems must be a positive integer', {
+                maxLeafItems: config.maxLeafItems,
+            });
+        }
+        if (
+            !Number.isInteger(config.maxDepth) ||
+            config.maxDepth < 1 ||
+            config.maxDepth > MAX_DEPTH_LIMIT
+        ) {
+            throw new SpatialConfigError(
+                `maxDepth must be an integer between 1 and ${MAX_DEPTH_LIMIT}`,
+                { maxDepth: config.maxDepth }
+            );
+        }
+        if (config.mergeOnRemove) {
+            if (
+                !Number.isInteger(config.mergeThreshold) ||
+                config.mergeThreshold < 0 ||
+                config.mergeThreshold >= config.maxLeafItems
+            ) {
+                throw new SpatialConfigError(
+                    'mergeThreshold must be an integer below maxLeafItems',
+                    {
+                        mergeThreshold: config.mergeThreshold,
+                        maxLeafItems: config.maxLeafItems,
+                    }
+                );
+            }
+        }
+        if (
+            !Number.isInteger(config.initialNodeCapacity) ||
+            config.initialNodeCapacity < 4
+        ) {
+            throw new SpatialConfigError('initialNodeCapacity must be an integer of at least 4', {
+                initialNodeCapacity: config.initialNodeCapacity,
+            });
+        }
+        if (
+            !Number.isInteger(config.initialElementCapacity) ||
+            config.initialElementCapacity < 4
+        ) {
+            throw new SpatialConfigError(
+                'initialElementCapacity must be an integer of at least 4',
+                { initialElementCapacity: config.initialElementCapacity }
+            );
+        }
+        if (config.placement !== 'tight' && config.placement !== 'loose') {
+            throw new SpatialConfigError('placement must be "tight" or "loose"', {
+                placement: config.placement,
+            });
+        }
+    }
+
+    private _initRootNode(): void {
+        this._nodeCx[0] = this._rootCx;
+        this._nodeCy[0] = this._rootCy;
+        this._nodeHx[0] = this._rootHx;
+        this._nodeHy[0] = this._rootHy;
+        this._nodeFirstChild[0] = -1;
+        this._nodeHeadChunk[0] = -1;
+        this._nodeItemCount[0] = 0;
+        this._nodeSubtreeCount[0] = 0;
+        this._nodeParent[0] = -1;
+        this._nodeHighWater = 1;
+        this._activeNodeCount = 1;
+    }
+
 }
