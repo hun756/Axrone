@@ -248,6 +248,26 @@ describe('QuadTree – advanced', () => {
     });
 
     describe('enumeration and validation', () => {
+        it('enumerates overlaps and fails fast on mutation', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(1, 1, 2, 2), 'a');
+
+            const iter = qt.enumerateOverlaps(qtBounds);
+            const first = iter.next();
+            expect(first.done).toBe(false);
+            expect(first.value?.item).toBe('a');
+            expect(first.value?.handle).toBeDefined();
+            expect(first.value?.bounds).toEqual({
+                min: { x: 1, y: 1 },
+                max: { x: 2, y: 2 },
+            });
+            expect(iter.next().done).toBe(true);
+
+            const fresh = qt.enumerateOverlaps(qtBounds);
+            expect(fresh.next().done).toBe(false);
+            qt.insert(box(5, 5, 6, 6), 'c');
+            expect(() => fresh.next()).toThrow(SpatialMutationError);
+        });
 
     });
 });
