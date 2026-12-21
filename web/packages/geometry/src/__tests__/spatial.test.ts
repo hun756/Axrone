@@ -8,6 +8,24 @@ describe('Spatial Data Structures', () => {
             { x: 100, y: 100 },
         ];
 
+        it('should insert items and return valid handles', () => {
+            const quadTree = new QuadTree<string>(bounds);
+            expect(quadTree.size).toBe(0);
+
+            const handle = quadTree.insert(
+                [
+                    { x: 10, y: 10 },
+                    { x: 20, y: 20 },
+                ],
+                'test-item'
+            );
+
+            expect(quadTree.size).toBe(1);
+            expect(handle.epoch).toBeGreaterThan(0);
+            expect(quadTree.isAlive(handle)).toBe(true);
+            expect(quadTree.tryGetItem(handle)).toBe('test-item');
+        });
+
     });
 
     describe('Octree', () => {
