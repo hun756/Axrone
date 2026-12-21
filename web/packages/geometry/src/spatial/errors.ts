@@ -32,3 +32,11 @@ export class SpatialConfigError extends SpatialError {
         Object.setPrototypeOf(this, SpatialConfigError.prototype);
     }
 }
+
+export class SpatialMutationError extends SpatialError {
+    constructor(message: string, context?: Record<string, unknown>) {
+        super(message, context);
+        this.name = 'SpatialMutationError';
+        Object.setPrototypeOf(this, SpatialMutationError.prototype);
+    }
+}
