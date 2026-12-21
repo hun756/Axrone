@@ -125,6 +125,12 @@ interface PlacementPolicy {
     ): void;
 }
 
+const LANES_PER_CHUNK = 8;
+const LANES_SHIFT = 3;
+const NODE_STACK_CAPACITY = 128;
+const MAX_DEPTH_LIMIT = 40;
+const MAX_CHUNK_CAPACITY = Math.floor(0x7fffffff / LANES_PER_CHUNK);
+
 const tightPlacement: PlacementPolicy = {
     loose: false,
     canRootChildrenOverlap(worldMinX, worldMinY, worldMaxX, worldMaxY, qMinX, qMinY, qMaxX, qMaxY) {
@@ -249,4 +255,37 @@ function pointToAabbDistanceSq(
     const dx = px < minX ? minX - px : px > maxX ? px - maxX : 0;
     const dy = py < minY ? minY - py : py > maxY ? py - maxY : 0;
     return dx * dx + dy * dy;
+}
+
+function pushSortedDescending(
+    stackIndex: Int32Array,
+    stackMetric: Float64Array,
+    sp: number,
+    candidateIndex: Int32Array,
+    candidateMetric: Float64Array,
+    count: number
+): number {
+    for (let i = 1; i < count; i++) {
+        const metric = candidateMetric[i];
+        const index = candidateIndex[i];
+        let j = i - 1;
+        while (j >= 0 && candidateMetric[j] < metric) {
+            candidateMetric[j + 1] = candidateMetric[j];
+            candidateIndex[j + 1] = candidateIndex[j];
+            j--;
+        }
+        candidateMetric[j + 1] = metric;
+        candidateIndex[j + 1] = index;
+    }
+
+    for (let i = 0; i < count; i++) {
+        if (sp >= NODE_STACK_CAPACITY) {
+            throw new SpatialError('QuadTree search stack overflowed');
+        }
+        stackIndex[sp] = candidateIndex[i];
+        stackMetric[sp] = candidateMetric[i];
+        sp++;
+    }
+
+    return sp;
 }
