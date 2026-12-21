@@ -229,7 +229,22 @@ describe('QuadTree – advanced', () => {
     });
 
     describe('reserve and trimExcess', () => {
-
+        it('reserves capacity and trims reclaimed storage', () => {
+            const qt = new QuadTree<string>(qtBounds, {
+                initialNodeCapacity: 4,
+                initialElementCapacity: 4,
+            });
+            const initial = qt.stats.memoryUsage;
+            qt.reserve(512);
+            expect(qt.stats.memoryUsage).toBeGreaterThan(initial);
+            expect(qt.insert(box(1, 1, 2, 2), 'a').epoch).toBeGreaterThan(0);
+            qt.clear();
+            const filled = qt.stats.memoryUsage;
+            qt.trimExcess();
+            expect(qt.stats.memoryUsage).toBeLessThan(filled);
+            expect(qt.insert(box(3, 3, 4, 4), 'b').epoch).toBeGreaterThan(0);
+            expect(() => qt.reserve(-1)).toThrow(SpatialConfigError);
+        });
     });
 
     describe('enumeration and validation', () => {
