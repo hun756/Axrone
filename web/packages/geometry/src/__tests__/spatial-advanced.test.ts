@@ -25,6 +25,21 @@ const box = (x1: number, y1: number, x2: number, y2: number): QuadBounds2D => [
 
 describe('QuadTree – advanced', () => {
     describe('raycast', () => {
+        it('returns hits sorted by distance with entry point and normal', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(5, -1, 6, 1), 'near');
+            qt.insert(box(20, -1, 21, 1), 'far');
+
+            const hits = qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 });
+
+            expect(hits.length).toBe(2);
+            expect(hits[0]!.item).toBe('near');
+            expect(hits[0]!.distance).toBeCloseTo(5, 5);
+            expect(hits[0]!.point).toEqual({ x: 5, y: 0 });
+            expect(hits[0]!.normal).toEqual({ x: -1, y: 0 });
+            expect(hits[1]!.item).toBe('far');
+            expect(hits[1]!.distance).toBeCloseTo(20, 5);
+        });
 
     });
 
