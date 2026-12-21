@@ -48,6 +48,20 @@ describe('QuadTree – advanced', () => {
             expect(qt.raycast({ x: 0, y: 0 }, { x: 0, y: 1 }, 20)).toEqual([]);
         });
 
+        it('normalizes direction and respects maxDistance in world units', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(5, -1, 6, 1), 'near');
+            qt.insert(box(9, -1, 11, 1), 'ahead');
+
+            const scaled = qt.raycast({ x: 0, y: 0 }, { x: 2, y: 0 });
+            expect(scaled.length).toBe(2);
+            expect(scaled[0]!.distance).toBeCloseTo(5, 5);
+
+            const limited = qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 }, 9.5);
+            expect(limited.map((h) => h.item)).toEqual(['near', 'ahead']);
+            expect(qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 }, 8.9).length).toBe(1);
+        });
+
     });
 
     describe('clear', () => {
