@@ -457,4 +457,39 @@ describe('QuadTree oracle', () => {
         }
     });
 
+    it('handle generations and clear epochs invalidate stale handles', () => {
+        const rnd = mulberry32(0x777);
+        const tree = new QuadTree<number>(WORLD, TIGHT_FINE);
+        const retired: QuadHandle[] = [];
+        let previous = null as QuadHandle | null;
+
+        for (let i = 0; i < 64; i++) {
+            const handle = tree.insert(randomBox(rnd, 5), i);
+            expect(tree.remove(handle)).toBe(true);
+            retired.push(handle);
+            if (previous) {
+                expect(handle.index).toBe(previous.index);
+                expect(handle.generation).not.toBe(previous.generation);
+            }
+            previous = handle;
+        }
+
+        for (const handle of retired) {
+            expect(tree.isAlive(handle)).toBe(false);
+            expect(tree.remove(handle)).toBe(false);
+            expect(tree.tryUpdateValue(handle, 1)).toBe(false);
+        }
+
+        const live = tree.insert(boxOf(1, 1, 2, 2), 999);
+        expect(tree.isAlive(live)).toBe(true);
+        tree.clear();
+        expect(tree.isAlive(live)).toBe(false);
+        expect(tree.size).toBe(0);
+
+        const afterClear = tree.insert(boxOf(3, 3, 4, 4), 1);
+        expect(afterClear.epoch).toBeGreaterThan(live.epoch);
+        expect(tree.isAlive(afterClear)).toBe(true);
+        expect(tree.isAlive(live)).toBe(false);
+    });
+
 });
