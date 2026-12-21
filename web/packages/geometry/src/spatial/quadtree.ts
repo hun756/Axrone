@@ -446,6 +446,24 @@ export class QuadTree<TItem> {
         };
     }
 
+    private _resolveLiveEntry(handle: QuadHandle | null | undefined): number {
+        if (!handle) {
+            return -1;
+        }
+        if (handle.epoch !== this._epoch) {
+            return -1;
+        }
+        const idx = handle.index;
+        if (!Number.isInteger(idx) || idx < 0 || idx >= this._entryHighWater) {
+            return -1;
+        }
+        const generation = this._entryGeneration[idx];
+        if ((generation & 1) === 0 || generation !== handle.generation) {
+            return -1;
+        }
+        return idx;
+    }
+
     private _containsRoot(minX: number, minY: number, maxX: number, maxY: number): boolean {
         return (
             minX >= this._rootMinX &&
@@ -561,6 +579,107 @@ export class QuadTree<TItem> {
         this._nodeParent[0] = -1;
         this._nodeHighWater = 1;
         this._activeNodeCount = 1;
+    }
+
+    private _ensureEntryCapacity(required: number): void {
+        if (required <= this._entryGeneration.length) {
+            return;
+        }
+        let newCapacity =
+            this._entryGeneration.length === 0 ? 16 : this._entryGeneration.length * 2;
+        if (newCapacity < required) {
+            newCapacity = required;
+        }
+        const generation = new Uint32Array(newCapacity);
+        generation.set(this._entryGeneration);
+        const node = new Int32Array(newCapacity);
+        node.set(this._entryNode);
+        const chunk = new Int32Array(newCapacity);
+        chunk.set(this._entryChunk);
+        const lane = new Int32Array(newCapacity);
+        lane.set(this._entryLane);
+        const items = this._entryItems.slice();
+        items.length = newCapacity;
+        this._entryGeneration = generation;
+        this._entryNode = node;
+        this._entryChunk = chunk;
+        this._entryLane = lane;
+        this._entryItems = items;
+    }
+
+    private _ensureNodeCapacity(required: number): void {
+        if (required <= this._nodeCx.length) {
+            return;
+        }
+        let newCapacity = this._nodeCx.length === 0 ? 16 : this._nodeCx.length * 2;
+        if (newCapacity < required) {
+            newCapacity = required;
+        }
+        const nodeCx = new Float64Array(newCapacity);
+        nodeCx.set(this._nodeCx);
+        const nodeCy = new Float64Array(newCapacity);
+        nodeCy.set(this._nodeCy);
+        const nodeHx = new Float64Array(newCapacity);
+        nodeHx.set(this._nodeHx);
+        const nodeHy = new Float64Array(newCapacity);
+        nodeHy.set(this._nodeHy);
+        const firstChild = new Int32Array(newCapacity);
+        firstChild.set(this._nodeFirstChild);
+        const headChunk = new Int32Array(newCapacity);
+        headChunk.set(this._nodeHeadChunk);
+        const itemCount = new Int32Array(newCapacity);
+        itemCount.set(this._nodeItemCount);
+        const subtreeCount = new Int32Array(newCapacity);
+        subtreeCount.set(this._nodeSubtreeCount);
+        const parent = new Int32Array(newCapacity);
+        parent.set(this._nodeParent);
+        this._nodeCx = nodeCx;
+        this._nodeCy = nodeCy;
+        this._nodeHx = nodeHx;
+        this._nodeHy = nodeHy;
+        this._nodeFirstChild = firstChild;
+        this._nodeHeadChunk = headChunk;
+        this._nodeItemCount = itemCount;
+        this._nodeSubtreeCount = subtreeCount;
+        this._nodeParent = parent;
+    }
+
+    private _ensureChunkCapacity(required: number): void {
+        if (required <= this._chunkCount.length) {
+            return;
+        }
+        let newCapacity = this._chunkCount.length === 0 ? 16 : this._chunkCount.length * 2;
+        if (newCapacity < required) {
+            newCapacity = required;
+        }
+        if (newCapacity > MAX_CHUNK_CAPACITY) {
+            throw new SpatialError('QuadTree chunk capacity overflowed');
+        }
+        const lanes = newCapacity * LANES_PER_CHUNK;
+        const minX = new Float64Array(lanes);
+        minX.set(this._chunkMinX);
+        const minY = new Float64Array(lanes);
+        minY.set(this._chunkMinY);
+        const maxX = new Float64Array(lanes);
+        maxX.set(this._chunkMaxX);
+        const maxY = new Float64Array(lanes);
+        maxY.set(this._chunkMaxY);
+        const entryIndex = new Int32Array(lanes);
+        entryIndex.set(this._chunkEntryIndex);
+        const generation = new Uint32Array(lanes);
+        generation.set(this._chunkGeneration);
+        const next = new Int32Array(newCapacity);
+        next.set(this._chunkNext);
+        const count = new Int32Array(newCapacity);
+        count.set(this._chunkCount);
+        this._chunkMinX = minX;
+        this._chunkMinY = minY;
+        this._chunkMaxX = maxX;
+        this._chunkMaxY = maxY;
+        this._chunkEntryIndex = entryIndex;
+        this._chunkGeneration = generation;
+        this._chunkNext = next;
+        this._chunkCount = count;
     }
 
     private _computeActiveDepth(): number {
