@@ -604,6 +604,19 @@ export class QuadTree<TItem> {
         return this._entryItems[entryIdx];
     }
 
+    public clear(): void {
+        this._epoch++;
+        this._version++;
+        this._count = 0;
+        this._entryHighWater = 0;
+        this._freeEntryHead = -1;
+        this._chunkHighWater = 0;
+        this._activeChunkCount = 0;
+        this._freeChunkHead = -1;
+        this._freeNodeBlockHead = -1;
+        this._initRootNode();
+    }
+
     public reserve(elementCapacity: number): void {
         if (!Number.isInteger(elementCapacity) || elementCapacity < 0) {
             throw new SpatialConfigError(
