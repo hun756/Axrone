@@ -88,7 +88,19 @@ describe('QuadTree – advanced', () => {
     });
 
     describe('clear', () => {
+        it('resets size and invalidates handles through the epoch', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            const handle = qt.insert(box(0, 0, 1, 1), 'a');
+            qt.clear();
+            expect(qt.size).toBe(0);
+            expect(qt.isAlive(handle)).toBe(false);
+            expect(qt.stats.nodeCount).toBe(1);
+            expect(qt.stats.depth).toBe(0);
 
+            const next = qt.insert(box(2, 2, 3, 3), 'b');
+            expect(next.epoch).toBeGreaterThan(handle.epoch);
+            expect(qt.isAlive(next)).toBe(true);
+        });
     });
 
     describe('subdivision and merge', () => {
