@@ -197,6 +197,20 @@ describe('QuadTree – advanced', () => {
             expect(qt.isAlive(handle)).toBe(true);
         });
 
+        it('replaces the payload with update and tryUpdateValue', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            const handle = qt.insert(box(0, 0, 1, 1), 'a');
+
+            expect(qt.update(handle, box(5, 5, 6, 6), 'b')).toBe(true);
+            expect(qt.tryGetItem(handle)).toBe('b');
+            expect(qt.tryUpdateValue(handle, 'c')).toBe(true);
+            expect(qt.tryGetItem(handle)).toBe('c');
+            expect(qt.tryGetBounds(handle)).toEqual({
+                min: { x: 5, y: 5 },
+                max: { x: 6, y: 6 },
+            });
+        });
+
     });
 
     describe('reserve and trimExcess', () => {
