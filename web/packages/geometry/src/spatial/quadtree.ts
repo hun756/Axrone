@@ -446,6 +446,123 @@ export class QuadTree<TItem> {
         };
     }
 
+    public insert(bounds: readonly [IVec2Like, IVec2Like], item: TItem): QuadHandle {
+        this._decodeBounds(bounds);
+        const minX = this._inMinX;
+        const minY = this._inMinY;
+        const maxX = this._inMaxX;
+        const maxY = this._inMaxY;
+        if (!this._containsRoot(minX, minY, maxX, maxY)) {
+            throw new SpatialBoundsError('Item bounds exceed tree bounds', {
+                itemBounds: bounds,
+                treeBounds: [this.bounds.min, this.bounds.max],
+            });
+        }
+        return this._insertContained(minX, minY, maxX, maxY, item);
+    }
+
+    public tryInsert(
+        bounds: readonly [IVec2Like, IVec2Like],
+        item: TItem
+    ): QuadHandle | null {
+        if (!this._tryDecodeBounds(bounds)) {
+            return null;
+        }
+        const minX = this._inMinX;
+        const minY = this._inMinY;
+        const maxX = this._inMaxX;
+        const maxY = this._inMaxY;
+        if (!this._containsRoot(minX, minY, maxX, maxY)) {
+            return null;
+        }
+        return this._insertContained(minX, minY, maxX, maxY, item);
+    }
+
+    private _insertContained(
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number,
+        item: TItem
+    ): QuadHandle {
+        let entryIdx = this._freeEntryHead;
+        let generation: number;
+        if (entryIdx >= 0) {
+            this._freeEntryHead = this._entryNode[entryIdx];
+            generation = (this._entryGeneration[entryIdx] + 1) >>> 0;
+            this._entryGeneration[entryIdx] = generation;
+        } else {
+            entryIdx = this._entryHighWater;
+            this._ensureEntryCapacity(entryIdx + 1);
+            this._entryHighWater = entryIdx + 1;
+            generation = 1;
+            this._entryGeneration[entryIdx] = generation;
+        }
+
+        try {
+            this._insertEntryIntoTree(entryIdx, generation, minX, minY, maxX, maxY);
+        } catch (error) {
+            this._entryGeneration[entryIdx] = (this._entryGeneration[entryIdx] + 1) >>> 0;
+            this._entryNode[entryIdx] = this._freeEntryHead;
+            this._freeEntryHead = entryIdx;
+            throw error;
+        }
+
+        this._entryItems[entryIdx] = item;
+        this._count++;
+        this._version++;
+        return { index: entryIdx, generation, epoch: this._epoch };
+    }
+
+    private _insertEntryIntoTree(
+        entryIdx: number,
+        generation: number,
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number
+    ): number {
+        let nodeIdx = 0;
+        let depth = 0;
+        while (true) {
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                if (
+                    this._nodeItemCount[nodeIdx] >= this._config.maxLeafItems &&
+                    depth < this._config.maxDepth &&
+                    this._nodeHx[nodeIdx] * 0.5 > 0 &&
+                    this._nodeHy[nodeIdx] * 0.5 > 0
+                ) {
+                    this._splitNode(nodeIdx);
+                } else {
+                    break;
+                }
+            }
+            const childOffset = this._placement.selectChild(
+                this._nodeCx[nodeIdx],
+                this._nodeCy[nodeIdx],
+                this._nodeHx[nodeIdx],
+                this._nodeHy[nodeIdx],
+                minX,
+                minY,
+                maxX,
+                maxY
+            );
+            if (childOffset < 0) {
+                break;
+            }
+            nodeIdx = this._nodeFirstChild[nodeIdx] + childOffset;
+            depth++;
+        }
+
+        this._insertIntoNodeChunk(nodeIdx, entryIdx, generation, minX, minY, maxX, maxY);
+        this._nodeItemCount[nodeIdx]++;
+        for (let cur = nodeIdx; cur >= 0; cur = this._nodeParent[cur]) {
+            this._nodeSubtreeCount[cur]++;
+        }
+        return nodeIdx;
+    }
+
     private _splitNode(nodeIdx: number): void {
         this._ensureNodeCapacity(this._nodeHighWater + 4);
         const firstChild = this._allocateNodeBlock();
