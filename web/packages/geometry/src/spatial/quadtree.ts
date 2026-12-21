@@ -495,6 +495,91 @@ export class QuadTree<TItem> {
         return true;
     }
 
+    public update(handle: QuadHandle, newBounds: readonly [IVec2Like, IVec2Like]): boolean;
+    public update(
+        handle: QuadHandle,
+        newBounds: readonly [IVec2Like, IVec2Like],
+        item: TItem
+    ): boolean;
+    public update(
+        handle: QuadHandle,
+        newBounds: readonly [IVec2Like, IVec2Like],
+        ...rest: [item: TItem] | []
+    ): boolean {
+        this._decodeBounds(newBounds);
+        const minX = this._inMinX;
+        const minY = this._inMinY;
+        const maxX = this._inMaxX;
+        const maxY = this._inMaxY;
+        if (!this._containsRoot(minX, minY, maxX, maxY)) {
+            return false;
+        }
+        const entryIdx = this._resolveLiveEntry(handle);
+        if (entryIdx < 0) {
+            return false;
+        }
+
+        const oldNodeIdx = this._entryNode[entryIdx];
+        const firstChild = this._nodeFirstChild[oldNodeIdx];
+        const cx = this._nodeCx[oldNodeIdx];
+        const cy = this._nodeCy[oldNodeIdx];
+        const hx = this._nodeHx[oldNodeIdx];
+        const hy = this._nodeHy[oldNodeIdx];
+        let stayInNode: boolean;
+        if (oldNodeIdx === 0) {
+            stayInNode =
+                firstChild < 0 ||
+                this._placement.selectChild(cx, cy, hx, hy, minX, minY, maxX, maxY) < 0;
+        } else {
+            stayInNode =
+                this._placement.fitsInNode(cx, cy, hx, hy, minX, minY, maxX, maxY) &&
+                (firstChild < 0 ||
+                    this._placement.selectChild(cx, cy, hx, hy, minX, minY, maxX, maxY) < 0);
+        }
+
+        if (rest.length > 0) {
+            this._entryItems[entryIdx] = rest[0] as TItem;
+        }
+
+        if (stayInNode) {
+            const chunkIdx = this._entryChunk[entryIdx];
+            const lane = this._entryLane[entryIdx];
+            const base = (chunkIdx << LANES_SHIFT) + lane;
+            this._chunkMinX[base] = minX;
+            this._chunkMinY[base] = minY;
+            this._chunkMaxX[base] = maxX;
+            this._chunkMaxY[base] = maxY;
+            this._version++;
+            return true;
+        }
+
+        const generation = this._entryGeneration[entryIdx];
+        const detachedFrom = this._detachEntryFromNode(entryIdx);
+        const newNodeIdx = this._insertEntryIntoTree(
+            entryIdx,
+            generation,
+            minX,
+            minY,
+            maxX,
+            maxY
+        );
+        if (this._config.mergeOnRemove && newNodeIdx !== detachedFrom) {
+            this._tryCollapseAncestors(detachedFrom);
+        }
+        this._version++;
+        return true;
+    }
+
+    public tryUpdateValue(handle: QuadHandle, item: TItem): boolean {
+        const entryIdx = this._resolveLiveEntry(handle);
+        if (entryIdx < 0) {
+            return false;
+        }
+        this._entryItems[entryIdx] = item;
+        this._version++;
+        return true;
+    }
+
     private _insertContained(
         minX: number,
         minY: number,
