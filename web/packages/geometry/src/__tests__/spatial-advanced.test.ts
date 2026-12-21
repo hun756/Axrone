@@ -211,6 +211,21 @@ describe('QuadTree – advanced', () => {
             });
         });
 
+        it('rejects out-of-root moves and stale handles', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            const handle = qt.insert(box(0, 0, 1, 1), 'a');
+
+            expect(qt.update(handle, box(40, 40, 60, 60))).toBe(false);
+            expect(qt.tryGetBounds(handle)).toEqual({
+                min: { x: 0, y: 0 },
+                max: { x: 1, y: 1 },
+            });
+            expect(() => qt.update(handle, box(5, 5, 1, 1))).toThrow(SpatialBoundsError);
+
+            qt.remove(handle);
+            expect(qt.update(handle, box(2, 2, 3, 3))).toBe(false);
+            expect(qt.tryUpdateValue(handle, 'z')).toBe(false);
+        });
     });
 
     describe('reserve and trimExcess', () => {
