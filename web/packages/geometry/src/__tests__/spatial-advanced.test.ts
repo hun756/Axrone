@@ -170,6 +170,32 @@ describe('QuadTree – advanced', () => {
     });
 
     describe('update', () => {
+        it('moves an item between regions', () => {
+            const qt = new QuadTree<string>(qtBounds, {
+                maxLeafItems: 2,
+                maxDepth: 6,
+                mergeThreshold: 1,
+            });
+            const handle = qt.insert(box(-40, -40, -35, -35), 'mover');
+            qt.insert(box(-30, -30, -25, -25), 'f1');
+            qt.insert(box(-20, -20, -15, -15), 'f2');
+
+            expect(qt.update(handle, box(20, 20, 25, 25))).toBe(true);
+            const oldIds: string[] = [];
+            qt.queryOverlaps(box(-45, -45, -10, -10), {
+                visit(_handle, _minX, _minY, _maxX, _maxY, item) {
+                    oldIds.push(item);
+                    return true;
+                },
+            });
+            expect(oldIds.sort()).toEqual(['f1', 'f2']);
+            expect(qt.query(box(15, 15, 30, 30)).map((h) => h.item)).toEqual(['mover']);
+            expect(qt.tryGetBounds(handle)).toEqual({
+                min: { x: 20, y: 20 },
+                max: { x: 25, y: 25 },
+            });
+            expect(qt.isAlive(handle)).toBe(true);
+        });
 
     });
 
