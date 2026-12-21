@@ -41,6 +41,13 @@ describe('QuadTree – advanced', () => {
             expect(hits[1]!.distance).toBeCloseTo(20, 5);
         });
 
+        it('ignores items that are only within radius of the ray', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(10, -1, 11, 1), 'off-ray');
+
+            expect(qt.raycast({ x: 0, y: 0 }, { x: 0, y: 1 }, 20)).toEqual([]);
+        });
+
     });
 
     describe('clear', () => {
