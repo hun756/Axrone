@@ -356,6 +356,72 @@ export class QuadTree<TItem> {
     private readonly _candidateIndex = new Int32Array(4);
     private readonly _candidateMetric = new Float64Array(4);
 
+    constructor(
+        bounds: readonly [IVec2Like, IVec2Like],
+        config?: Partial<QuadTreeConfig>
+    ) {
+        this._config = Object.freeze({ ...DEFAULT_QUAD_TREE_CONFIG, ...config });
+        this._validateConfig();
+
+        if (!this._tryDecodeBounds(bounds)) {
+            throw new SpatialBoundsError(
+                'Quad-tree root bounds must be finite and ordered pairs of points',
+                { bounds }
+            );
+        }
+        const rootMinX = this._inMinX;
+        const rootMinY = this._inMinY;
+        const rootMaxX = this._inMaxX;
+        const rootMaxY = this._inMaxY;
+        const rootHx = (rootMaxX - rootMinX) * 0.5;
+        const rootHy = (rootMaxY - rootMinY) * 0.5;
+        if (!(rootHx > 0 && rootHy > 0)) {
+            throw new SpatialBoundsError(
+                'Quad-tree root bounds must have positive extents',
+                { bounds }
+            );
+        }
+
+        this._rootMinX = rootMinX;
+        this._rootMinY = rootMinY;
+        this._rootMaxX = rootMaxX;
+        this._rootMaxY = rootMaxY;
+        this._rootCx = (rootMinX + rootMaxX) * 0.5;
+        this._rootCy = (rootMinY + rootMaxY) * 0.5;
+        this._rootHx = rootHx;
+        this._rootHy = rootHy;
+        this._placement = this._config.placement === 'loose' ? loosePlacement : tightPlacement;
+
+        const nodeCapacity = Math.max(this._config.initialNodeCapacity, 4);
+        const entryCapacity = Math.max(this._config.initialElementCapacity, 4);
+        this._nodeCx = new Float64Array(nodeCapacity);
+        this._nodeCy = new Float64Array(nodeCapacity);
+        this._nodeHx = new Float64Array(nodeCapacity);
+        this._nodeHy = new Float64Array(nodeCapacity);
+        this._nodeFirstChild = new Int32Array(nodeCapacity);
+        this._nodeHeadChunk = new Int32Array(nodeCapacity);
+        this._nodeItemCount = new Int32Array(nodeCapacity);
+        this._nodeSubtreeCount = new Int32Array(nodeCapacity);
+        this._nodeParent = new Int32Array(nodeCapacity);
+
+        this._chunkMinX = new Float64Array(0);
+        this._chunkMinY = new Float64Array(0);
+        this._chunkMaxX = new Float64Array(0);
+        this._chunkMaxY = new Float64Array(0);
+        this._chunkEntryIndex = new Int32Array(0);
+        this._chunkGeneration = new Uint32Array(0);
+        this._chunkNext = new Int32Array(0);
+        this._chunkCount = new Int32Array(0);
+
+        this._entryGeneration = new Uint32Array(entryCapacity);
+        this._entryNode = new Int32Array(entryCapacity);
+        this._entryChunk = new Int32Array(entryCapacity);
+        this._entryLane = new Int32Array(entryCapacity);
+        this._entryItems = new Array<TItem>(entryCapacity);
+
+        this._initRootNode();
+    }
+
     private _containsRoot(minX: number, minY: number, maxX: number, maxY: number): boolean {
         return (
             minX >= this._rootMinX &&
