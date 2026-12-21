@@ -478,6 +478,23 @@ export class QuadTree<TItem> {
         return this._insertContained(minX, minY, maxX, maxY, item);
     }
 
+    public remove(handle: QuadHandle): boolean {
+        const entryIdx = this._resolveLiveEntry(handle);
+        if (entryIdx < 0) {
+            return false;
+        }
+        const detachedFrom = this._detachEntryFromNode(entryIdx);
+        this._entryGeneration[entryIdx] = (this._entryGeneration[entryIdx] + 1) >>> 0;
+        this._entryNode[entryIdx] = this._freeEntryHead;
+        this._freeEntryHead = entryIdx;
+        this._count--;
+        if (this._config.mergeOnRemove) {
+            this._tryCollapseAncestors(detachedFrom);
+        }
+        this._version++;
+        return true;
+    }
+
     private _insertContained(
         minX: number,
         minY: number,
@@ -751,6 +768,75 @@ export class QuadTree<TItem> {
             this._nodeSubtreeCount[cur]--;
         }
         return nodeIdx;
+    }
+
+    private _tryCollapseAncestors(startNodeIdx: number): void {
+        let parentIdx = this._nodeParent[startNodeIdx];
+        const scratchMinX = this._splitMinX;
+        const scratchMinY = this._splitMinY;
+        const scratchMaxX = this._splitMaxX;
+        const scratchMaxY = this._splitMaxY;
+        const scratchEntry = this._splitEntry;
+        const scratchGeneration = this._splitGeneration;
+
+        while (parentIdx >= 0) {
+            if (this._nodeSubtreeCount[parentIdx] > this._config.mergeThreshold) {
+                return;
+            }
+            const firstChild = this._nodeFirstChild[parentIdx];
+            if (firstChild < 0) {
+                return;
+            }
+            if (
+                this._nodeFirstChild[firstChild] >= 0 ||
+                this._nodeFirstChild[firstChild + 1] >= 0 ||
+                this._nodeFirstChild[firstChild + 2] >= 0 ||
+                this._nodeFirstChild[firstChild + 3] >= 0
+            ) {
+                return;
+            }
+
+            for (let offset = 0; offset < 4; offset++) {
+                const childIdx = firstChild + offset;
+                let chunkIdx = this._nodeHeadChunk[childIdx];
+                this._nodeHeadChunk[childIdx] = -1;
+                this._nodeItemCount[childIdx] = 0;
+                this._nodeSubtreeCount[childIdx] = 0;
+                while (chunkIdx >= 0) {
+                    const count = this._chunkCount[chunkIdx];
+                    const base = chunkIdx << LANES_SHIFT;
+                    for (let lane = 0; lane < count; lane++) {
+                        scratchMinX[lane] = this._chunkMinX[base + lane];
+                        scratchMinY[lane] = this._chunkMinY[base + lane];
+                        scratchMaxX[lane] = this._chunkMaxX[base + lane];
+                        scratchMaxY[lane] = this._chunkMaxY[base + lane];
+                        scratchEntry[lane] = this._chunkEntryIndex[base + lane];
+                        scratchGeneration[lane] = this._chunkGeneration[base + lane];
+                    }
+                    const nextChunk = this._chunkNext[chunkIdx];
+                    this._releaseChunk(chunkIdx);
+                    for (let lane = 0; lane < count; lane++) {
+                        this._insertIntoNodeChunk(
+                            parentIdx,
+                            scratchEntry[lane],
+                            scratchGeneration[lane],
+                            scratchMinX[lane],
+                            scratchMinY[lane],
+                            scratchMaxX[lane],
+                            scratchMaxY[lane]
+                        );
+                        this._nodeItemCount[parentIdx]++;
+                    }
+                    chunkIdx = nextChunk;
+                }
+            }
+
+            this._nodeFirstChild[parentIdx] = -1;
+            this._nodeFirstChild[firstChild] = this._freeNodeBlockHead;
+            this._freeNodeBlockHead = firstChild;
+            this._activeNodeCount -= 4;
+            parentIdx = this._nodeParent[parentIdx];
+        }
     }
 
     private _resolveLiveEntry(handle: QuadHandle | null | undefined): number {
