@@ -269,6 +269,38 @@ describe('QuadTree – advanced', () => {
             expect(() => fresh.next()).toThrow(SpatialMutationError);
         });
 
+        it('validates bounds, rays and configuration', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            expect(() => qt.insert(box(40, 40, 60, 60), 'oob')).toThrow(SpatialBoundsError);
+            expect(qt.tryInsert(box(40, 40, 60, 60), 'oob')).toBeNull();
+            expect(() => qt.insert(box(10, 10, 5, 5), 'inverted')).toThrow(SpatialBoundsError);
+            expect(() =>
+                qt.insert(
+                    [
+                        { x: Number.NaN, y: 0 },
+                        { x: 1, y: 1 },
+                    ],
+                    'nan'
+                )
+            ).toThrow(SpatialBoundsError);
+            expect(() => new QuadTree<string>(box(Number.NaN, 0, 10, 10))).toThrow(
+                SpatialBoundsError
+            );
+            expect(() => new QuadTree<string>(box(5, 5, 5, 5))).toThrow(SpatialBoundsError);
+
+            expect(() => new QuadTree<string>(qtBounds, { maxDepth: 0 })).toThrow(
+                SpatialConfigError
+            );
+            expect(() => new QuadTree<string>(qtBounds, { maxLeafItems: 0 })).toThrow(
+                SpatialConfigError
+            );
+            expect(
+                () => new QuadTree<string>(qtBounds, { maxLeafItems: 4, mergeThreshold: 4 })
+            ).toThrow(SpatialConfigError);
+            expect(
+                () => new QuadTree<string>(qtBounds, { initialElementCapacity: 3 })
+            ).toThrow(SpatialConfigError);
+        });
     });
 });
 
