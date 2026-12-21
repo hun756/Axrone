@@ -162,3 +162,65 @@ const tightPlacement: PlacementPolicy = {
         );
     },
 };
+
+const loosePlacement: PlacementPolicy = {
+    loose: true,
+    canRootChildrenOverlap() {
+        return true;
+    },
+    computeChildMask(cx, cy, hx, hy, qMinX, qMinY, qMaxX, qMaxY) {
+        const chx = hx * 0.5;
+        const chy = hy * 0.5;
+        const lhx = chx * 2;
+        const lhy = chy * 2;
+        const wCx = cx - chx;
+        const eCx = cx + chx;
+        const sCy = cy - chy;
+        const nCy = cy + chy;
+        const wHit = qMinX <= wCx + lhx && qMaxX >= wCx - lhx;
+        const eHit = qMinX <= eCx + lhx && qMaxX >= eCx - lhx;
+        const sHit = qMinY <= sCy + lhy && qMaxY >= sCy - lhy;
+        const nHit = qMinY <= nCy + lhy && qMaxY >= nCy - lhy;
+        const xMask = (wHit ? 0b0101 : 0) | (eHit ? 0b1010 : 0);
+        const yMask = (sHit ? 0b0011 : 0) | (nHit ? 0b1100 : 0);
+        return xMask & yMask;
+    },
+    getChildBounds(out, cx, cy, hx, hy, offset) {
+        const chx = hx * 0.5;
+        const chy = hy * 0.5;
+        const lhx = chx * 2;
+        const lhy = chy * 2;
+        const ccx = (offset & 1) !== 0 ? cx + chx : cx - chx;
+        const ccy = (offset & 2) !== 0 ? cy + chy : cy - chy;
+        out[0] = ccx - lhx;
+        out[1] = ccy - lhy;
+        out[2] = ccx + lhx;
+        out[3] = ccy + lhy;
+    },
+    selectChild(cx, cy, hx, hy, minX, minY, maxX, maxY) {
+        const chx = hx * 0.5;
+        const chy = hy * 0.5;
+        const midX = (minX + maxX) * 0.5;
+        const midY = (minY + maxY) * 0.5;
+        const east = midX >= cx ? 1 : 0;
+        const north = midY >= cy ? 2 : 0;
+        const ccx = east !== 0 ? cx + chx : cx - chx;
+        const ccy = north !== 0 ? cy + chy : cy - chy;
+        const lhx = chx * 2;
+        const lhy = chy * 2;
+        if (minX >= ccx - lhx && maxX <= ccx + lhx && minY >= ccy - lhy && maxY <= ccy + lhy) {
+            return east | north;
+        }
+        return -1;
+    },
+    fitsInNode(cx, cy, hx, hy, minX, minY, maxX, maxY) {
+        const lhx = hx * 2;
+        const lhy = hy * 2;
+        return (
+            minX >= cx - lhx &&
+            maxX <= cx + lhx &&
+            minY >= cy - lhy &&
+            maxY <= cy + lhy
+        );
+    },
+};
