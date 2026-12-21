@@ -691,6 +691,150 @@ export class QuadTree<TItem> {
         return this._executeRegion(false, x, y, x, y, visitor);
     }
 
+    public queryCircle(
+        centerX: number,
+        centerY: number,
+        radius: number,
+        visitor: QuadVisitor<TItem>
+    ): number {
+        if (
+            !Number.isFinite(centerX) ||
+            !Number.isFinite(centerY) ||
+            !Number.isFinite(radius) ||
+            radius < 0
+        ) {
+            throw new SpatialBoundsError(
+                'Circle query requires a finite center and a non-negative radius',
+                { centerX, centerY, radius }
+            );
+        }
+        const radiusSq = radius * radius;
+        const qMinX = centerX - radius;
+        const qMinY = centerY - radius;
+        const qMaxX = centerX + radius;
+        const qMaxY = centerY + radius;
+        const version = this._version;
+        const placement = this._placement;
+        const stack = new Int32Array(NODE_STACK_CAPACITY);
+        let sp = 0;
+        stack[sp++] = 0;
+        let matched = 0;
+
+        while (sp > 0) {
+            const nodeIdx = stack[--sp];
+            const nodeCx = this._nodeCx[nodeIdx];
+            const nodeCy = this._nodeCy[nodeIdx];
+            const nodeHx = this._nodeHx[nodeIdx];
+            const nodeHy = this._nodeHy[nodeIdx];
+
+            let chunkIdx = this._nodeHeadChunk[nodeIdx];
+            while (chunkIdx >= 0) {
+                const count = this._chunkCount[chunkIdx];
+                const base = chunkIdx << LANES_SHIFT;
+                for (let lane = 0; lane < count; lane++) {
+                    const i = base + lane;
+                    const minX = this._chunkMinX[i];
+                    const minY = this._chunkMinY[i];
+                    const maxX = this._chunkMaxX[i];
+                    const maxY = this._chunkMaxY[i];
+                    if (
+                        pointToAabbDistanceSq(centerX, centerY, minX, minY, maxX, maxY) >
+                        radiusSq
+                    ) {
+                        continue;
+                    }
+                    const entryIdx = this._chunkEntryIndex[i];
+                    const handle: QuadHandle = {
+                        index: entryIdx,
+                        generation: this._chunkGeneration[i],
+                        epoch: this._epoch,
+                    };
+                    matched++;
+                    if (
+                        !visitor.visit(
+                            handle,
+                            minX,
+                            minY,
+                            maxX,
+                            maxY,
+                            this._entryItems[entryIdx]
+                        )
+                    ) {
+                        return matched;
+                    }
+                    if (this._version !== version) {
+                        throw new SpatialMutationError('QuadTree was modified during query');
+                    }
+                }
+                chunkIdx = this._chunkNext[chunkIdx];
+            }
+
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                continue;
+            }
+            if (
+                nodeIdx === 0 &&
+                !placement.canRootChildrenOverlap(
+                    this._rootMinX,
+                    this._rootMinY,
+                    this._rootMaxX,
+                    this._rootMaxY,
+                    qMinX,
+                    qMinY,
+                    qMaxX,
+                    qMaxY
+                )
+            ) {
+                continue;
+            }
+
+            let childMask = placement.computeChildMask(
+                nodeCx,
+                nodeCy,
+                nodeHx,
+                nodeHy,
+                qMinX,
+                qMinY,
+                qMaxX,
+                qMaxY
+            );
+            while (childMask !== 0) {
+                const offset = firstChildOffset(childMask);
+                childMask &= childMask - 1;
+                const childIdx = firstChild + offset;
+                if (this._nodeSubtreeCount[childIdx] <= 0) {
+                    continue;
+                }
+                placement.getChildBounds(
+                    this._childBounds,
+                    nodeCx,
+                    nodeCy,
+                    nodeHx,
+                    nodeHy,
+                    offset
+                );
+                if (
+                    pointToAabbDistanceSq(
+                        centerX,
+                        centerY,
+                        this._childBounds[0],
+                        this._childBounds[1],
+                        this._childBounds[2],
+                        this._childBounds[3]
+                    ) <= radiusSq
+                ) {
+                    if (sp >= NODE_STACK_CAPACITY) {
+                        throw new SpatialError('QuadTree traversal stack overflowed');
+                    }
+                    stack[sp++] = childIdx;
+                }
+            }
+        }
+
+        return matched;
+    }
+
     public countOverlaps(bounds: readonly [IVec2Like, IVec2Like]): number {
         this._decodeBounds(bounds);
         let matched = 0;
