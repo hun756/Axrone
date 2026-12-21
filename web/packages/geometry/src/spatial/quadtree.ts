@@ -604,6 +604,39 @@ export class QuadTree<TItem> {
         return this._entryItems[entryIdx];
     }
 
+    public reserve(elementCapacity: number): void {
+        if (!Number.isInteger(elementCapacity) || elementCapacity < 0) {
+            throw new SpatialConfigError(
+                'elementCapacity must be a non-negative integer',
+                { elementCapacity }
+            );
+        }
+        const chunkTarget = Math.ceil(elementCapacity / LANES_PER_CHUNK);
+        if (chunkTarget > MAX_CHUNK_CAPACITY) {
+            throw new SpatialError('QuadTree chunk capacity overflowed');
+        }
+        if (
+            elementCapacity <= this._entryGeneration.length &&
+            chunkTarget <= this._chunkCount.length
+        ) {
+            return;
+        }
+        this._ensureEntryCapacity(elementCapacity);
+        this._ensureChunkCapacity(chunkTarget);
+        this._version++;
+    }
+
+    public trimExcess(): void {
+        this._version++;
+        if (this._count === 0) {
+            this._resetEmptyStorage();
+            return;
+        }
+        this._compactChunks();
+        this._trimNodeStorage();
+        this._trimEntryStorage();
+    }
+
     private _insertContained(
         minX: number,
         minY: number,
@@ -1182,6 +1215,152 @@ export class QuadTree<TItem> {
         this._chunkGeneration = generation;
         this._chunkNext = next;
         this._chunkCount = count;
+    }
+
+    private _resetEmptyStorage(): void {
+        this._entryHighWater = 0;
+        this._freeEntryHead = -1;
+        this._chunkHighWater = 0;
+        this._activeChunkCount = 0;
+        this._freeChunkHead = -1;
+        this._freeNodeBlockHead = -1;
+
+        this._nodeCx = new Float64Array(4);
+        this._nodeCy = new Float64Array(4);
+        this._nodeHx = new Float64Array(4);
+        this._nodeHy = new Float64Array(4);
+        this._nodeFirstChild = new Int32Array(4);
+        this._nodeHeadChunk = new Int32Array(4);
+        this._nodeItemCount = new Int32Array(4);
+        this._nodeSubtreeCount = new Int32Array(4);
+        this._nodeParent = new Int32Array(4);
+
+        this._chunkMinX = new Float64Array(0);
+        this._chunkMinY = new Float64Array(0);
+        this._chunkMaxX = new Float64Array(0);
+        this._chunkMaxY = new Float64Array(0);
+        this._chunkEntryIndex = new Int32Array(0);
+        this._chunkGeneration = new Uint32Array(0);
+        this._chunkNext = new Int32Array(0);
+        this._chunkCount = new Int32Array(0);
+
+        this._entryGeneration = new Uint32Array(0);
+        this._entryNode = new Int32Array(0);
+        this._entryChunk = new Int32Array(0);
+        this._entryLane = new Int32Array(0);
+        this._entryItems = [];
+
+        this._initRootNode();
+    }
+
+    private _compactChunks(): void {
+        const active = this._activeChunkCount;
+        if (
+            active === 0 ||
+            (this._freeChunkHead < 0 &&
+                this._chunkHighWater === active &&
+                this._chunkCount.length === active)
+        ) {
+            return;
+        }
+        const lanes = active * LANES_PER_CHUNK;
+        const minX = new Float64Array(lanes);
+        const minY = new Float64Array(lanes);
+        const maxX = new Float64Array(lanes);
+        const maxY = new Float64Array(lanes);
+        const entryIndex = new Int32Array(lanes);
+        const generation = new Uint32Array(lanes);
+        const next = new Int32Array(active);
+        const count = new Int32Array(active);
+        let writeCursor = 0;
+
+        for (let nodeIdx = 0; nodeIdx < this._nodeHighWater; nodeIdx++) {
+            let oldChunk = this._nodeHeadChunk[nodeIdx];
+            if (oldChunk < 0) {
+                continue;
+            }
+            let newHead = -1;
+            let prevNew = -1;
+            while (oldChunk >= 0) {
+                const chunkCount = this._chunkCount[oldChunk];
+                const nextOld = this._chunkNext[oldChunk];
+                const newIdx = writeCursor++;
+                const src = oldChunk << LANES_SHIFT;
+                const dst = newIdx << LANES_SHIFT;
+                for (let lane = 0; lane < chunkCount; lane++) {
+                    minX[dst + lane] = this._chunkMinX[src + lane];
+                    minY[dst + lane] = this._chunkMinY[src + lane];
+                    maxX[dst + lane] = this._chunkMaxX[src + lane];
+                    maxY[dst + lane] = this._chunkMaxY[src + lane];
+                    const entry = this._chunkEntryIndex[src + lane];
+                    entryIndex[dst + lane] = entry;
+                    generation[dst + lane] = this._chunkGeneration[src + lane];
+                    this._entryChunk[entry] = newIdx;
+                }
+                count[newIdx] = chunkCount;
+                next[newIdx] = -1;
+                if (prevNew < 0) {
+                    newHead = newIdx;
+                } else {
+                    next[prevNew] = newIdx;
+                }
+                prevNew = newIdx;
+                oldChunk = nextOld;
+            }
+            this._nodeHeadChunk[nodeIdx] = newHead;
+        }
+
+        this._chunkMinX = minX;
+        this._chunkMinY = minY;
+        this._chunkMaxX = maxX;
+        this._chunkMaxY = maxY;
+        this._chunkEntryIndex = entryIndex;
+        this._chunkGeneration = generation;
+        this._chunkNext = next;
+        this._chunkCount = count;
+        this._chunkHighWater = writeCursor;
+        this._freeChunkHead = -1;
+    }
+
+    private _trimNodeStorage(): void {
+        const used = this._nodeHighWater;
+        if (used >= this._nodeCx.length) {
+            return;
+        }
+        const nodeCx = this._nodeCx.slice(0, used);
+        const nodeCy = this._nodeCy.slice(0, used);
+        const nodeHx = this._nodeHx.slice(0, used);
+        const nodeHy = this._nodeHy.slice(0, used);
+        const firstChild = this._nodeFirstChild.slice(0, used);
+        const headChunk = this._nodeHeadChunk.slice(0, used);
+        const itemCount = this._nodeItemCount.slice(0, used);
+        const subtreeCount = this._nodeSubtreeCount.slice(0, used);
+        const parent = this._nodeParent.slice(0, used);
+        this._nodeCx = nodeCx;
+        this._nodeCy = nodeCy;
+        this._nodeHx = nodeHx;
+        this._nodeHy = nodeHy;
+        this._nodeFirstChild = firstChild;
+        this._nodeHeadChunk = headChunk;
+        this._nodeItemCount = itemCount;
+        this._nodeSubtreeCount = subtreeCount;
+        this._nodeParent = parent;
+    }
+
+    private _trimEntryStorage(): void {
+        const used = this._entryHighWater;
+        if (used >= this._entryGeneration.length) {
+            return;
+        }
+        const generation = this._entryGeneration.slice(0, used);
+        const node = this._entryNode.slice(0, used);
+        const chunk = this._entryChunk.slice(0, used);
+        const lane = this._entryLane.slice(0, used);
+        this._entryGeneration = generation;
+        this._entryNode = node;
+        this._entryChunk = chunk;
+        this._entryLane = lane;
+        this._entryItems = this._entryItems.slice(0, used);
     }
 
     private _computeActiveDepth(): number {
