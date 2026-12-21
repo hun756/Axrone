@@ -289,3 +289,71 @@ function pushSortedDescending(
 
     return sp;
 }
+
+export class QuadTree<TItem> {
+    private readonly _config: Readonly<QuadTreeConfig>;
+    private readonly _placement: PlacementPolicy;
+    private readonly _rootMinX: number;
+    private readonly _rootMinY: number;
+    private readonly _rootMaxX: number;
+    private readonly _rootMaxY: number;
+    private readonly _rootCx: number;
+    private readonly _rootCy: number;
+    private readonly _rootHx: number;
+    private readonly _rootHy: number;
+
+    private _nodeCx: Float64Array;
+    private _nodeCy: Float64Array;
+    private _nodeHx: Float64Array;
+    private _nodeHy: Float64Array;
+    private _nodeFirstChild: Int32Array;
+    private _nodeHeadChunk: Int32Array;
+    private _nodeItemCount: Int32Array;
+    private _nodeSubtreeCount: Int32Array;
+    private _nodeParent: Int32Array;
+
+    private _chunkMinX: Float64Array;
+    private _chunkMinY: Float64Array;
+    private _chunkMaxX: Float64Array;
+    private _chunkMaxY: Float64Array;
+    private _chunkEntryIndex: Int32Array;
+    private _chunkGeneration: Uint32Array;
+    private _chunkNext: Int32Array;
+    private _chunkCount: Int32Array;
+
+    private _entryGeneration: Uint32Array;
+    private _entryNode: Int32Array;
+    private _entryChunk: Int32Array;
+    private _entryLane: Int32Array;
+    private _entryItems: TItem[];
+
+    private _epoch = 1;
+    private _version = 0;
+    private _count = 0;
+    private _nodeHighWater = 1;
+    private _activeNodeCount = 1;
+    private _freeNodeBlockHead = -1;
+    private _chunkHighWater = 0;
+    private _activeChunkCount = 0;
+    private _freeChunkHead = -1;
+    private _entryHighWater = 0;
+    private _freeEntryHead = -1;
+
+    private _inMinX = 0;
+    private _inMinY = 0;
+    private _inMaxX = 0;
+    private _inMaxY = 0;
+
+    private readonly _childBounds = new Float64Array(4);
+    private readonly _splitMinX = new Float64Array(LANES_PER_CHUNK);
+    private readonly _splitMinY = new Float64Array(LANES_PER_CHUNK);
+    private readonly _splitMaxX = new Float64Array(LANES_PER_CHUNK);
+    private readonly _splitMaxY = new Float64Array(LANES_PER_CHUNK);
+    private readonly _splitEntry = new Int32Array(LANES_PER_CHUNK);
+    private readonly _splitGeneration = new Uint32Array(LANES_PER_CHUNK);
+    private readonly _searchStackIndex = new Int32Array(NODE_STACK_CAPACITY);
+    private readonly _searchStackMetric = new Float64Array(NODE_STACK_CAPACITY);
+    private readonly _candidateIndex = new Int32Array(4);
+    private readonly _candidateMetric = new Float64Array(4);
+
+}
