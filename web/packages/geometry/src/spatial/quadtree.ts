@@ -422,6 +422,30 @@ export class QuadTree<TItem> {
         this._initRootNode();
     }
 
+    public get size(): number {
+        return this._count;
+    }
+
+    public get config(): Readonly<QuadTreeConfig> {
+        return this._config;
+    }
+
+    public get bounds(): IBounds2D {
+        return {
+            min: { x: this._rootMinX, y: this._rootMinY },
+            max: { x: this._rootMaxX, y: this._rootMaxY },
+        };
+    }
+
+    public get stats(): INodeStats {
+        return {
+            nodeCount: this._activeNodeCount,
+            itemCount: this._count,
+            depth: this._computeActiveDepth(),
+            memoryUsage: this._memoryUsage(),
+        };
+    }
+
     private _containsRoot(minX: number, minY: number, maxX: number, maxY: number): boolean {
         return (
             minX >= this._rootMinX &&
@@ -539,4 +563,48 @@ export class QuadTree<TItem> {
         this._activeNodeCount = 1;
     }
 
+    private _computeActiveDepth(): number {
+        return this._nodeDepth(0);
+    }
+
+    private _nodeDepth(nodeIdx: number): number {
+        const firstChild = this._nodeFirstChild[nodeIdx];
+        if (firstChild < 0) {
+            return 0;
+        }
+        let best = 0;
+        for (let offset = 0; offset < 4; offset++) {
+            const depth = 1 + this._nodeDepth(firstChild + offset);
+            if (depth > best) {
+                best = depth;
+            }
+        }
+        return best;
+    }
+
+    private _memoryUsage(): number {
+        return (
+            this._nodeCx.byteLength +
+            this._nodeCy.byteLength +
+            this._nodeHx.byteLength +
+            this._nodeHy.byteLength +
+            this._nodeFirstChild.byteLength +
+            this._nodeHeadChunk.byteLength +
+            this._nodeItemCount.byteLength +
+            this._nodeSubtreeCount.byteLength +
+            this._nodeParent.byteLength +
+            this._chunkMinX.byteLength +
+            this._chunkMinY.byteLength +
+            this._chunkMaxX.byteLength +
+            this._chunkMaxY.byteLength +
+            this._chunkEntryIndex.byteLength +
+            this._chunkGeneration.byteLength +
+            this._chunkNext.byteLength +
+            this._chunkCount.byteLength +
+            this._entryGeneration.byteLength +
+            this._entryNode.byteLength +
+            this._entryChunk.byteLength +
+            this._entryLane.byteLength
+        );
+    }
 }
