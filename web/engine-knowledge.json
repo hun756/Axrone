@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-15T18:59:32.956Z",
+  "generatedAt": "2026-12-21T12:19:40.713Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -2050,6 +2050,7 @@
         "CameraSerializationError",
         "CameraValidationError",
         "DEFAULT_PRIMITIVE_CONFIG",
+        "DEFAULT_QUAD_TREE_CONFIG",
         "DEFAULT_SPATIAL_CONFIG",
         "FrustumCuller",
         "GLAttributeType",
@@ -2060,6 +2061,7 @@
         "SpatialConfigError",
         "SpatialError",
         "SpatialItemError",
+        "SpatialMutationError",
         "VERTEX_ATTRIBUTES",
         "createBoundingAabb",
         "createBoundingSphere",
@@ -2150,6 +2152,14 @@
         "MatrixLike",
         "OverflowStrategy",
         "PointFrustumClassification",
+        "QuadHandle",
+        "QuadNearestHit",
+        "QuadRayVisitor",
+        "QuadRaycastHit",
+        "QuadTreeConfig",
+        "QuadTreeHit",
+        "QuadTreePlacement",
+        "QuadVisitor",
         "Radians",
         "ResolvedCameraPose",
         "SpatialItemId",
@@ -21057,6 +21067,11 @@
       "kind": "const"
     },
     {
+      "name": "DEFAULT_QUAD_TREE_CONFIG",
+      "package": "@axrone/geometry",
+      "kind": "const"
+    },
+    {
       "name": "DEFAULT_SCENE_2D_BUILT_IN_COMPONENTS",
       "package": "@axrone/scene-runtime",
       "kind": "unknown"
@@ -32942,6 +32957,26 @@
       "kind": "type"
     },
     {
+      "name": "QuadHandle",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
+      "name": "QuadNearestHit",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
+      "name": "QuadRaycastHit",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
+      "name": "QuadRayVisitor",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
       "name": "QuadRenderCommand",
       "package": "@axrone/ui",
       "kind": "unknown"
@@ -32950,6 +32985,26 @@
       "name": "QuadTree",
       "package": "@axrone/geometry",
       "kind": "class"
+    },
+    {
+      "name": "QuadTreeConfig",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
+      "name": "QuadTreeHit",
+      "package": "@axrone/geometry",
+      "kind": "interface"
+    },
+    {
+      "name": "QuadTreePlacement",
+      "package": "@axrone/geometry",
+      "kind": "type"
+    },
+    {
+      "name": "QuadVisitor",
+      "package": "@axrone/geometry",
+      "kind": "interface"
     },
     {
       "name": "Quat",
@@ -41030,6 +41085,11 @@
       "name": "SpatialItemId",
       "package": "@axrone/geometry",
       "kind": "type"
+    },
+    {
+      "name": "SpatialMutationError",
+      "package": "@axrone/geometry",
+      "kind": "class"
     },
     {
       "name": "SpatialOctree",
@@ -49921,6 +49981,12 @@
       "package": "@axrone/tilemap"
     },
     {
+      "name": "DEFAULT_QUAD_TREE_CONFIG",
+      "kind": "const",
+      "code": "declare const DEFAULT_QUAD_TREE_CONFIG: Readonly<QuadTreeConfig>;",
+      "package": "@axrone/geometry"
+    },
+    {
       "name": "DEFAULT_SCENE_2D_BUILT_IN_COMPONENTS",
       "kind": "const",
       "code": "declare const DEFAULT_SCENE_2D_BUILT_IN_COMPONENTS: readonly (keyof SceneBuiltInRegistry)[];",
@@ -55245,7 +55311,7 @@
     {
       "name": "QuadTree",
       "kind": "class",
-      "code": "declare class QuadTree<TItem> implements ISpatialPartitioning2D<TItem> { constructor(bounds: readonly [IVec2Like, IVec2Like], config?: Partial<ISpatialConfig>); get size(): number; get stats(): INodeStats; get config(): Readonly<ISpatialConfig>; insert(bounds: readonly [IVec2Like, IVec2Like], item:…",
+      "code": "declare class QuadTree<TItem> { constructor(bounds: readonly [IVec2Like, IVec2Like], config?: Partial<QuadTreeConfig>); get size(): number; get config(): Readonly<QuadTreeConfig>; get bounds(): IBounds2D; get stats(): INodeStats; insert(bounds: readonly [IVec2Like, IVec2Like], item: TItem): QuadHan…",
       "package": "@axrone/geometry"
     },
     {
@@ -57742,6 +57808,12 @@
       "name": "SpatialItemError",
       "kind": "class",
       "code": "declare class SpatialItemError extends SpatialError { constructor(message: string, context?: Record<string, unknown>); … }",
+      "package": "@axrone/geometry"
+    },
+    {
+      "name": "SpatialMutationError",
+      "kind": "class",
+      "code": "declare class SpatialMutationError extends SpatialError { constructor(message: string, context?: Record<string, unknown>); … }",
       "package": "@axrone/geometry"
     },
     {
