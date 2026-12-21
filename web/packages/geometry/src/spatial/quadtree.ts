@@ -446,6 +446,103 @@ export class QuadTree<TItem> {
         };
     }
 
+    private _splitNode(nodeIdx: number): void {
+        this._ensureNodeCapacity(this._nodeHighWater + 4);
+        const firstChild = this._allocateNodeBlock();
+        const cx = this._nodeCx[nodeIdx];
+        const cy = this._nodeCy[nodeIdx];
+        const hx = this._nodeHx[nodeIdx];
+        const hy = this._nodeHy[nodeIdx];
+        const chx = hx * 0.5;
+        const chy = hy * 0.5;
+        const oldHeadChunk = this._nodeHeadChunk[nodeIdx];
+
+        for (let offset = 0; offset < 4; offset++) {
+            const childIdx = firstChild + offset;
+            this._nodeFirstChild[childIdx] = -1;
+            this._nodeHeadChunk[childIdx] = -1;
+            this._nodeCx[childIdx] = (offset & 1) !== 0 ? cx + chx : cx - chx;
+            this._nodeCy[childIdx] = (offset & 2) !== 0 ? cy + chy : cy - chy;
+            this._nodeHx[childIdx] = chx;
+            this._nodeHy[childIdx] = chy;
+            this._nodeItemCount[childIdx] = 0;
+            this._nodeSubtreeCount[childIdx] = 0;
+            this._nodeParent[childIdx] = nodeIdx;
+        }
+
+        this._nodeHeadChunk[nodeIdx] = -1;
+        this._nodeItemCount[nodeIdx] = 0;
+        this._nodeFirstChild[nodeIdx] = firstChild;
+
+        const scratchMinX = this._splitMinX;
+        const scratchMinY = this._splitMinY;
+        const scratchMaxX = this._splitMaxX;
+        const scratchMaxY = this._splitMaxY;
+        const scratchEntry = this._splitEntry;
+        const scratchGeneration = this._splitGeneration;
+
+        let chunkIdx = oldHeadChunk;
+        while (chunkIdx >= 0) {
+            const count = this._chunkCount[chunkIdx];
+            const base = chunkIdx << LANES_SHIFT;
+            for (let lane = 0; lane < count; lane++) {
+                scratchMinX[lane] = this._chunkMinX[base + lane];
+                scratchMinY[lane] = this._chunkMinY[base + lane];
+                scratchMaxX[lane] = this._chunkMaxX[base + lane];
+                scratchMaxY[lane] = this._chunkMaxY[base + lane];
+                scratchEntry[lane] = this._chunkEntryIndex[base + lane];
+                scratchGeneration[lane] = this._chunkGeneration[base + lane];
+            }
+            const nextChunk = this._chunkNext[chunkIdx];
+            this._releaseChunk(chunkIdx);
+
+            for (let lane = 0; lane < count; lane++) {
+                const minX = scratchMinX[lane];
+                const minY = scratchMinY[lane];
+                const maxX = scratchMaxX[lane];
+                const maxY = scratchMaxY[lane];
+                const childOffset = this._placement.selectChild(
+                    cx,
+                    cy,
+                    hx,
+                    hy,
+                    minX,
+                    minY,
+                    maxX,
+                    maxY
+                );
+                const targetIdx = childOffset >= 0 ? firstChild + childOffset : nodeIdx;
+                this._insertIntoNodeChunk(
+                    targetIdx,
+                    scratchEntry[lane],
+                    scratchGeneration[lane],
+                    minX,
+                    minY,
+                    maxX,
+                    maxY
+                );
+                this._nodeItemCount[targetIdx]++;
+                if (targetIdx !== nodeIdx) {
+                    this._nodeSubtreeCount[targetIdx]++;
+                }
+            }
+            chunkIdx = nextChunk;
+        }
+    }
+
+    private _allocateNodeBlock(): number {
+        const freeHead = this._freeNodeBlockHead;
+        if (freeHead >= 0) {
+            this._freeNodeBlockHead = this._nodeFirstChild[freeHead];
+            this._activeNodeCount += 4;
+            return freeHead;
+        }
+        const block = this._nodeHighWater;
+        this._nodeHighWater = block + 4;
+        this._activeNodeCount += 4;
+        return block;
+    }
+
     private _insertIntoNodeChunk(
         nodeIdx: number,
         entryIdx: number,
