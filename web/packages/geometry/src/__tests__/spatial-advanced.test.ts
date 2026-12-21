@@ -143,6 +143,30 @@ describe('QuadTree – advanced', () => {
             expect(qt.stats.depth).toBe(0);
         });
 
+        it('keeps nodes when merge is disabled', () => {
+            const qt = new QuadTree<string>(qtBounds, {
+                maxLeafItems: 4,
+                maxDepth: 8,
+                mergeThreshold: 0,
+                mergeOnRemove: false,
+            });
+            const handles = [
+                qt.insert(box(-30, -30, -25, -25), 'sw1'),
+                qt.insert(box(25, -30, 30, -25), 'se'),
+                qt.insert(box(-30, 25, -25, 30), 'nw'),
+                qt.insert(box(25, 25, 30, 30), 'ne'),
+                qt.insert(box(-40, -40, -35, -35), 'sw2'),
+            ];
+
+            expect(qt.stats.nodeCount).toBeGreaterThan(1);
+            for (const h of handles) {
+                expect(qt.remove(h)).toBe(true);
+            }
+
+            expect(qt.stats.nodeCount).toBeGreaterThan(1);
+            expect(qt.stats.itemCount).toBe(0);
+            expect(qt.insert(box(0, 0, 1, 1), 'again').epoch).toBeGreaterThan(0);
+        });
     });
 
     describe('update', () => {
