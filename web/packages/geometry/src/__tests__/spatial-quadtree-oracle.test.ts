@@ -362,4 +362,11 @@ describe('QuadTree oracle', () => {
         verifyQueries(tree, items, rnd, 10, true);
     });
 
+    it('straddling-heavy scene matches brute force', () => {
+        const items = makeItems(128, 0xdeadbeef, 12, 2);
+        const tree = buildTree(items, TIGHT_FINE);
+        const rnd = mulberry32(0x3333);
+        verifyQueries(tree, items, rnd, 14, true);
+    });
+
 });
