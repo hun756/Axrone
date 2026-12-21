@@ -1011,6 +1011,149 @@ export class QuadTree<TItem> {
         );
     }
 
+    public findNearest(target: IVec2Like): QuadNearestHit<TItem> | null {
+        if (
+            target === null ||
+            target === undefined ||
+            !Number.isFinite(target.x) ||
+            !Number.isFinite(target.y)
+        ) {
+            throw new SpatialBoundsError('Nearest query requires a finite target', { target });
+        }
+        if (this._count === 0) {
+            return null;
+        }
+
+        const px = target.x;
+        const py = target.y;
+        const stackIndex = this._searchStackIndex;
+        const stackMetric = this._searchStackMetric;
+        const candidateIndex = this._candidateIndex;
+        const candidateMetric = this._candidateMetric;
+        let sp = 0;
+        stackIndex[sp] = 0;
+        stackMetric[sp] = 0;
+        sp++;
+
+        let bestDistSq = Number.POSITIVE_INFINITY;
+        let found = false;
+        let bestHandle: QuadHandle | null = null;
+        let bestItem: TItem | undefined;
+        let bestMinX = 0;
+        let bestMinY = 0;
+        let bestMaxX = 0;
+        let bestMaxY = 0;
+
+        while (sp > 0) {
+            sp--;
+            const metric = stackMetric[sp];
+            if (found ? metric >= bestDistSq : metric > bestDistSq) {
+                continue;
+            }
+            const nodeIdx = stackIndex[sp];
+            let chunkIdx = this._nodeHeadChunk[nodeIdx];
+            while (chunkIdx >= 0) {
+                const count = this._chunkCount[chunkIdx];
+                const base = chunkIdx << LANES_SHIFT;
+                for (let lane = 0; lane < count; lane++) {
+                    const i = base + lane;
+                    const minX = this._chunkMinX[i];
+                    const minY = this._chunkMinY[i];
+                    const maxX = this._chunkMaxX[i];
+                    const maxY = this._chunkMaxY[i];
+                    const d = pointToAabbDistanceSq(px, py, minX, minY, maxX, maxY);
+                    if (!found || d < bestDistSq) {
+                        const entryIdx = this._chunkEntryIndex[i];
+                        found = true;
+                        bestDistSq = d;
+                        bestHandle = {
+                            index: entryIdx,
+                            generation: this._chunkGeneration[i],
+                            epoch: this._epoch,
+                        };
+                        bestItem = this._entryItems[entryIdx];
+                        bestMinX = minX;
+                        bestMinY = minY;
+                        bestMaxX = maxX;
+                        bestMaxY = maxY;
+                        if (d === 0) {
+                            return {
+                                handle: bestHandle,
+                                bounds: {
+                                    min: { x: minX, y: minY },
+                                    max: { x: maxX, y: maxY },
+                                },
+                                item: bestItem as TItem,
+                                distanceSquared: 0,
+                            };
+                        }
+                    }
+                }
+                chunkIdx = this._chunkNext[chunkIdx];
+            }
+
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                continue;
+            }
+            const nodeCx = this._nodeCx[nodeIdx];
+            const nodeCy = this._nodeCy[nodeIdx];
+            const nodeHx = this._nodeHx[nodeIdx];
+            const nodeHy = this._nodeHy[nodeIdx];
+            let candidateCount = 0;
+            for (let offset = 0; offset < 4; offset++) {
+                const childIdx = firstChild + offset;
+                if (this._nodeSubtreeCount[childIdx] <= 0) {
+                    continue;
+                }
+                this._placement.getChildBounds(
+                    this._childBounds,
+                    nodeCx,
+                    nodeCy,
+                    nodeHx,
+                    nodeHy,
+                    offset
+                );
+                const d = pointToAabbDistanceSq(
+                    px,
+                    py,
+                    this._childBounds[0],
+                    this._childBounds[1],
+                    this._childBounds[2],
+                    this._childBounds[3]
+                );
+                if (found ? d < bestDistSq : d <= bestDistSq) {
+                    candidateIndex[candidateCount] = childIdx;
+                    candidateMetric[candidateCount] = d;
+                    candidateCount++;
+                }
+            }
+            if (candidateCount > 0) {
+                sp = pushSortedDescending(
+                    stackIndex,
+                    stackMetric,
+                    sp,
+                    candidateIndex,
+                    candidateMetric,
+                    candidateCount
+                );
+            }
+        }
+
+        if (!found || bestHandle === null) {
+            return null;
+        }
+        return {
+            handle: bestHandle,
+            bounds: {
+                min: { x: bestMinX, y: bestMinY },
+                max: { x: bestMaxX, y: bestMaxY },
+            },
+            item: bestItem as TItem,
+            distanceSquared: bestDistSq,
+        };
+    }
+
     public enumerateOverlaps(
         bounds: readonly [IVec2Like, IVec2Like]
     ): Generator<QuadTreeHit<TItem>> {
