@@ -26,6 +26,45 @@ describe('Spatial Data Structures', () => {
             expect(quadTree.tryGetItem(handle)).toBe('test-item');
         });
 
+        it('should query items and return copied bounds', () => {
+            const quadTree = new QuadTree<string>(bounds);
+
+            quadTree.insert(
+                [
+                    { x: 10, y: 10 },
+                    { x: 20, y: 20 },
+                ],
+                'item1'
+            );
+            quadTree.insert(
+                [
+                    { x: 30, y: 30 },
+                    { x: 40, y: 40 },
+                ],
+                'item2'
+            );
+            quadTree.insert(
+                [
+                    { x: 80, y: 80 },
+                    { x: 90, y: 90 },
+                ],
+                'item3'
+            );
+
+            const results = quadTree.query([
+                { x: 15, y: 15 },
+                { x: 35, y: 35 },
+            ]);
+
+            expect(results.length).toBe(2);
+            expect(results.map((r) => r.item)).toContain('item1');
+            expect(results.map((r) => r.item)).toContain('item2');
+
+            const hit = results.find((r) => r.item === 'item1')!;
+            (hit.bounds.min as { x: number }).x = 1000;
+            expect(quadTree.query([{ x: 15, y: 15 }, { x: 16, y: 16 }]).length).toBe(1);
+        });
+
     });
 
     describe('Octree', () => {
