@@ -224,3 +224,29 @@ const loosePlacement: PlacementPolicy = {
         );
     },
 };
+
+function firstChildOffset(mask: number): number {
+    if ((mask & 1) !== 0) {
+        return 0;
+    }
+    if ((mask & 2) !== 0) {
+        return 1;
+    }
+    if ((mask & 4) !== 0) {
+        return 2;
+    }
+    return 3;
+}
+
+function pointToAabbDistanceSq(
+    px: number,
+    py: number,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+): number {
+    const dx = px < minX ? minX - px : px > maxX ? px - maxX : 0;
+    const dy = py < minY ? minY - py : py > maxY ? py - maxY : 0;
+    return dx * dx + dy * dy;
+}
