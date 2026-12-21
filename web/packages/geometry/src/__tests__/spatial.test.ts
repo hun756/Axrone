@@ -106,6 +106,11 @@ describe('Spatial Data Structures', () => {
             expect(quadTree.size).toBe(1);
         });
 
+        it('should expose default configuration explicitly', () => {
+            const quadTree = new QuadTree<string>(bounds);
+            expect(quadTree.config).toEqual(DEFAULT_QUAD_TREE_CONFIG);
+            expect(quadTree.bounds).toEqual({ min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+        });
     });
 
     describe('Octree', () => {
