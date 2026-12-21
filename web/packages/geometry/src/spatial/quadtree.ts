@@ -580,6 +580,30 @@ export class QuadTree<TItem> {
         return true;
     }
 
+    public isAlive(handle: QuadHandle): boolean {
+        return this._resolveLiveEntry(handle) >= 0;
+    }
+
+    public tryGetBounds(handle: QuadHandle): IBounds2D | null {
+        const entryIdx = this._resolveLiveEntry(handle);
+        if (entryIdx < 0) {
+            return null;
+        }
+        const base = (this._entryChunk[entryIdx] << LANES_SHIFT) + this._entryLane[entryIdx];
+        return {
+            min: { x: this._chunkMinX[base], y: this._chunkMinY[base] },
+            max: { x: this._chunkMaxX[base], y: this._chunkMaxY[base] },
+        };
+    }
+
+    public tryGetItem(handle: QuadHandle): TItem | undefined {
+        const entryIdx = this._resolveLiveEntry(handle);
+        if (entryIdx < 0) {
+            return undefined;
+        }
+        return this._entryItems[entryIdx];
+    }
+
     private _insertContained(
         minX: number,
         minY: number,
