@@ -530,4 +530,20 @@ describe('QuadTree oracle', () => {
         expect(below.length).toBe(0);
     });
 
+    it('rejects invalid query inputs without mutating the tree', () => {
+        const tree = buildTree(makeItems(16, 42, 8), TIGHT_FINE);
+        const before = tree.size;
+        expect(() => tree.query(boxOf(Number.NaN, 0, 1, 1))).toThrow(SpatialBoundsError);
+        expect(() => tree.queryCircle(0, 0, -1, { visit: () => true })).toThrow(
+            SpatialBoundsError
+        );
+        expect(() => tree.raycast({ x: 0, y: 0 }, { x: 0, y: 0 })).toThrow();
+        expect(() => tree.findNearest({ x: Number.POSITIVE_INFINITY, y: 0 })).toThrow();
+        expect(tree.size).toBe(before);
+
+        const iter = tree.enumerateOverlaps(WORLD);
+        expect(iter.next().done).toBe(false);
+        tree.tryUpdateValue(tree.enumerateOverlaps(WORLD).next().value!.handle, 999);
+        expect(() => iter.next()).toThrow(SpatialMutationError);
+    });
 });
