@@ -446,6 +446,99 @@ export class QuadTree<TItem> {
         };
     }
 
+    private _insertIntoNodeChunk(
+        nodeIdx: number,
+        entryIdx: number,
+        generation: number,
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number
+    ): void {
+        const head = this._nodeHeadChunk[nodeIdx];
+        let chunkIdx: number;
+        let lane: number;
+        if (head < 0 || this._chunkCount[head] === LANES_PER_CHUNK) {
+            this._ensureChunkCapacity(this._chunkHighWater + 1);
+            const freeChunk = this._freeChunkHead;
+            if (freeChunk >= 0) {
+                this._freeChunkHead = this._chunkNext[freeChunk];
+                chunkIdx = freeChunk;
+            } else {
+                chunkIdx = this._chunkHighWater;
+                this._chunkHighWater = chunkIdx + 1;
+            }
+            this._activeChunkCount++;
+            lane = 0;
+            const base = chunkIdx << LANES_SHIFT;
+            this._chunkMinX[base] = minX;
+            this._chunkMinY[base] = minY;
+            this._chunkMaxX[base] = maxX;
+            this._chunkMaxY[base] = maxY;
+            this._chunkEntryIndex[base] = entryIdx;
+            this._chunkGeneration[base] = generation;
+            this._entryNode[entryIdx] = nodeIdx;
+            this._entryChunk[entryIdx] = chunkIdx;
+            this._entryLane[entryIdx] = lane;
+            this._chunkNext[chunkIdx] = this._nodeHeadChunk[nodeIdx];
+            this._chunkCount[chunkIdx] = 1;
+            this._nodeHeadChunk[nodeIdx] = chunkIdx;
+            return;
+        }
+
+        chunkIdx = head;
+        lane = this._chunkCount[head];
+        const base = (chunkIdx << LANES_SHIFT) + lane;
+        this._chunkMinX[base] = minX;
+        this._chunkMinY[base] = minY;
+        this._chunkMaxX[base] = maxX;
+        this._chunkMaxY[base] = maxY;
+        this._chunkEntryIndex[base] = entryIdx;
+        this._chunkGeneration[base] = generation;
+        this._entryNode[entryIdx] = nodeIdx;
+        this._entryChunk[entryIdx] = chunkIdx;
+        this._entryLane[entryIdx] = lane;
+        this._chunkCount[head] = lane + 1;
+    }
+
+    private _releaseChunk(chunkIdx: number): void {
+        this._chunkCount[chunkIdx] = 0;
+        this._chunkNext[chunkIdx] = this._freeChunkHead;
+        this._freeChunkHead = chunkIdx;
+        this._activeChunkCount--;
+    }
+
+    private _detachEntryFromNode(entryIdx: number): number {
+        const nodeIdx = this._entryNode[entryIdx];
+        const chunkIdx = this._entryChunk[entryIdx];
+        const lane = this._entryLane[entryIdx];
+        const headChunk = this._nodeHeadChunk[nodeIdx];
+        const lastLane = this._chunkCount[headChunk] - 1;
+        if (chunkIdx !== headChunk || lane !== lastLane) {
+            const src = (headChunk << LANES_SHIFT) + lastLane;
+            const dst = (chunkIdx << LANES_SHIFT) + lane;
+            this._chunkMinX[dst] = this._chunkMinX[src];
+            this._chunkMinY[dst] = this._chunkMinY[src];
+            this._chunkMaxX[dst] = this._chunkMaxX[src];
+            this._chunkMaxY[dst] = this._chunkMaxY[src];
+            this._chunkEntryIndex[dst] = this._chunkEntryIndex[src];
+            this._chunkGeneration[dst] = this._chunkGeneration[src];
+            const movedEntryIdx = this._chunkEntryIndex[src];
+            this._entryChunk[movedEntryIdx] = chunkIdx;
+            this._entryLane[movedEntryIdx] = lane;
+        }
+        this._chunkCount[headChunk] = lastLane;
+        if (lastLane === 0) {
+            this._nodeHeadChunk[nodeIdx] = this._chunkNext[headChunk];
+            this._releaseChunk(headChunk);
+        }
+        this._nodeItemCount[nodeIdx]--;
+        for (let cur = nodeIdx; cur >= 0; cur = this._nodeParent[cur]) {
+            this._nodeSubtreeCount[cur]--;
+        }
+        return nodeIdx;
+    }
+
     private _resolveLiveEntry(handle: QuadHandle | null | undefined): number {
         if (!handle) {
             return -1;
