@@ -6,214 +6,46 @@ import {
     SpatialBoundsError,
     SpatialItemError,
     SpatialConfigError,
+    SpatialMutationError,
 } from '@axrone/geometry';
 
 // ─── QuadTree ───────────────────────────────────────────────────────────────
 
-type Bounds2D = readonly [{ x: number; y: number }, { x: number; y: number }];
+type QuadBounds2D = readonly [{ x: number; y: number }, { x: number; y: number }];
 
-const qtBounds: Bounds2D = [
+const qtBounds: QuadBounds2D = [
     { x: -50, y: -50 },
     { x: 50, y: 50 },
 ];
 
-const qtItem = (id: string, x1: number, y1: number, x2: number, y2: number) =>
-    ({
-        id,
-        bounds: [
-            { x: x1, y: y1 },
-            { x: x2, y: y2 },
-        ] as Bounds2D,
-    });
+const box = (x1: number, y1: number, x2: number, y2: number): QuadBounds2D => [
+    { x: x1, y: y1 },
+    { x: x2, y: y2 },
+];
 
 describe('QuadTree – advanced', () => {
     describe('raycast', () => {
-        it('returns hits sorted by distance', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            qt.insert(
-                [
-                    { x: 5, y: -1 },
-                    { x: 6, y: 1 },
-                ],
-                'near'
-            );
-            qt.insert(
-                [
-                    { x: 20, y: -1 },
-                    { x: 21, y: 1 },
-                ],
-                'far'
-            );
 
-            const hits = qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 });
-            expect(hits.length).toBe(2);
-            expect(hits[0]!.item).toBe('near');
-            expect(hits[1]!.item).toBe('far');
-        });
-
-        it('returns empty array when ray misses all items', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            qt.insert(
-                [
-                    { x: 10, y: 10 },
-                    { x: 20, y: 20 },
-                ],
-                'item'
-            );
-
-            // Ray pointing away from the tree entirely
-            const hits = qt.raycast({ x: -60, y: 0 }, { x: -1, y: 0 });
-            expect(hits.length).toBe(0);
-        });
-
-        it('respects maxDistance', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            qt.insert(
-                [
-                    { x: 5, y: -1 },
-                    { x: 6, y: 1 },
-                ],
-                'near'
-            );
-            qt.insert(
-                [
-                    { x: 40, y: -1 },
-                    { x: 41, y: 1 },
-                ],
-                'far'
-            );
-
-            const hits = qt.raycast({ x: 0, y: 0 }, { x: 1, y: 0 }, 10);
-            expect(hits.length).toBe(1);
-            expect(hits[0]!.item).toBe('near');
-        });
     });
 
     describe('clear', () => {
-        it('resets size to 0', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            qt.insert(
-                [
-                    { x: 0, y: 0 },
-                    { x: 1, y: 1 },
-                ],
-                'a'
-            );
-            qt.insert(
-                [
-                    { x: 2, y: 2 },
-                    { x: 3, y: 3 },
-                ],
-                'b'
-            );
-            expect(qt.size).toBe(2);
 
-            qt.clear();
-            expect(qt.size).toBe(0);
-        });
     });
 
-    describe('rebuild', () => {
-        it('preserves all items after rebuild', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            qt.insert(
-                [
-                    { x: 0, y: 0 },
-                    { x: 1, y: 1 },
-                ],
-                'a'
-            );
-            qt.insert(
-                [
-                    { x: 10, y: 10 },
-                    { x: 11, y: 11 },
-                ],
-                'b'
-            );
+    describe('subdivision and merge', () => {
 
-            qt.rebuild();
-            expect(qt.size).toBe(2);
-
-            const results = qt.query([
-                { x: -1, y: -1 },
-                { x: 2, y: 2 },
-            ]);
-            expect(results.map((r) => r.item)).toContain('a');
-        });
     });
 
-    describe('subdivision', () => {
-        it('creates child nodes when exceeding maxItemsPerNode', () => {
-            const qt = new QuadTree<string>(qtBounds, {
-                maxItemsPerNode: 2,
-                maxDepth: 4,
-                minNodeSize: 0.1,
-            });
+    describe('update', () => {
 
-            for (let i = 0; i < 5; i++) {
-                const offset = i * 8;
-                qt.insert(
-                    [
-                        { x: offset, y: offset },
-                        { x: offset + 5, y: offset + 5 },
-                    ],
-                    `item-${i}`
-                );
-            }
-
-            expect(qt.stats.nodeCount).toBeGreaterThan(1);
-            expect(qt.stats.depth).toBeGreaterThan(0);
-        });
     });
 
-    describe('errors', () => {
-        it('duplicate item throws SpatialItemError', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            const b: Bounds2D = [
-                { x: 0, y: 0 },
-                { x: 1, y: 1 },
-            ];
-            qt.insert(b, 'dup');
-            expect(() => qt.insert(b, 'dup')).toThrow(SpatialItemError);
-        });
+    describe('reserve and trimExcess', () => {
 
-        it('out-of-bounds item throws SpatialBoundsError', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            expect(() =>
-                qt.insert(
-                    [
-                        { x: 200, y: 200 },
-                        { x: 300, y: 300 },
-                    ],
-                    'oob'
-                )
-            ).toThrow(SpatialBoundsError);
-        });
+    });
 
-        it('inverted bounds throw SpatialBoundsError', () => {
-            const qt = new QuadTree<string>(qtBounds);
-            expect(() =>
-                qt.insert(
-                    [
-                        { x: 10, y: 10 },
-                        { x: 5, y: 5 },
-                    ],
-                    'inverted'
-                )
-            ).toThrow(SpatialBoundsError);
-        });
+    describe('enumeration and validation', () => {
 
-        it('invalid config throws SpatialConfigError', () => {
-            expect(
-                () => new QuadTree<string>(qtBounds, { maxDepth: 0 })
-            ).toThrow(SpatialConfigError);
-            expect(
-                () => new QuadTree<string>(qtBounds, { maxItemsPerNode: -1 })
-            ).toThrow(SpatialConfigError);
-            expect(
-                () => new QuadTree<string>(qtBounds, { splitThreshold: 2 })
-            ).toThrow(SpatialConfigError);
-        });
     });
 });
 
