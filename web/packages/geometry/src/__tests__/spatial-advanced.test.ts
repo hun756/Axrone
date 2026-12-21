@@ -104,6 +104,21 @@ describe('QuadTree – advanced', () => {
     });
 
     describe('subdivision and merge', () => {
+        it('keeps straddling entries after subdivision', () => {
+            const qt = new QuadTree<number>(box(0, 0, 1, 1), {
+                maxLeafItems: 2,
+                maxDepth: 4,
+                mergeThreshold: 1,
+            });
+            qt.insert(box(0.4, 0.4, 0.6, 0.6), 0);
+            for (let i = 0; i < 10; i++) {
+                const p = 0.02 + i * 0.002;
+                qt.insert(box(p, p, p + 0.001, p + 0.001), 1 + i);
+            }
+
+            expect(qt.stats.nodeCount).toBeGreaterThan(1);
+            expect(qt.query(box(0.55, 0.55, 0.7, 0.7)).map((h) => h.item)).toEqual([0]);
+        });
 
     });
 
