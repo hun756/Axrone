@@ -85,6 +85,27 @@ describe('Spatial Data Structures', () => {
             expect(quadTree.remove(handle)).toBe(false);
         });
 
+        it('should provide real statistics', () => {
+            const quadTree = new QuadTree<string>(bounds);
+
+            expect(quadTree.stats.nodeCount).toBe(1);
+            expect(quadTree.stats.itemCount).toBe(0);
+            expect(quadTree.stats.depth).toBe(0);
+            expect(quadTree.stats.memoryUsage).toBeGreaterThan(0);
+
+            const before = quadTree.stats.memoryUsage;
+            quadTree.insert(
+                [
+                    { x: 1, y: 1 },
+                    { x: 2, y: 2 },
+                ],
+                'a'
+            );
+            expect(quadTree.stats.itemCount).toBe(1);
+            expect(quadTree.stats.memoryUsage).toBeGreaterThanOrEqual(before);
+            expect(quadTree.size).toBe(1);
+        });
+
     });
 
     describe('Octree', () => {
