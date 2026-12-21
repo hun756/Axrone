@@ -125,6 +125,16 @@ interface PlacementPolicy {
     ): void;
 }
 
+interface RayData {
+    readonly ox: number;
+    readonly oy: number;
+    readonly dx: number;
+    readonly dy: number;
+    readonly invDx: number;
+    readonly invDy: number;
+    readonly maxDistance: number;
+}
+
 const LANES_PER_CHUNK = 8;
 const LANES_SHIFT = 3;
 const NODE_STACK_CAPACITY = 128;
@@ -835,6 +845,172 @@ export class QuadTree<TItem> {
         return matched;
     }
 
+    public queryRaycast(
+        origin: IVec2Like,
+        direction: IVec2Like,
+        maxDistance: number,
+        visitor: QuadRayVisitor<TItem>
+    ): number {
+        const ray = this._prepareRay(origin, direction, maxDistance);
+        return this._visitRay(ray, visitor);
+    }
+
+    public raycast(
+        origin: IVec2Like,
+        direction: IVec2Like,
+        maxDistance: number = Number.POSITIVE_INFINITY
+    ): QuadRaycastHit<TItem>[] {
+        const ray = this._prepareRay(origin, direction, maxDistance);
+        const hits: QuadRaycastHit<TItem>[] = [];
+        this._visitRay(ray, {
+            visit: (handle, minX, minY, maxX, maxY, item, distance) => {
+                hits.push(
+                    this._makeRaycastHit(handle, item, ray, distance, minX, minY, maxX, maxY)
+                );
+                return true;
+            },
+        });
+        hits.sort((a, b) => a.distance - b.distance);
+        return hits;
+    }
+
+    public raycastFirst(
+        origin: IVec2Like,
+        direction: IVec2Like,
+        maxDistance: number = Number.POSITIVE_INFINITY
+    ): QuadRaycastHit<TItem> | null {
+        const ray = this._prepareRay(origin, direction, maxDistance);
+
+        const stackIndex = this._searchStackIndex;
+        const stackMetric = this._searchStackMetric;
+        const candidateIndex = this._candidateIndex;
+        const candidateMetric = this._candidateMetric;
+        let sp = 0;
+        stackIndex[sp] = 0;
+        stackMetric[sp] = 0;
+        sp++;
+
+        let bestT = ray.maxDistance;
+        let found = false;
+        let bestHandle: QuadHandle | null = null;
+        let bestItem: TItem | undefined;
+        let bestMinX = 0;
+        let bestMinY = 0;
+        let bestMaxX = 0;
+        let bestMaxY = 0;
+
+        while (sp > 0) {
+            sp--;
+            const metric = stackMetric[sp];
+            if (found ? metric >= bestT : metric > bestT) {
+                continue;
+            }
+            const nodeIdx = stackIndex[sp];
+            let chunkIdx = this._nodeHeadChunk[nodeIdx];
+            while (chunkIdx >= 0) {
+                const count = this._chunkCount[chunkIdx];
+                const base = chunkIdx << LANES_SHIFT;
+                for (let lane = 0; lane < count; lane++) {
+                    const i = base + lane;
+                    const minX = this._chunkMinX[i];
+                    const minY = this._chunkMinY[i];
+                    const maxX = this._chunkMaxX[i];
+                    const maxY = this._chunkMaxY[i];
+                    const t = this._rayAabb(ray, bestT, minX, minY, maxX, maxY);
+                    if (t >= 0 && (!found || t < bestT)) {
+                        const entryIdx = this._chunkEntryIndex[i];
+                        found = true;
+                        bestT = t;
+                        bestHandle = {
+                            index: entryIdx,
+                            generation: this._chunkGeneration[i],
+                            epoch: this._epoch,
+                        };
+                        bestItem = this._entryItems[entryIdx];
+                        bestMinX = minX;
+                        bestMinY = minY;
+                        bestMaxX = maxX;
+                        bestMaxY = maxY;
+                        if (t === 0) {
+                            return this._makeRaycastHit(
+                                bestHandle,
+                                bestItem as TItem,
+                                ray,
+                                0,
+                                minX,
+                                minY,
+                                maxX,
+                                maxY
+                            );
+                        }
+                    }
+                }
+                chunkIdx = this._chunkNext[chunkIdx];
+            }
+
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                continue;
+            }
+            const nodeCx = this._nodeCx[nodeIdx];
+            const nodeCy = this._nodeCy[nodeIdx];
+            const nodeHx = this._nodeHx[nodeIdx];
+            const nodeHy = this._nodeHy[nodeIdx];
+            let candidateCount = 0;
+            for (let offset = 0; offset < 4; offset++) {
+                const childIdx = firstChild + offset;
+                if (this._nodeSubtreeCount[childIdx] <= 0) {
+                    continue;
+                }
+                this._placement.getChildBounds(
+                    this._childBounds,
+                    nodeCx,
+                    nodeCy,
+                    nodeHx,
+                    nodeHy,
+                    offset
+                );
+                const t = this._rayAabb(
+                    ray,
+                    bestT,
+                    this._childBounds[0],
+                    this._childBounds[1],
+                    this._childBounds[2],
+                    this._childBounds[3]
+                );
+                if (t >= 0 && (found ? t < bestT : t <= bestT)) {
+                    candidateIndex[candidateCount] = childIdx;
+                    candidateMetric[candidateCount] = t;
+                    candidateCount++;
+                }
+            }
+            if (candidateCount > 0) {
+                sp = pushSortedDescending(
+                    stackIndex,
+                    stackMetric,
+                    sp,
+                    candidateIndex,
+                    candidateMetric,
+                    candidateCount
+                );
+            }
+        }
+
+        if (!found || bestHandle === null) {
+            return null;
+        }
+        return this._makeRaycastHit(
+            bestHandle,
+            bestItem as TItem,
+            ray,
+            bestT,
+            bestMinX,
+            bestMinY,
+            bestMaxX,
+            bestMaxY
+        );
+    }
+
     public enumerateOverlaps(
         bounds: readonly [IVec2Like, IVec2Like]
     ): Generator<QuadTreeHit<TItem>> {
@@ -1103,6 +1279,250 @@ export class QuadTree<TItem> {
         }
 
         return matched;
+    }
+
+    private _visitRay(ray: RayData, visitor: QuadRayVisitor<TItem>): number {
+        if (
+            this._rayAabb(
+                ray,
+                ray.maxDistance,
+                this._rootMinX,
+                this._rootMinY,
+                this._rootMaxX,
+                this._rootMaxY
+            ) < 0
+        ) {
+            return 0;
+        }
+
+        const version = this._version;
+        const placement = this._placement;
+        const stack = new Int32Array(NODE_STACK_CAPACITY);
+        let sp = 0;
+        stack[sp++] = 0;
+        let matched = 0;
+
+        while (sp > 0) {
+            const nodeIdx = stack[--sp];
+            let chunkIdx = this._nodeHeadChunk[nodeIdx];
+            while (chunkIdx >= 0) {
+                const count = this._chunkCount[chunkIdx];
+                const base = chunkIdx << LANES_SHIFT;
+                for (let lane = 0; lane < count; lane++) {
+                    const i = base + lane;
+                    const minX = this._chunkMinX[i];
+                    const minY = this._chunkMinY[i];
+                    const maxX = this._chunkMaxX[i];
+                    const maxY = this._chunkMaxY[i];
+                    const t = this._rayAabb(ray, ray.maxDistance, minX, minY, maxX, maxY);
+                    if (t < 0) {
+                        continue;
+                    }
+                    const entryIdx = this._chunkEntryIndex[i];
+                    const handle: QuadHandle = {
+                        index: entryIdx,
+                        generation: this._chunkGeneration[i],
+                        epoch: this._epoch,
+                    };
+                    matched++;
+                    if (
+                        !visitor.visit(
+                            handle,
+                            minX,
+                            minY,
+                            maxX,
+                            maxY,
+                            this._entryItems[entryIdx],
+                            t
+                        )
+                    ) {
+                        return matched;
+                    }
+                    if (this._version !== version) {
+                        throw new SpatialMutationError('QuadTree was modified during query');
+                    }
+                }
+                chunkIdx = this._chunkNext[chunkIdx];
+            }
+
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                continue;
+            }
+            const nodeCx = this._nodeCx[nodeIdx];
+            const nodeCy = this._nodeCy[nodeIdx];
+            const nodeHx = this._nodeHx[nodeIdx];
+            const nodeHy = this._nodeHy[nodeIdx];
+            for (let offset = 0; offset < 4; offset++) {
+                const childIdx = firstChild + offset;
+                if (this._nodeSubtreeCount[childIdx] <= 0) {
+                    continue;
+                }
+                placement.getChildBounds(
+                    this._childBounds,
+                    nodeCx,
+                    nodeCy,
+                    nodeHx,
+                    nodeHy,
+                    offset
+                );
+                if (
+                    this._rayAabb(
+                        ray,
+                        ray.maxDistance,
+                        this._childBounds[0],
+                        this._childBounds[1],
+                        this._childBounds[2],
+                        this._childBounds[3]
+                    ) >= 0
+                ) {
+                    if (sp >= NODE_STACK_CAPACITY) {
+                        throw new SpatialError('QuadTree traversal stack overflowed');
+                    }
+                    stack[sp++] = childIdx;
+                }
+            }
+        }
+
+        return matched;
+    }
+
+    private _prepareRay(
+        origin: IVec2Like,
+        direction: IVec2Like,
+        maxDistance: number
+    ): RayData {
+        if (!origin || !direction) {
+            throw new SpatialError('Ray origin and direction are required');
+        }
+        const ox = origin.x;
+        const oy = origin.y;
+        const rawDx = direction.x;
+        const rawDy = direction.y;
+        if (
+            !Number.isFinite(ox) ||
+            !Number.isFinite(oy) ||
+            !Number.isFinite(rawDx) ||
+            !Number.isFinite(rawDy)
+        ) {
+            throw new SpatialError('Ray origin and direction must be finite', {
+                origin,
+                direction,
+            });
+        }
+        const lengthSq = rawDx * rawDx + rawDy * rawDy;
+        if (!(lengthSq > 0)) {
+            throw new SpatialError('Ray direction must be non-zero', { direction });
+        }
+        if (typeof maxDistance !== 'number' || Number.isNaN(maxDistance) || maxDistance < 0) {
+            throw new SpatialError('Ray maxDistance must be a non-negative number', {
+                maxDistance,
+            });
+        }
+        const length = Math.sqrt(lengthSq);
+        const dx = rawDx / length;
+        const dy = rawDy / length;
+        return {
+            ox,
+            oy,
+            dx,
+            dy,
+            invDx: dx === 0 ? 0 : 1 / dx,
+            invDy: dy === 0 ? 0 : 1 / dy,
+            maxDistance,
+        };
+    }
+
+    private _rayAabb(
+        ray: RayData,
+        maxDistance: number,
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number
+    ): number {
+        let tMin = 0;
+        let tMax = maxDistance;
+        if (ray.dx === 0) {
+            if (ray.ox < minX || ray.ox > maxX) {
+                return -1;
+            }
+        } else {
+            let t1 = (minX - ray.ox) * ray.invDx;
+            let t2 = (maxX - ray.ox) * ray.invDx;
+            if (t1 > t2) {
+                const tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) {
+                tMin = t1;
+            }
+            if (t2 < tMax) {
+                tMax = t2;
+            }
+            if (tMin > tMax) {
+                return -1;
+            }
+        }
+        if (ray.dy === 0) {
+            if (ray.oy < minY || ray.oy > maxY) {
+                return -1;
+            }
+        } else {
+            let t1 = (minY - ray.oy) * ray.invDy;
+            let t2 = (maxY - ray.oy) * ray.invDy;
+            if (t1 > t2) {
+                const tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) {
+                tMin = t1;
+            }
+            if (t2 < tMax) {
+                tMax = t2;
+            }
+            if (tMin > tMax) {
+                return -1;
+            }
+        }
+        return tMin;
+    }
+
+    private _makeRaycastHit(
+        handle: QuadHandle,
+        item: TItem,
+        ray: RayData,
+        distance: number,
+        minX: number,
+        minY: number,
+        maxX: number,
+        maxY: number
+    ): QuadRaycastHit<TItem> {
+        let nx = 0;
+        let ny = 0;
+        const px = ray.ox + ray.dx * distance;
+        const py = ray.oy + ray.dy * distance;
+        if (distance > 0) {
+            const distMinX = Math.abs(px - minX);
+            const distMaxX = Math.abs(px - maxX);
+            const distMinY = Math.abs(py - minY);
+            const distMaxY = Math.abs(py - maxY);
+            const onX = Math.min(distMinX, distMaxX) <= Math.min(distMinY, distMaxY);
+            if (onX) {
+                nx = distMinX <= distMaxX ? -1 : 1;
+            } else {
+                ny = distMinY <= distMaxY ? -1 : 1;
+            }
+        }
+        return {
+            handle,
+            item,
+            distance,
+            point: { x: px, y: py },
+            normal: { x: nx, y: ny },
+        };
     }
 
     private _insertContained(
