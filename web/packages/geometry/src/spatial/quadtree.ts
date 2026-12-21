@@ -835,6 +835,20 @@ export class QuadTree<TItem> {
         return matched;
     }
 
+    public enumerateOverlaps(
+        bounds: readonly [IVec2Like, IVec2Like]
+    ): Generator<QuadTreeHit<TItem>> {
+        this._decodeBounds(bounds);
+        return this._iterateRegion(
+            this._version,
+            this._epoch,
+            this._inMinX,
+            this._inMinY,
+            this._inMaxX,
+            this._inMaxY
+        );
+    }
+
     public countOverlaps(bounds: readonly [IVec2Like, IVec2Like]): number {
         this._decodeBounds(bounds);
         let matched = 0;
@@ -887,6 +901,104 @@ export class QuadTree<TItem> {
             },
         });
         return results;
+    }
+
+    private *_iterateRegion(
+        version: number,
+        epoch: number,
+        qMinX: number,
+        qMinY: number,
+        qMaxX: number,
+        qMaxY: number
+    ): Generator<QuadTreeHit<TItem>> {
+        const placement = this._placement;
+        const stack = new Int32Array(NODE_STACK_CAPACITY);
+        let sp = 0;
+        stack[sp++] = 0;
+
+        while (sp > 0) {
+            const nodeIdx = stack[--sp];
+            let chunkIdx = this._nodeHeadChunk[nodeIdx];
+            while (chunkIdx >= 0) {
+                const count = this._chunkCount[chunkIdx];
+                const base = chunkIdx << LANES_SHIFT;
+                for (let lane = 0; lane < count; lane++) {
+                    const i = base + lane;
+                    const minX = this._chunkMinX[i];
+                    const minY = this._chunkMinY[i];
+                    const maxX = this._chunkMaxX[i];
+                    const maxY = this._chunkMaxY[i];
+                    if (!(minX <= qMaxX && maxX >= qMinX && minY <= qMaxY && maxY >= qMinY)) {
+                        continue;
+                    }
+                    if (this._version !== version) {
+                        throw new SpatialMutationError(
+                            'QuadTree was modified during enumeration'
+                        );
+                    }
+                    const entryIdx = this._chunkEntryIndex[i];
+                    yield {
+                        handle: {
+                            index: entryIdx,
+                            generation: this._chunkGeneration[i],
+                            epoch,
+                        },
+                        bounds: {
+                            min: { x: minX, y: minY },
+                            max: { x: maxX, y: maxY },
+                        },
+                        item: this._entryItems[entryIdx],
+                    };
+                    if (this._version !== version) {
+                        throw new SpatialMutationError(
+                            'QuadTree was modified during enumeration'
+                        );
+                    }
+                }
+                chunkIdx = this._chunkNext[chunkIdx];
+            }
+
+            const firstChild = this._nodeFirstChild[nodeIdx];
+            if (firstChild < 0) {
+                continue;
+            }
+            if (
+                nodeIdx === 0 &&
+                !placement.canRootChildrenOverlap(
+                    this._rootMinX,
+                    this._rootMinY,
+                    this._rootMaxX,
+                    this._rootMaxY,
+                    qMinX,
+                    qMinY,
+                    qMaxX,
+                    qMaxY
+                )
+            ) {
+                continue;
+            }
+            let childMask = placement.computeChildMask(
+                this._nodeCx[nodeIdx],
+                this._nodeCy[nodeIdx],
+                this._nodeHx[nodeIdx],
+                this._nodeHy[nodeIdx],
+                qMinX,
+                qMinY,
+                qMaxX,
+                qMaxY
+            );
+            while (childMask !== 0) {
+                const offset = firstChildOffset(childMask);
+                childMask &= childMask - 1;
+                const childIdx = firstChild + offset;
+                if (this._nodeSubtreeCount[childIdx] > 0) {
+                    if (sp >= NODE_STACK_CAPACITY) {
+                        throw new SpatialError('QuadTree traversal stack overflowed');
+                    }
+                    stack[sp++] = childIdx;
+                }
+            }
+        }
     }
 
     private _executeRegion(
