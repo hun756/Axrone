@@ -120,6 +120,29 @@ describe('QuadTree – advanced', () => {
             expect(qt.query(box(0.55, 0.55, 0.7, 0.7)).map((h) => h.item)).toEqual([0]);
         });
 
+        it('collapses branches on remove when merge is enabled', () => {
+            const qt = new QuadTree<string>(qtBounds, {
+                maxLeafItems: 4,
+                maxDepth: 8,
+                mergeThreshold: 2,
+            });
+            const handles = [
+                qt.insert(box(-30, -30, -25, -25), 'sw1'),
+                qt.insert(box(25, -30, 30, -25), 'se'),
+                qt.insert(box(-30, 25, -25, 30), 'nw'),
+                qt.insert(box(25, 25, 30, 30), 'ne'),
+                qt.insert(box(-40, -40, -35, -35), 'sw2'),
+            ];
+
+            expect(qt.stats.nodeCount).toBe(5);
+            for (const h of handles) {
+                expect(qt.remove(h)).toBe(true);
+            }
+
+            expect(qt.stats.nodeCount).toBe(1);
+            expect(qt.stats.depth).toBe(0);
+        });
+
     });
 
     describe('update', () => {
