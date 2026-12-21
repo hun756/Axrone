@@ -69,6 +69,17 @@ describe('QuadTree – advanced', () => {
             expect(qt.raycast({ x: -60, y: 0 }, { x: -1, y: 0 }).length).toBe(0);
         });
 
+        it('raycastFirst returns the closest hit or null', () => {
+            const qt = new QuadTree<string>(qtBounds);
+            qt.insert(box(20, -1, 21, 1), 'far');
+            qt.insert(box(5, -1, 6, 1), 'near');
+
+            const hit = qt.raycastFirst({ x: 0, y: 0 }, { x: 1, y: 0 });
+            expect(hit?.item).toBe('near');
+            expect(hit?.handle).toBeDefined();
+            expect(qt.raycastFirst({ x: 0, y: 0 }, { x: -1, y: 0 })).toBeNull();
+        });
+
     });
 
     describe('clear', () => {
