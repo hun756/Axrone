@@ -353,4 +353,13 @@ describe('QuadTree oracle', () => {
         }
     });
 
+    it('loose placement matches brute force', () => {
+        const items = makeItems(512, 0x5a5a5a5a, 12, 11);
+        const tree = buildTree(items, LOOSE_BALANCED);
+        expect(tree.size).toBe(512);
+
+        const rnd = mulberry32(0x2222);
+        verifyQueries(tree, items, rnd, 10, true);
+    });
+
 });
