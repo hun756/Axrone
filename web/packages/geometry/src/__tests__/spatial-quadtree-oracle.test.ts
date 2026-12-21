@@ -339,5 +339,18 @@ function verifyQueries(
 }
 
 describe('QuadTree oracle', () => {
+    it.each([256, 1024])('tight placement matches brute force (%i items)', (count) => {
+        const items = makeItems(count, 0x9e3779b9 ^ count, 10, 17);
+        const tree = buildTree(items, TIGHT_FINE);
+        expect(tree.size).toBe(count);
+
+        const rnd = mulberry32(0x1234 ^ count);
+        verifyQueries(tree, items, rnd, 14, true);
+
+        for (const it of items.slice(0, 8)) {
+            const handle = tree.enumerateOverlaps(it.box).next().value;
+            expect(handle).toBeDefined();
+        }
+    });
 
 });
