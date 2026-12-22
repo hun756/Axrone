@@ -4,6 +4,11 @@ import type {
     RenderShaderPropertyDefinition,
 } from '@axrone/render-core/shader-effect';
 import { createSceneShaderDefinitionFromEffect } from './shader-effect';
+import {
+    SCENE_SHADER_FOG_APPLY_LINES,
+    SCENE_SHADER_FOG_DECLARATIONS,
+    SCENE_SHADER_FOG_PROPERTIES,
+} from './shader-fog';
 import type { SceneShaderDefinition } from './types';
 
 /**
@@ -123,11 +128,13 @@ const createTerrainFoliageShaderEffect = (id: string): RenderShaderEffectDefinit
             inspector: HIDDEN_INSPECTOR,
         },
         ...createFoliageLightingProperties(),
+        ...SCENE_SHADER_FOG_PROPERTIES,
     ],
     vertex: {
         outputs: [
             { name: 'v_Normal', type: 'vec3' },
             { name: 'v_UV', type: 'vec2' },
+            { name: 'v_WorldPos', type: 'vec3' },
         ],
         main: [
             'vec4 worldPos = u_Model * vec4(a_Position, 1.0);',
@@ -137,6 +144,7 @@ const createTerrainFoliageShaderEffect = (id: string): RenderShaderEffectDefinit
             'worldPos.z += cos(phase * 0.77) * u_WindStrength * 0.6 * swayMask * swayMask;',
             'v_Normal = normalize(mat3(u_Model) * a_Normal);',
             'v_UV = a_UV;',
+            'v_WorldPos = worldPos.xyz;',
             'gl_Position = u_Projection * u_View * worldPos;',
         ],
     },
@@ -145,6 +153,7 @@ const createTerrainFoliageShaderEffect = (id: string): RenderShaderEffectDefinit
         inputs: [
             { name: 'v_Normal', type: 'vec3' },
             { name: 'v_UV', type: 'vec2' },
+            { name: 'v_WorldPos', type: 'vec3' },
         ],
         outputs: [{ name: 'o_Color', type: 'vec4' }],
         declarations: [
@@ -158,6 +167,7 @@ const createTerrainFoliageShaderEffect = (id: string): RenderShaderEffectDefinit
                 '    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);',
                 '}',
             ],
+            SCENE_SHADER_FOG_DECLARATIONS,
         ],
         main: [
             '// Ozel model dokusu varsa onu ornekle; yoksa karta kok AO + dikey degrade uygula.',
@@ -190,7 +200,9 @@ const createTerrainFoliageShaderEffect = (id: string): RenderShaderEffectDefinit
             '    color = albedo * (ambient + direct);',
             '}',
             '',
-            'vec3 mapped = pow(acesFilmFoliage(color), vec3(1.0 / 2.2));',
+            'vec3 tonemapped = acesFilmFoliage(color);',
+            ...SCENE_SHADER_FOG_APPLY_LINES,
+            'vec3 mapped = pow(tonemapped, vec3(1.0 / 2.2));',
             'o_Color = vec4(mapped, u_TintColor.a * alpha);',
         ],
     },

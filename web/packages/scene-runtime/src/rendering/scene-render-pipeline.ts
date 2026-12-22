@@ -656,6 +656,12 @@ export class SceneRenderPipeline {
             primitives = cached.primitives;
             primitiveLookup = cached.lookup;
             primitiveCacheHit = cached.hit;
+            // The render list may hand us fresh item snapshots on a camera
+            // move while the primitive cache still hits (same renderer and
+            // transform at the same slot). Rebind the internal primitive →
+            // item shortcut to the live snapshots on every resolve so a
+            // retained primitive can never alias a discarded render item.
+            this._bindPrimitiveItems(primitives, renderItems);
         } else {
             // No registry revisions supplied — caching would be unsound, so
             // rebuild exactly as before.
@@ -813,6 +819,22 @@ export class SceneRenderPipeline {
             primitive[PRIMITIVE_RENDER_ITEM] = item;
             primitives.push(primitive);
             lookup.set(primitiveId, item);
+        }
+    }
+
+    /**
+     * Re-points the internal primitive → render-item shortcut at the current
+     * item snapshots. Precondition: `primitives[index]` and `renderItems[index]`
+     * describe the same renderer (guaranteed by cache build/update/hit checks).
+     */
+    private _bindPrimitiveItems(
+        primitives: readonly RenderPrimitiveInstance[],
+        renderItems: readonly SceneRenderItem[]
+    ): void {
+        const count = Math.min(primitives.length, renderItems.length);
+        for (let index = 0; index < count; index += 1) {
+            (primitives[index] as ScenePrimitiveWithItem)[PRIMITIVE_RENDER_ITEM] =
+                renderItems[index]!;
         }
     }
 

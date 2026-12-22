@@ -1,35 +1,32 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { Vec2, Vec3 } from '@axrone/numeric';
-import { QuadTree, Octree } from '@axrone/geometry';
+import { describe, it, expect } from 'vitest';
+import { QuadTree, Octree, DEFAULT_QUAD_TREE_CONFIG } from '@axrone/geometry';
 
 describe('Spatial Data Structures', () => {
     describe('QuadTree', () => {
-        it('should create and insert items', () => {
-            const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 0, y: 0 },
-                { x: 100, y: 100 },
-            ];
+        const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
+            { x: 0, y: 0 },
+            { x: 100, y: 100 },
+        ];
 
+        it('should insert items and return valid handles', () => {
             const quadTree = new QuadTree<string>(bounds);
-
             expect(quadTree.size).toBe(0);
 
-            const itemBounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 10, y: 10 },
-                { x: 20, y: 20 },
-            ];
-
-            quadTree.insert(itemBounds, 'test-item');
+            const handle = quadTree.insert(
+                [
+                    { x: 10, y: 10 },
+                    { x: 20, y: 20 },
+                ],
+                'test-item'
+            );
 
             expect(quadTree.size).toBe(1);
+            expect(handle.epoch).toBeGreaterThan(0);
+            expect(quadTree.isAlive(handle)).toBe(true);
+            expect(quadTree.tryGetItem(handle)).toBe('test-item');
         });
 
-        it('should query items correctly', () => {
-            const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 0, y: 0 },
-                { x: 100, y: 100 },
-            ];
-
+        it('should query items and return copied bounds', () => {
             const quadTree = new QuadTree<string>(bounds);
 
             quadTree.insert(
@@ -54,27 +51,24 @@ describe('Spatial Data Structures', () => {
                 'item3'
             );
 
-            const queryBounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
+            const results = quadTree.query([
                 { x: 15, y: 15 },
                 { x: 35, y: 35 },
-            ];
-
-            const results = quadTree.query(queryBounds);
+            ]);
 
             expect(results.length).toBe(2);
             expect(results.map((r) => r.item)).toContain('item1');
             expect(results.map((r) => r.item)).toContain('item2');
+
+            const hit = results.find((r) => r.item === 'item1')!;
+            (hit.bounds.min as { x: number }).x = 1000;
+            expect(quadTree.query([{ x: 15, y: 15 }, { x: 16, y: 16 }]).length).toBe(1);
         });
 
-        it('should remove items correctly', () => {
-            const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 0, y: 0 },
-                { x: 100, y: 100 },
-            ];
-
+        it('should remove items by handle and reject stale handles', () => {
             const quadTree = new QuadTree<string>(bounds);
 
-            quadTree.insert(
+            const handle = quadTree.insert(
                 [
                     { x: 10, y: 10 },
                     { x: 20, y: 20 },
@@ -83,25 +77,39 @@ describe('Spatial Data Structures', () => {
             );
             expect(quadTree.size).toBe(1);
 
-            const removed = quadTree.remove('test-item');
-            expect(removed).toBe(true);
+            expect(quadTree.remove(handle)).toBe(true);
             expect(quadTree.size).toBe(0);
-
-            const removedAgain = quadTree.remove('test-item');
-            expect(removedAgain).toBe(false);
+            expect(quadTree.isAlive(handle)).toBe(false);
+            expect(quadTree.tryGetItem(handle)).toBeUndefined();
+            expect(quadTree.tryGetBounds(handle)).toBeNull();
+            expect(quadTree.remove(handle)).toBe(false);
         });
 
-        it('should provide correct statistics', () => {
-            const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 0, y: 0 },
-                { x: 100, y: 100 },
-            ];
-
+        it('should provide real statistics', () => {
             const quadTree = new QuadTree<string>(bounds);
 
             expect(quadTree.stats.nodeCount).toBe(1);
             expect(quadTree.stats.itemCount).toBe(0);
             expect(quadTree.stats.depth).toBe(0);
+            expect(quadTree.stats.memoryUsage).toBeGreaterThan(0);
+
+            const before = quadTree.stats.memoryUsage;
+            quadTree.insert(
+                [
+                    { x: 1, y: 1 },
+                    { x: 2, y: 2 },
+                ],
+                'a'
+            );
+            expect(quadTree.stats.itemCount).toBe(1);
+            expect(quadTree.stats.memoryUsage).toBeGreaterThanOrEqual(before);
+            expect(quadTree.size).toBe(1);
+        });
+
+        it('should expose default configuration explicitly', () => {
+            const quadTree = new QuadTree<string>(bounds);
+            expect(quadTree.config).toEqual(DEFAULT_QUAD_TREE_CONFIG);
+            expect(quadTree.bounds).toEqual({ min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
         });
     });
 
@@ -198,21 +206,6 @@ describe('Spatial Data Structures', () => {
     });
 
     describe('Factory Functions', () => {
-        it('should create QuadTree with factory functions', () => {
-            const bounds: readonly [{ x: number; y: number }, { x: number; y: number }] = [
-                { x: 0, y: 0 },
-                { x: 100, y: 100 },
-            ];
-
-            const defaultQuadTree = QuadTree.create<string>(bounds);
-            const smallObjectsQuadTree = QuadTree.createForSmallObjects<string>(bounds);
-            const largeObjectsQuadTree = QuadTree.createForLargeObjects<string>(bounds);
-
-            expect(defaultQuadTree.config.maxDepth).toBe(10);
-            expect(smallObjectsQuadTree.config.maxDepth).toBe(8);
-            expect(largeObjectsQuadTree.config.maxDepth).toBe(6);
-        });
-
         it('should create Octree with factory functions', () => {
             const bounds: readonly [
                 { x: number; y: number; z: number },
@@ -232,4 +225,3 @@ describe('Spatial Data Structures', () => {
         });
     });
 });
-

@@ -72,6 +72,11 @@ const topoSort = (packages) => {
 
 const buildOnePackage = async (pkg) => {
     const start = performance.now();
+    // Content-hashed chunks accumulate across rebuilds unless the previous
+    // output tree is removed first. The rollup config carries the same clean
+    // step for single-package builds; removing here as well keeps this fast
+    // path explicit even if a package config is ever customised.
+    fs.rmSync(path.join(pkg.pkgDir, 'dist'), { recursive: true, force: true });
     const configModule = await import(pathToFileURL(pkg.rollupConfigPath).href);
     const configs = Array.isArray(configModule.default) ? configModule.default : [configModule.default];
 

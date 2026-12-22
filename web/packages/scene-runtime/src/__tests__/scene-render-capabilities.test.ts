@@ -22,10 +22,11 @@ describe('resolveSceneRenderCapabilities', () => {
             particles: false,
             lines: false,
             billboards: false,
+            terrain: false,
         });
     });
 
-    it('enables mesh, light and effect families for the 3D registry', () => {
+    it('enables mesh, light, effect and terrain families for the 3D registry', () => {
         const capabilities = resolveSceneRenderCapabilities(create3DSceneRegistry());
 
         expect(capabilities.meshRenderers).toBe(true);
@@ -33,6 +34,7 @@ describe('resolveSceneRenderCapabilities', () => {
         expect(capabilities.particles).toBe(true);
         expect(capabilities.lines).toBe(true);
         expect(capabilities.billboards).toBe(true);
+        expect(capabilities.terrain).toBe(true);
         expect(capabilities.sprites).toBe(false);
     });
 
@@ -46,6 +48,7 @@ describe('resolveSceneRenderCapabilities', () => {
             particles: true,
             lines: true,
             billboards: true,
+            terrain: true,
         });
     });
 
@@ -59,6 +62,7 @@ describe('resolveSceneRenderCapabilities', () => {
             particles: false,
             lines: false,
             billboards: false,
+            terrain: false,
         });
     });
 

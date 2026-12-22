@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Transform } from '@axrone/ecs-runtime';
 import { getDefaultSceneRuntimeComposition } from '@axrone/scene-runtime/default-composition';
+import { Terrain } from '../components/terrain';
+import { MeshRenderer } from '../components/mesh-renderer';
 import {
     createSceneRuntimeProfile,
     type SceneRuntimePhysicsBridge,
@@ -38,8 +40,49 @@ describe('SceneRuntimeKernel composition', () => {
             expect(kernel.entities.getRegisteredComponentNames()).not.toContain('Camera');
             expect(kernel.physicsBridge3D).toBeNull();
             expect(kernel.physicsBridge2D).toBeNull();
+            expect(kernel.terrainRuntime).toBeNull();
         } finally {
             kernel.lifecycle.dispose();
+        }
+    });
+
+    it('creates the terrain runtime only when the registry exposes Terrain', () => {
+        const skippedFactory = vi.fn(() => null);
+        const withoutTerrain = createKernel({
+            composition: { createTerrainRuntime: skippedFactory },
+        });
+        try {
+            expect(withoutTerrain.terrainRuntime).toBeNull();
+            expect(skippedFactory).not.toHaveBeenCalled();
+        } finally {
+            withoutTerrain.lifecycle.dispose();
+        }
+
+        const terrainProfile = createSceneRuntimeProfile({
+            id: 'test/terrain-only',
+            resolveRegistry: ({ registry }) => ({
+                Terrain,
+                MeshRenderer,
+                ...(registry ?? {}),
+            }) as any,
+        });
+        const created = { sync: vi.fn() };
+        const factory = vi.fn(() => created);
+        const withTerrain = createKernel({
+            composition: { defaultProfile: terrainProfile, createTerrainRuntime: factory },
+        });
+        try {
+            expect(withTerrain.terrainRuntime).toBe(created);
+            expect(factory).toHaveBeenCalledTimes(1);
+            expect(factory).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    world: withTerrain.world,
+                    assets: withTerrain.assets,
+                    createEntity: expect.any(Function),
+                })
+            );
+        } finally {
+            withTerrain.lifecycle.dispose();
         }
     });
 
@@ -115,6 +158,7 @@ describe('SceneRuntimeKernel composition', () => {
             expect(names).not.toContain('SpriteRenderer');
             expect(kernel.physicsBridge3D).not.toBeNull();
             expect(kernel.physicsBridge2D).toBeNull();
+            expect(kernel.terrainRuntime).not.toBeNull();
         } finally {
             kernel.lifecycle.dispose();
         }

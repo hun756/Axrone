@@ -195,6 +195,35 @@ export {
     DEFAULT_TERRAIN_FOLIAGE_SHADER_ID,
     createTerrainFoliageShaderDefinition,
 } from './terrain-foliage-shader';
+export {
+    DEFAULT_SCENE_WATER_SHADER_ID,
+    createWaterShaderDefinition,
+} from './water-shader';
+export type {
+    ResolveTerrainHeightmapOptions,
+    ResolvedTerrainHeightmap,
+    SceneTerrainRuntimeFactoryContext,
+    SceneTerrainRuntimeHost,
+    SceneTerrainRuntimeLike,
+    SceneTerrainRuntimeStats,
+} from './terrain-runtime';
+export {
+    SceneTerrainRuntime,
+    buildTerrainMeshDefinition,
+    buildTerrainSurfaceMeshDefinition,
+    createSceneTerrainRuntime,
+    createTerrainFoliageMaterialId,
+    createTerrainFoliageMeshId,
+    createTerrainLayerTextureId,
+    createTerrainSplatTextureId,
+    createTerrainSurfaceMaterialId,
+    createTerrainSurfaceMeshId,
+    resolveTerrainFoliageDensityBuffer,
+    resolveTerrainFoliageInstances,
+    resolveTerrainFoliageLayerSeed,
+    resolveTerrainHeightmap,
+    resolveTerrainSplatBuffer,
+} from './terrain-runtime';
 export type { AreaLightConfig, AreaLightShape } from './components/area-light';
 export { AreaLight } from './components/area-light';
 export type {

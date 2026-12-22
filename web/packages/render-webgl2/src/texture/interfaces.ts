@@ -2,7 +2,7 @@ import { Vec2, Vec3, Vec4 } from '@axrone/numeric';
 import { ByteBuffer } from '@axrone/memory';
 import type { IBindableTarget } from '../interfaces';
 
-export const enum TextureDimension {
+export enum TextureDimension {
     TEXTURE_1D = '1D',
     TEXTURE_2D = '2D',
     TEXTURE_3D = '3D',
@@ -11,7 +11,7 @@ export const enum TextureDimension {
     TEXTURE_CUBE_ARRAY = 'CUBE_ARRAY',
 }
 
-export const enum TextureFormat {
+export enum TextureFormat {
     R8 = 'R8',
     RG8 = 'RG8',
     RGB8 = 'RGB8',
@@ -108,7 +108,7 @@ export enum WrapMode {
     MIRRORED_REPEAT = 'MIRRORED_REPEAT',
 }
 
-export const enum TextureUsage {
+export enum TextureUsage {
     STATIC = 'STATIC',
     DYNAMIC = 'DYNAMIC',
     STREAM = 'STREAM',

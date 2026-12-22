@@ -10,7 +10,7 @@ import {
     createTorus,
 } from '@axrone/geometry';
 import {
-    ContextSource,
+    type ContextSource,
     FilterMode,
     TextureFormat,
     TextureFormatInfo,
@@ -25,6 +25,7 @@ import { SceneGeometryMeshBuilder } from './scene-geometry-mesh-builder';
 import { SceneMeshFactory } from './scene-mesh-factory';
 import type { SceneMeshResource } from './mesh-registry';
 import type { SceneShaderResource } from './shader-registry';
+import type { SceneTextureResource } from './texture-registry';
 import { SceneShaderFactory } from './scene-shader-factory';
 import { SceneMaterialObservables } from './material-observables';
 import {
@@ -466,6 +467,29 @@ export class SceneAssetRuntime {
 
     async registerTexture(definition: SceneTextureDefinition): Promise<SceneTextureHandle> {
         const resource = await this._textureFactory.create(definition);
+        return this._registerTextureResource(definition, resource);
+    }
+
+    /**
+     * Registers a texture whose source needs no asynchronous decode (`color`,
+     * `checker` or `data`) immediately, within the calling frame. Throws for
+     * image/byte/compressed sources that must use {@link registerTexture}.
+     */
+    registerTextureSync(definition: SceneTextureDefinition): SceneTextureHandle {
+        const resource = this._textureFactory.createSynchronous(definition);
+        if (!resource) {
+            throw new SceneMaterialError(
+                `Texture '${definition.id}' source kind '${definition.source.kind}' requires asynchronous registerTexture()`
+            );
+        }
+
+        return this._registerTextureResource(definition, resource);
+    }
+
+    private _registerTextureResource(
+        definition: SceneTextureDefinition,
+        resource: SceneTextureResource
+    ): SceneTextureHandle {
         const result = this.resources.textures.register(definition, resource);
         if (result.previous && !result.previous.texture.isDisposed) {
             result.previous.texture.dispose();

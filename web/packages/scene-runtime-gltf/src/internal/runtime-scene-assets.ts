@@ -475,6 +475,19 @@ export const normalizeGltfMaterialDefinition = (
         }
     }
 
+    // The glTF shader effects declare _OcclusionFactor/_OpacityFactor with a
+    // default of 1, but effect defaults are never uploaded to GL programs by
+    // the scene runtime — a missing uniform stays at the GL default of 0,
+    // which zeroes the whole lighting term (`lighting *= occlusionFactor`)
+    // and renders the surface black. Importers do not emit these uniforms,
+    // so fill the effect defaults here where every glTF material passes.
+    if (uniforms._OcclusionFactor === undefined) {
+        uniforms._OcclusionFactor = 1;
+    }
+    if (uniforms._OpacityFactor === undefined) {
+        uniforms._OpacityFactor = 1;
+    }
+
     const shaderId = resolveGltfRuntimeShaderId(asset.definition.shaderId, uniforms);
 
     return {

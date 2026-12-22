@@ -15,7 +15,7 @@ describe('root scene composition resolution', () => {
         expect(typeof resolved.createRenderBatchRuntimes).toBe('function');
     });
 
-    it('fills in the default batch factory for partial compositions', () => {
+    it('fills in the default batch and terrain factories for partial compositions', () => {
         const partial = { createPhysicsBridges: () => ({ bridge3D: null, bridge2D: null }) };
 
         const resolved = resolveSceneRuntimeComposition(partial);
@@ -24,10 +24,29 @@ describe('root scene composition resolution', () => {
         expect(resolved.createRenderBatchRuntimes).toBe(
             getDefaultSceneRuntimeComposition().createRenderBatchRuntimes
         );
+        expect(resolved.createTerrainRuntime).toBe(
+            getDefaultSceneRuntimeComposition().createTerrainRuntime
+        );
     });
 
-    it('keeps a caller-supplied batch factory untouched', () => {
+    it('keeps a caller-supplied batch factory while filling the terrain factory', () => {
         const composition = { createRenderBatchRuntimes: customFactory };
+
+        const resolved = resolveSceneRuntimeComposition(composition);
+
+        expect(resolved).not.toBe(composition);
+        expect(resolved.createRenderBatchRuntimes).toBe(customFactory);
+        expect(resolved.createTerrainRuntime).toBe(
+            getDefaultSceneRuntimeComposition().createTerrainRuntime
+        );
+    });
+
+    it('keeps a caller-supplied terrain factory alongside the batch factory', () => {
+        const customTerrain = () => null;
+        const composition = {
+            createRenderBatchRuntimes: customFactory,
+            createTerrainRuntime: customTerrain,
+        };
 
         expect(resolveSceneRuntimeComposition(composition)).toBe(composition);
     });

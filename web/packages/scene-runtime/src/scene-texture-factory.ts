@@ -111,10 +111,93 @@ export interface SceneTextureFactoryOptions {
     readonly textureManager: WebGLTextureManager;
 }
 
+const isSynchronousTextureSource = (
+    source: SceneTextureDefinition['source']
+): source is Extract<
+    SceneTextureDefinition['source'],
+    { readonly kind: 'color' | 'checker' | 'data' }
+> => source.kind === 'color' || source.kind === 'checker' || source.kind === 'data';
+
 export class SceneTextureFactory {
     constructor(private readonly _options: SceneTextureFactoryOptions) {}
 
+    /**
+     * Creates a CPU/GPU texture for sources that need no asynchronous decode
+     * (`color`, `checker`, `data`). Returns null for image/byte/compressed
+     * sources that must go through {@link create}.
+     *
+     * Lets runtime systems (terrain splat layers, placeholder textures) upload
+     * deterministic textures inside a synchronous frame callback.
+     */
+    createSynchronous(definition: SceneTextureDefinition): SceneTextureResource | null {
+        if (!isSynchronousTextureSource(definition.source)) {
+            return null;
+        }
+
+        const format = definition.format ?? TextureFormat.RGBA8;
+        const generateMipmaps = definition.generateMipmaps ?? true;
+        const mipLevelsFor = (width: number, height: number): number =>
+            generateMipmaps ? calculateMipLevels(width, height) : 1;
+        const source = definition.source;
+        let texture: ITexture;
+
+        if (source.kind === 'color') {
+            const width = source.width ?? 1;
+            const height = source.height ?? 1;
+            texture = this._options.textureManager.createTexture(
+                {
+                    width,
+                    height,
+                    format,
+                    colorSpace: definition.colorSpace,
+                    dimension: TextureDimension.TEXTURE_2D,
+                    usage: TextureUsage.STATIC,
+                    mipLevels: mipLevelsFor(width, height),
+                },
+                createSolidTextureData(source.color, width, height)
+            );
+        } else if (source.kind === 'checker') {
+            const size = source.size ?? 8;
+            texture = this._options.textureManager.createTexture(
+                {
+                    width: size,
+                    height: size,
+                    format,
+                    colorSpace: definition.colorSpace,
+                    dimension: TextureDimension.TEXTURE_2D,
+                    usage: TextureUsage.STATIC,
+                    mipLevels: mipLevelsFor(size, size),
+                },
+                createCheckerTextureData(
+                    size,
+                    source.colorA ?? [0.08, 0.1, 0.12, 1],
+                    source.colorB ?? [0.88, 0.92, 0.96, 1]
+                )
+            );
+        } else {
+            texture = this._options.textureManager.createTexture(
+                {
+                    width: source.width,
+                    height: source.height,
+                    format,
+                    colorSpace: definition.colorSpace,
+                    dimension: TextureDimension.TEXTURE_2D,
+                    usage: TextureUsage.STATIC,
+                    mipLevels: mipLevelsFor(source.width, source.height),
+                },
+                createRawTextureData(format, source.width, source.height, source.data, source.channels)
+            );
+        }
+
+        return this._finalize(definition, texture, generateMipmaps);
+    }
+
     async create(definition: SceneTextureDefinition): Promise<SceneTextureResource> {
+        const synchronous = this.createSynchronous(definition);
+        if (synchronous) {
+            return synchronous;
+        }
+
         const format = definition.format ?? TextureFormat.RGBA8;
         const generateMipmaps = definition.generateMipmaps ?? true;
         const mipLevelsFor = (width: number, height: number): number =>
@@ -123,67 +206,6 @@ export class SceneTextureFactory {
         let texture: ITexture;
 
         switch (definition.source.kind) {
-            case 'color': {
-                const width = definition.source.width ?? 1;
-                const height = definition.source.height ?? 1;
-                texture = this._options.textureManager.createTexture(
-                    {
-                        width,
-                        height,
-                        format,
-                        colorSpace: definition.colorSpace,
-                        dimension: TextureDimension.TEXTURE_2D,
-                        usage: TextureUsage.STATIC,
-                        mipLevels: mipLevelsFor(width, height),
-                    },
-                    createSolidTextureData(definition.source.color, width, height)
-                );
-                break;
-            }
-            case 'checker': {
-                const size = definition.source.size ?? 8;
-                texture = this._options.textureManager.createTexture(
-                    {
-                        width: size,
-                        height: size,
-                        format,
-                        colorSpace: definition.colorSpace,
-                        dimension: TextureDimension.TEXTURE_2D,
-                        usage: TextureUsage.STATIC,
-                        mipLevels: mipLevelsFor(size, size),
-                    },
-                    createCheckerTextureData(
-                        size,
-                        definition.source.colorA ?? [0.08, 0.1, 0.12, 1],
-                        definition.source.colorB ?? [0.88, 0.92, 0.96, 1]
-                    )
-                );
-                break;
-            }
-            case 'data': {
-                texture = this._options.textureManager.createTexture(
-                    {
-                        width: definition.source.width,
-                        height: definition.source.height,
-                        format,
-                        colorSpace: definition.colorSpace,
-                        dimension: TextureDimension.TEXTURE_2D,
-                        usage: TextureUsage.STATIC,
-                        mipLevels: mipLevelsFor(
-                            definition.source.width,
-                            definition.source.height
-                        ),
-                    },
-                    createRawTextureData(
-                        format,
-                        definition.source.width,
-                        definition.source.height,
-                        definition.source.data,
-                        definition.source.channels
-                    )
-                );
-                break;
-            }
             case 'url': {
                 const image = await this._loadImage(
                     definition.source.url,
@@ -282,8 +304,21 @@ export class SceneTextureFactory {
                 }
                 break;
             }
+            default: {
+                throw new SceneMaterialError(
+                    `Texture '${definition.id}' uses unsupported source kind '${definition.source.kind}'`
+                );
+            }
         }
 
+        return this._finalize(definition, texture, generateMipmaps);
+    }
+
+    private _finalize(
+        definition: SceneTextureDefinition,
+        texture: ITexture,
+        generateMipmaps: boolean
+    ): SceneTextureResource {
         if (generateMipmaps && texture.mipLevels > 1 && texture.isCompressed === false) {
             texture.generateMipmaps();
         }

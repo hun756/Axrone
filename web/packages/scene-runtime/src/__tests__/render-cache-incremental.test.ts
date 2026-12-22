@@ -9,19 +9,22 @@ import type { SceneRenderItem } from '../rendering/render-item-collector';
 const createCacheSetup = () => {
     const transform = new Transform();
     const renderer = new MeshRenderer({ meshId: 'mesh:cube', materialId: 'material:cube' });
-    const items: SceneRenderItem[] = [{ transform, renderer }];
+    let items: SceneRenderItem[] = [{ transform, renderer }];
     const renderPass = { id: 'main', rendererPassId: 'main' };
     const cache = new ScenePrimitiveCache();
 
     const build = vi.fn(
         (primitives: RenderPrimitiveInstance[], lookup: Map<string, SceneRenderItem>): void => {
-            primitives.push({
-                id: 'scene-primitive:renderer',
-                meshId: 'mesh:cube',
-                material: { id: 'material:cube' },
-                worldMatrix: transform.worldMatrix,
-            } as unknown as RenderPrimitiveInstance);
-            lookup.set('scene-primitive:renderer', items[0]!);
+            for (const item of items) {
+                const id = `scene-primitive:${item.renderer.id}`;
+                primitives.push({
+                    id,
+                    meshId: item.renderer.meshId,
+                    material: { id: item.renderer.materialId },
+                    worldMatrix: item.transform.worldMatrix,
+                } as unknown as RenderPrimitiveInstance);
+                lookup.set(id, item);
+            }
         }
     );
     const update = vi.fn(
@@ -57,8 +60,23 @@ const createCacheSetup = () => {
             ...(overrides.withUpdate === false ? {} : { update }),
         });
 
-    return { transform, renderer, items, renderPass, build, update, resolve };
+    return {
+        transform,
+        renderer,
+        get items() {
+            return items;
+        },
+        setItems(next: SceneRenderItem[]) {
+            items = next;
+        },
+        renderPass,
+        build,
+        update,
+        resolve,
+    };
 };
+
+const primitiveIdFor = (renderer: MeshRenderer): string => `scene-primitive:${renderer.id}`;
 
 describe('ScenePrimitiveCache incremental update', () => {
     it('refreshes primitives in place when only transforms changed', () => {
@@ -122,5 +140,62 @@ describe('ScenePrimitiveCache incremental update', () => {
         expect(second.hit).toBe(true);
         expect(update).not.toHaveBeenCalled();
         expect(build).toHaveBeenCalledTimes(1);
+    });
+
+    it('rebinds the lookup to fresh item snapshots on a cache hit', () => {
+        const { transform, renderer, resolve, setItems } = createCacheSetup();
+
+        const first = resolve();
+        const firstItem = first.lookup.get(primitiveIdFor(renderer));
+        expect(firstItem).toBeDefined();
+
+        // Simulate a camera-driven render-list miss: the collector allocates
+        // new item snapshots for the same renderer/transform pair in the same
+        // slot, so the primitive cache still hits.
+        const freshItem: SceneRenderItem = { transform, renderer };
+        setItems([freshItem]);
+        const second = resolve();
+
+        expect(second.hit).toBe(true);
+        expect(second.lookup.get(primitiveIdFor(renderer))).toBe(freshItem);
+        expect(second.lookup.get(primitiveIdFor(renderer))).not.toBe(firstItem);
+    });
+
+    it('forces a rebuild when two render items swap slots', () => {
+        const transformA = new Transform();
+        const transformB = new Transform();
+        const rendererA = new MeshRenderer({ meshId: 'mesh:a', materialId: 'material:a' });
+        const rendererB = new MeshRenderer({ meshId: 'mesh:b', materialId: 'material:b' });
+        const setup = createCacheSetup();
+        setup.setItems([
+            { transform: transformA, renderer: rendererA },
+            { transform: transformB, renderer: rendererB },
+        ]);
+
+        const first = setup.resolve();
+        expect(setup.build).toHaveBeenCalledTimes(1);
+        expect(first.primitives.map((primitive) => primitive.id)).toEqual([
+            primitiveIdFor(rendererA),
+            primitiveIdFor(rendererB),
+        ]);
+
+        // Swapping slot ownership must never take the positional in-place
+        // update path: primitive A would keep A's material snapshot while
+        // carrying B's transform and renderer binding.
+        const swapped: SceneRenderItem[] = [
+            { transform: transformB, renderer: rendererB },
+            { transform: transformA, renderer: rendererA },
+        ];
+        setup.setItems(swapped);
+        const second = setup.resolve();
+
+        expect(setup.build).toHaveBeenCalledTimes(2);
+        expect(setup.update).not.toHaveBeenCalled();
+        expect(second.primitives.map((primitive) => primitive.id)).toEqual([
+            primitiveIdFor(rendererB),
+            primitiveIdFor(rendererA),
+        ]);
+        expect(second.lookup.get(primitiveIdFor(rendererB))).toBe(swapped[0]);
+        expect(second.lookup.get(primitiveIdFor(rendererA))).toBe(swapped[1]);
     });
 });

@@ -593,6 +593,7 @@ describe('SceneRenderRuntime outline render pass', () => {
                     particles: true,
                     lines: true,
                     billboards: true,
+                    terrain: false,
                 },
                 ambientLight: Vec3.ZERO.clone(),
                 skyLight: Vec3.ZERO.clone(),
