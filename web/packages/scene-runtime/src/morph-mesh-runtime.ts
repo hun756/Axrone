@@ -236,13 +236,15 @@ export class SceneMorphMeshRuntime {
         if (cache.lastWeightVersion !== renderer.morphWeightVersion) {
             cache.vertices.set(cache.sourceVertices);
             applyMorphTargetsToVertexBytes(definition, cache.vertices, weights);
+            // The buffer was already allocated with the exact vertex byte length
+            // by createMeshResource(). bufferSubData updates the existing store
+            // without reallocating 5,000 GPU buffers per frame.
             this._options.gl.bindBuffer(this._options.gl.ARRAY_BUFFER, cache.resource.vertexBuffer);
-            this._options.gl.bufferData(
+            this._options.gl.bufferSubData(
                 this._options.gl.ARRAY_BUFFER,
-                cache.vertices,
-                this._options.gl.DYNAMIC_DRAW
+                0,
+                cache.vertices
             );
-            this._options.gl.bindBuffer(this._options.gl.ARRAY_BUFFER, null);
             cache.lastWeightVersion = renderer.morphWeightVersion;
         }
 
