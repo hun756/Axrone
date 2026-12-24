@@ -34,6 +34,24 @@ import {
 } from './internals';
 import type { WidgetController } from '../widget';
 
+interface PatchCompileScope {
+    readonly layout: boolean;
+    readonly style: boolean;
+    readonly text: boolean;
+    readonly image: boolean;
+    readonly focus: boolean;
+    readonly focusDirty: boolean;
+}
+
+const ALL_COMPILE_SCOPE: PatchCompileScope = {
+    layout: true,
+    style: true,
+    text: true,
+    image: true,
+    focus: true,
+    focusDirty: true,
+};
+
 export interface RuntimeRecordHost<TRuntime = unknown> {
     readonly records: Array<StoredWidgetRecord<TRuntime> | null>;
     layouts: Array<ResolvedLayout | null>;
@@ -86,8 +104,24 @@ export function applyWidgetPatch<TRuntime>(
         ),
     };
     host.records[index] = merged;
-    const styleOnly = !patch.layout && !patch.text && !patch.image && !patch.focus && !patch.controller && !patch.role && patch.enabled === undefined && patch.interactive === undefined;
-    applyRecord(host, index, previousProps, previousController, false, styleOnly);
+    const scope: PatchCompileScope = {
+        layout: Boolean(patch.layout),
+        style: Boolean(patch.style),
+        text: Boolean(patch.text),
+        image: Boolean(patch.image),
+        focus: Boolean(patch.focus) || patch.interactive !== undefined,
+        focusDirty: Boolean(patch.focus) || patch.interactive !== undefined || patch.enabled !== undefined,
+    };
+    const styleOnly =
+        !scope.layout &&
+        !scope.text &&
+        !scope.image &&
+        !scope.focus &&
+        !patch.controller &&
+        !patch.role &&
+        patch.enabled === undefined &&
+        patch.interactive === undefined;
+    applyRecord(host, index, previousProps, previousController, false, styleOnly, scope);
 }
 
 export function applyRecord<TRuntime>(
@@ -96,7 +130,8 @@ export function applyRecord<TRuntime>(
     previousProps: Readonly<Record<string, unknown>> | null,
     previousController: string | null,
     initial: boolean,
-    styleOnly = false
+    styleOnly = false,
+    scope: PatchCompileScope = ALL_COMPILE_SCOPE
 ): void {
     const record = host.records[index];
     if (!record) {
@@ -108,17 +143,29 @@ export function applyRecord<TRuntime>(
         previousResolvedController.disposeState?.(host.states[index], host.getRuntime(), index as WidgetId);
         host.states[index] = undefined;
     }
-    host.layouts[index] = compileLayoutInput(record.layoutInput);
-    host.styles[index] = compileWidgetStyle(record.styleInput);
-    host.texts[index] = compileWidgetText(record.textInput, {
-        defaultFamily: host.fonts.getDefaultFamily(),
-        locale: host.locale,
-        fallbackColor: host.styles[index]!.color,
-    });
-    host.images[index] = compileWidgetImage(record.imageInput);
-    host.focuses[index] = compileWidgetFocus(record.focusInput, record.interactive);
-    host.textLayouts[index] = null;
-    host.textLayoutWidths[index] = Number.NaN;
+    if (initial || scope.layout) {
+        host.layouts[index] = compileLayoutInput(record.layoutInput);
+    }
+    if (initial || scope.style) {
+        host.styles[index] = compileWidgetStyle(record.styleInput);
+    }
+    if (initial || scope.text) {
+        host.texts[index] = compileWidgetText(record.textInput, {
+            defaultFamily: host.fonts.getDefaultFamily(),
+            locale: host.locale,
+            fallbackColor: host.styles[index]!.color,
+        });
+    }
+    if (initial || scope.image) {
+        host.images[index] = compileWidgetImage(record.imageInput);
+    }
+    if (initial || scope.focus) {
+        host.focuses[index] = compileWidgetFocus(record.focusInput, record.interactive);
+    }
+    if (initial || scope.layout || scope.text) {
+        host.textLayouts[index] = null;
+        host.textLayoutWidths[index] = Number.NaN;
+    }
     updateFlags(host, index);
     if (!initial && previousResolvedController === nextResolvedController && nextResolvedController && previousProps) {
         nextResolvedController.update?.(createControllerContext(host, index), previousProps);
@@ -130,7 +177,9 @@ export function applyRecord<TRuntime>(
         host.layoutDirty = true;
         host.dirtyNodes.add(index);
     }
-    host.focusController.markDirty();
+    if (initial || scope.focusDirty) {
+        host.focusController.markDirty();
+    }
 }
 
 export function updateFlags<TRuntime>(host: RuntimeRecordHost<TRuntime>, index: number): void {

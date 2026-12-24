@@ -72,6 +72,22 @@ export interface RenderCommandBuilderHost<TPayload = unknown> {
  */
 export class RenderCommandBuilder<TPayload = unknown> {
     /**
+     * Reusable quad commands keyed by widget index. In a large UI with a small
+     * dirty subset per frame, most widgets' box + style are unchanged, so this
+     * avoids re-allocating thousands of quad command objects every commit.
+     */
+    private readonly _quadCache: Array<{
+        style: ResolvedWidgetStyle;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        zIndex: number;
+        clipKey: string | null;
+        command: QuadRenderCommand;
+    } | null> = [];
+
+    /**
      * Builds the render frame by traversing the widget tree and collecting commands.
      */
     build(host: RenderCommandBuilderHost<TPayload>): UIFrame<TPayload> {
@@ -82,6 +98,21 @@ export class RenderCommandBuilder<TPayload = unknown> {
         let strokeCommandCount = 0;
         let customCommandCount = 0;
         let glyphCount = 0;
+        let monotonicOrder = true;
+        let lastZIndex = -Number.MAX_VALUE;
+        let lastSequence = -1;
+        const pushCommand = (command: RenderCommand<TPayload>): void => {
+            const zIndex = command.zIndex;
+            const sequence = host.sequence[command.widget as number] ?? 0;
+            if (zIndex < lastZIndex || (zIndex === lastZIndex && sequence < lastSequence)) {
+                monotonicOrder = false;
+            }
+            lastZIndex = zIndex;
+            lastSequence = sequence;
+            commands.push(command);
+        };
+        const clipKeyOf = (clip: LayoutBox | null): string | null =>
+            clip === null ? null : `${clip.x},${clip.y},${clip.width},${clip.height}`;
         const visit = (index: number, clip: LayoutBox | null): void => {
             if (!host.isVisible(index)) {
                 return;
@@ -94,23 +125,48 @@ export class RenderCommandBuilder<TPayload = unknown> {
                 return;
             }
             const zIndex = host.layouts[index]!.zIndex;
+            const clipKey = clipKeyOf(nextClip);
             if (style.background.a > 0 || (style.borderWidth > 0 && style.borderColor.a > 0)) {
-                const quad: QuadRenderCommand = {
-                    kind: 'quad',
-                    widget: index as WidgetId,
-                    x: box.x,
-                    y: box.y,
-                    width: box.width,
-                    height: box.height,
-                    zIndex,
-                    color: style.background,
-                    borderColor: style.borderColor,
-                    borderWidth: style.borderWidth,
-                    radius: style.radius,
-                    opacity: style.opacity,
-                    clip: nextClip,
-                };
-                commands.push(quad);
+                const cached = this._quadCache[index];
+                if (
+                    cached &&
+                    cached.style === style &&
+                    cached.x === box.x &&
+                    cached.y === box.y &&
+                    cached.width === box.width &&
+                    cached.height === box.height &&
+                    cached.zIndex === zIndex &&
+                    cached.clipKey === clipKey
+                ) {
+                    pushCommand(cached.command);
+                } else {
+                    const quad: QuadRenderCommand = {
+                        kind: 'quad',
+                        widget: index as WidgetId,
+                        x: box.x,
+                        y: box.y,
+                        width: box.width,
+                        height: box.height,
+                        zIndex,
+                        color: style.background,
+                        borderColor: style.borderColor,
+                        borderWidth: style.borderWidth,
+                        radius: style.radius,
+                        opacity: style.opacity,
+                        clip: nextClip,
+                    };
+                    this._quadCache[index] = {
+                        style,
+                        x: box.x,
+                        y: box.y,
+                        width: box.width,
+                        height: box.height,
+                        zIndex,
+                        clipKey,
+                        command: quad,
+                    };
+                    pushCommand(quad);
+                }
             }
             if (style.strokes.length > 0) {
                 const stroke: StrokeRenderCommand = {
@@ -126,14 +182,14 @@ export class RenderCommandBuilder<TPayload = unknown> {
                     strokes: style.strokes,
                 };
                 strokeCommandCount += 1;
-                commands.push(stroke);
+                pushCommand(stroke);
             }
             const image = host.images[index];
             if (image) {
                 const imageCommand = resolveImageCommand(index, box, image, style, nextClip, zIndex);
                 if (imageCommand) {
                     imageCommandCount += 1;
-                    commands.push(imageCommand);
+                    pushCommand(imageCommand);
                 }
             }
             const textLayout = host.resolveTextLayoutForRender(index);
@@ -162,10 +218,10 @@ export class RenderCommandBuilder<TPayload = unknown> {
                         };
                         textCommandCount += 1;
                         glyphCount += textLayout.glyphs.length;
-                        commands.push(shadowCommand);
+                        pushCommand(shadowCommand);
                     }
                     for (const quad of buildLineDecorationCommands(index, box, textStyle, textLayout, nextClip, zIndex, style.opacity)) {
-                        commands.push(quad);
+                        pushCommand(quad);
                     }
                     const textCommand: TextRenderCommand = {
                         kind: 'text',
@@ -183,11 +239,11 @@ export class RenderCommandBuilder<TPayload = unknown> {
                     };
                     textCommandCount += 1;
                     glyphCount += textLayout.glyphs.length;
-                    commands.push(textCommand);
+                    pushCommand(textCommand);
                 }
                 const caretCommand = buildCaretCommand(index, box, textStyle, textLayout, nextClip, zIndex, style.opacity);
                 if (caretCommand) {
-                    commands.push(caretCommand);
+                    pushCommand(caretCommand);
                 }
             }
             const record = host.records[index]!;
@@ -206,7 +262,7 @@ export class RenderCommandBuilder<TPayload = unknown> {
                         payload,
                     };
                     customCommandCount += 1;
-                    commands.push(command);
+                    pushCommand(command);
                 },
             });
             for (let child = host.firstChild[index]; child !== 0; child = host.nextSibling[child]) {
@@ -214,12 +270,14 @@ export class RenderCommandBuilder<TPayload = unknown> {
             }
         };
         visit(host.rootId, null);
-        commands.sort((left, right) => {
-            if (left.zIndex !== right.zIndex) {
-                return left.zIndex - right.zIndex;
-            }
-            return host.sequence[left.widget as number] - host.sequence[right.widget as number];
-        });
+        if (!monotonicOrder) {
+            commands.sort((left, right) => {
+                if (left.zIndex !== right.zIndex) {
+                    return left.zIndex - right.zIndex;
+                }
+                return host.sequence[left.widget as number] - host.sequence[right.widget as number];
+            });
+        }
 
         // ── Focus ring overlay ──────────────────────────────────────────────
         const focusedWidget = host.getFocused();

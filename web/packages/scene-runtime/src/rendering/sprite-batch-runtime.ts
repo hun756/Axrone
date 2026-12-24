@@ -363,6 +363,10 @@ export class SceneSpriteBatchRuntime {
             this._submissionRendererIds.push(item.renderer.id);
         }
 
+        if (params.renderPass.depthTest !== false) {
+            this._groupOpaqueMaskedSubmissions();
+        }
+
         if (this._submissions.length === 0) {
             this._dropCacheEntry(passId);
             return Object.freeze({
@@ -1626,6 +1630,68 @@ export class SceneSpriteBatchRuntime {
         }
 
         return { x: clipX, y: clipY, width, height };
+    }
+
+    /**
+     * Mask/clip state forces a batch split whenever two adjacent sprites are
+     * masked by different groups. When every sprite is opaque and the pass uses
+     * depth testing, draw order across mask groups cannot change the pixels, so
+     * a stable grouping by (clipRect, mask) collapses thousands of one-sprite
+     * batches into one per mask group while preserving order inside each group.
+     * Blended or depth-less passes keep exact submission order.
+     */
+    private _groupOpaqueMaskedSubmissions(): void {
+        const submissions = this._submissions;
+        const rendererIds = this._submissionRendererIds;
+        const count = submissions.length;
+        if (count < 4) {
+            return;
+        }
+
+        const groups = new Map<string, number[]>();
+        for (let index = 0; index < count; index += 1) {
+            const submission = submissions[index]!;
+            // Only texture-sourced opaque sprites: material blend state is not
+            // observable at the submission layer.
+            if (submission.source.kind !== 'texture' || submission.color.a < 1) {
+                return;
+            }
+            const clip = submission.clipRect;
+            const mask = submission.mask;
+            let key = clip
+                ? `c:${clip.x},${clip.y},${clip.width},${clip.height}`
+                : 'c:none';
+            if (mask) {
+                key += `|m:${mask.shape},${mask.size.width},${mask.size.height},${mask.anchor.x},${mask.anchor.y},${mask.cornerRadius ?? ''},${mask.inverseWorldMatrix.join(',')}`;
+            } else {
+                key += '|m:none';
+            }
+            let indices = groups.get(key);
+            if (!indices) {
+                indices = [];
+                groups.set(key, indices);
+            }
+            indices.push(index);
+        }
+
+        if (groups.size <= 1) {
+            return;
+        }
+
+        const orderedSubmissions: typeof submissions = [];
+        const orderedRendererIds: typeof rendererIds = [];
+        for (const indices of groups.values()) {
+            for (const index of indices) {
+                orderedSubmissions.push(submissions[index]!);
+                orderedRendererIds.push(rendererIds[index]!);
+            }
+        }
+        submissions.length = 0;
+        rendererIds.length = 0;
+        for (let index = 0; index < orderedSubmissions.length; index += 1) {
+            submissions.push(orderedSubmissions[index]!);
+            rendererIds.push(orderedRendererIds[index]!);
+        }
     }
 
     private _applyClipRect(
