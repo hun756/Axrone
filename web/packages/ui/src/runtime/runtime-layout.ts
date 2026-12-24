@@ -111,6 +111,12 @@ export function ensureLayoutUpToDate<TRuntime>(host: RuntimeLayoutHost<TRuntime>
     const adapter = createLayoutAdapter(host);
     const viewportSize = { width: host.viewportWidth, height: host.viewportHeight };
     if (canScopedRelayout(host)) {
+        for (const nodeId of host.dirtyNodes) {
+            host.layoutEngine.invalidateMeasure(nodeId as never, (node) => {
+                const parent = host.parent[node as number];
+                return parent === 0 ? null : (parent as never);
+            });
+        }
         scopedRelayout(host, adapter, viewportSize);
     } else {
         host.layoutEngine.compute(adapter, viewportSize);

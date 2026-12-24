@@ -215,6 +215,24 @@ export class SceneSpriteBatchRuntime {
     private _scissorEnabled = false;
     private _activeClipRect: Render2DRectLike | null = null;
     private _activeMask: Render2DSpriteMask | null = null;
+    /**
+     * Per-frame cache of projected mask states. A mask's clip rect and shader
+     * mask state depend only on its own transform/mask revisions and the camera
+     * frame, not on the 5,000+ sprites under it. Without this, a masked pass
+     * projects the same 8 masks thousands of times and clones a 16-float
+     * inverse matrix for every sprite.
+     */
+    private _maskProjectionKey: string | null = null;
+    private readonly _maskProjectionCache = new Map<
+        Entity,
+        {
+            entityRevision: number;
+            transformRevision: number;
+            maskRevision: number;
+            clipRect: Render2DRectLike | null;
+            shapeMask: Render2DSpriteMask | undefined;
+        }
+    >();
 
     constructor(private readonly _options: SceneSpriteBatchRuntimeOptions) {
         this._cacheEnabled = _options.enableBatchCache !== false;
@@ -1423,6 +1441,15 @@ export class SceneSpriteBatchRuntime {
         viewportWidth: number,
         viewportHeight: number
     ): SceneResolvedSpriteMaskState | null {
+        const projectionKey = `${createRenderCacheCameraKey(cameraFrame, {
+            width: viewportWidth,
+            height: viewportHeight,
+        })}|${viewportWidth}x${viewportHeight}`;
+        if (this._maskProjectionKey !== projectionKey) {
+            this._maskProjectionKey = projectionKey;
+            this._maskProjectionCache.clear();
+        }
+
         let clipRect: Render2DRectLike | undefined;
         let shapeMask: Render2DSpriteMask | undefined;
         let current: Entity | undefined = entity;
@@ -1435,13 +1462,41 @@ export class SceneSpriteBatchRuntime {
                     return null;
                 }
 
-                const maskClipRect = this._projectMaskClipRect(
-                    transform,
-                    mask,
-                    cameraFrame,
-                    viewportWidth,
-                    viewportHeight
-                );
+                let projected = this._maskProjectionCache.get(current);
+                if (
+                    !projected ||
+                    projected.entityRevision !== current.revision ||
+                    projected.transformRevision !== transform.revision ||
+                    projected.maskRevision !== mask.revision
+                ) {
+                    const maskClipRect = this._projectMaskClipRect(
+                        transform,
+                        mask,
+                        cameraFrame,
+                        viewportWidth,
+                        viewportHeight
+                    );
+                    if (!maskClipRect) {
+                        return null;
+                    }
+                    const resolvedShapeMask =
+                        mask.shape === 'rect'
+                            ? undefined
+                            : this._createMaskState(transform, mask);
+                    if (!resolvedShapeMask && mask.shape !== 'rect') {
+                        return null;
+                    }
+                    projected = {
+                        entityRevision: current.revision,
+                        transformRevision: transform.revision,
+                        maskRevision: mask.revision,
+                        clipRect: maskClipRect,
+                        shapeMask: resolvedShapeMask,
+                    };
+                    this._maskProjectionCache.set(current, projected);
+                }
+
+                const maskClipRect = projected.clipRect;
                 if (!maskClipRect) {
                     return null;
                 }
@@ -1455,11 +1510,8 @@ export class SceneSpriteBatchRuntime {
 
                 clipRect = nextClipRect;
 
-                if (!shapeMask && mask.shape !== 'rect') {
-                    shapeMask = this._createMaskState(transform, mask);
-                    if (!shapeMask) {
-                        return null;
-                    }
+                if (!shapeMask && projected.shapeMask) {
+                    shapeMask = projected.shapeMask;
                 }
             }
 

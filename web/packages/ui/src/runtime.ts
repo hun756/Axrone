@@ -163,6 +163,14 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     private readonly autoSizeService = new AutoSizeService();
     private readonly renderCommandBuilder = new RenderCommandBuilder<TPayload>();
     private readonly dirtyNodes = new Set<number>();
+    // Frame-command cache: the full tree walk + sort is deterministic for a
+    // given sequence of widget mutations and viewport. When nothing changed
+    // since the previous commit(), the exact same UIFrame object is returned,
+    // so a static UI does not pay O(widgets) command construction each frame.
+    private frameDirty = true;
+    private cachedFrame: UIFrame<TPayload> | null = null;
+    private cachedFrameViewportWidth = -1;
+    private cachedFrameViewportHeight = -1;
     private structuralDirty = false;
 
     constructor(options: UIRuntimeOptions<TPayload> = {}) {
@@ -341,12 +349,18 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         return cloneData(record.styleInput);
     }
 
+    private invalidateFrame(): void {
+        this.frameDirty = true;
+        this.cachedFrame = null;
+    }
+
     setViewport(width: number, height: number): this {
         this.ensureActive();
         if (width !== this.viewportWidth || height !== this.viewportHeight) {
             this.viewportWidth = Math.max(0, width);
             this.viewportHeight = Math.max(0, height);
             this.layoutDirty = true;
+            this.invalidateFrame();
         }
         return this;
     }
@@ -357,6 +371,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         this.ensureActive();
         const id = this.allocate();
         this.records[id] = normalizeWidgetRecord(config as WidgetConfig<Record<string, unknown>, UIRuntime<TPayload>>);
+        this.invalidateFrame();
         this.applyRecord(id, null, null, true);
         return id as WidgetId;
     }
@@ -368,6 +383,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     insertChildBefore(parent: WidgetId, child: WidgetId, before: WidgetId | null): this {
         this.ensureActive();
         insertChildBeforeNode(this.getTreeHost(), parent, child, before);
+        this.invalidateFrame();
         return this;
     }
 
@@ -381,6 +397,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
             widget,
             patch as unknown as WidgetPatch<Record<string, unknown>, unknown>
         );
+        this.invalidateFrame();
         return this;
     }
 
@@ -399,6 +416,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     setContentOffset(widget: WidgetId, offsetX: number, offsetY: number): this {
         this.ensureActive();
         applyContentOffset(this.getLayoutHost(), widget, offsetX, offsetY);
+        this.invalidateFrame();
         return this;
     }
 
@@ -412,12 +430,14 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     translateWidgetBox(widget: WidgetId, dx: number, dy: number): this {
         this.ensureActive();
         applyWidgetTranslation(this.getLayoutHost(), widget, dx, dy);
+        this.invalidateFrame();
         return this;
     }
 
     removeWidget(widget: WidgetId): this {
         this.ensureActive();
         removeWidgetNode(this.getTreeHost(), widget);
+        this.invalidateFrame();
         return this;
     }
 
@@ -432,6 +452,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         }
         this.bindingTable.clear();
         this.lastViewport = null;
+        this.invalidateFrame();
         return this;
     }
 
@@ -520,6 +541,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         this.setViewport(snapshot.viewportWidth, snapshot.viewportHeight);
         this.locale = snapshot.locale;
         this.clear();
+        this.invalidateFrame();
         const rootSnapshot = snapshot.root;
         this.records[this.rootId] = normalizeWidgetRecord({
             role: rootSnapshot.role,
@@ -538,6 +560,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         for (const child of rootSnapshot.children) {
             restoreChildSnapshotNode(this.getSnapshotHost(), this.rootId, child);
         }
+        this.invalidateFrame();
         return this;
     }
 
@@ -1016,7 +1039,20 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     }
 
     private renderFrame(): UIFrame<TPayload> {
-        return this.renderCommandBuilder.build(this.getRenderHost());
+        if (
+            !this.frameDirty &&
+            this.cachedFrame !== null &&
+            this.cachedFrameViewportWidth === this.viewportWidth &&
+            this.cachedFrameViewportHeight === this.viewportHeight
+        ) {
+            return this.cachedFrame;
+        }
+        const frame = this.renderCommandBuilder.build(this.getRenderHost());
+        this.cachedFrame = frame;
+        this.cachedFrameViewportWidth = this.viewportWidth;
+        this.cachedFrameViewportHeight = this.viewportHeight;
+        this.frameDirty = false;
+        return frame;
     }
 
     private resolveTextLayoutForRender(index: number): TextLayoutResult | null {

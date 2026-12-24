@@ -21,6 +21,11 @@ interface LodControlledRenderer {
     tracked: boolean;
 }
 
+interface LodGroupEntry {
+    readonly entity: Entity;
+    readonly group: LODGroup;
+}
+
 const DEG_TO_RAD = Math.PI / 180;
 
 const resolveVerticalFieldOfViewRadians = (cameraFrame: SceneCameraFrameState): number => {
@@ -62,11 +67,23 @@ const clamp01 = (value: number): number => {
  *
  * Original visibility states are preserved so they can be restored when a
  * LODGroup is disabled or removed.
+ *
+ * The entity list is walked once to build a cache of LOD groups and mesh
+ * renderers; a frame then only touches those cached entries. The old
+ * implementation made three full entity passes per frame and used
+ * string-keyed Maps/Sets for every bookkeeping step, which dominated the
+ * update span at 5,000 objects.
  */
 export class SceneLodEvaluator {
     private readonly _controlledRenderers = new Map<string, LodControlledRenderer>();
     private readonly _activeRendererIdSet = new Set<string>();
+    private readonly _referencedRendererIdSet = new Set<string>();
     private readonly _tempCameraPos = new Vec3();
+
+    private _cachedEntities: readonly Entity[] | null = null;
+    private _cachedEntityCount = -1;
+    private _cachedGroups: LodGroupEntry[] = [];
+    private _cachedRendererById = new Map<string, MeshRenderer>();
 
     /**
      * Evaluates all active LODGroup components and updates MeshRenderer visibility.
@@ -76,6 +93,8 @@ export class SceneLodEvaluator {
      */
     evaluate(params: SceneLodEvaluateParams): SceneLodEvaluateStats {
         const { entities, cameraFrame } = params;
+        this._ensureCache(entities);
+
         const fovRadians = resolveVerticalFieldOfViewRadians(cameraFrame);
         const tanHalfFov = Math.tan(fovRadians * 0.5);
 
@@ -85,26 +104,26 @@ export class SceneLodEvaluator {
 
         const cameraPosition = this._tempCameraPos;
 
-        // Phase 1: Collect all LOD-controlled renderer IDs per LODGroup entity.
+        // One pass over the cached groups: evaluate each group and collect both
+        // the active renderer ids and every renderer id the enabled groups own.
         this._activeRendererIdSet.clear();
+        this._referencedRendererIdSet.clear();
 
         let evaluatedGroupCount = 0;
 
-        for (const entity of entities) {
-            if (!entity.active) {
+        for (const entry of this._cachedGroups) {
+            const { entity, group } = entry;
+            if (!entity.active || !group.enabled || !group.lodEnabled || group.lodCount === 0) {
                 continue;
             }
 
-            const lodGroup = entity.getComponent(LODGroup);
-            if (!lodGroup || !lodGroup.enabled || !lodGroup.lodEnabled) {
-                continue;
+            for (const level of group.getLODLevels()) {
+                for (const rendererId of level.renderers) {
+                    this._referencedRendererIdSet.add(rendererId);
+                }
             }
 
-            if (lodGroup.lodCount === 0) {
-                continue;
-            }
-
-            const worldRefPoint = lodGroup.getWorldReferencePoint();
+            const worldRefPoint = group.getWorldReferencePoint();
             const distanceSquared = computeDistanceSquared(cameraPosition, worldRefPoint);
             const distance = Math.sqrt(distanceSquared);
 
@@ -112,55 +131,63 @@ export class SceneLodEvaluator {
             if (distance < 1e-6 || tanHalfFov < 1e-6) {
                 screenRelativeHeight = 1;
             } else {
-                screenRelativeHeight = lodGroup.size / (distance * tanHalfFov * 2);
+                screenRelativeHeight = group.size / (distance * tanHalfFov * 2);
                 screenRelativeHeight = clamp01(screenRelativeHeight);
             }
 
-            lodGroup.evaluateLOD(screenRelativeHeight);
-            const activeRendererIds = lodGroup.getActiveRenderers();
-
-            for (const rendererId of activeRendererIds) {
+            group.evaluateLOD(screenRelativeHeight);
+            for (const rendererId of group.getActiveRenderers()) {
                 this._activeRendererIdSet.add(rendererId);
             }
 
             evaluatedGroupCount += 1;
         }
 
-        // Phase 2: Build the set of all renderer IDs referenced by any LODGroup
-        // so we know which MeshRenderers are under LOD control.
-        const allLodReferencedRendererIds = this._collectAllLodReferencedRendererIds(entities);
-
-        // Phase 3: Apply visibility to MeshRenderers that are LOD-controlled.
+        // Apply visibility to the persistent controlled set. Entries no longer
+        // referenced by an enabled group are restored and marked untracked.
         let controlledRendererCount = 0;
-
-        for (const entity of entities) {
-            if (!entity.active) {
+        for (const entry of this._controlledRenderers.values()) {
+            if (!this._referencedRendererIdSet.has(entry.rendererId)) {
+                if (entry.tracked) {
+                    if (entry.meshRenderer.visible !== entry.originalVisible) {
+                        entry.meshRenderer.visible = entry.originalVisible;
+                    }
+                    entry.tracked = false;
+                }
                 continue;
             }
 
-            const meshRenderer = entity.getComponent(MeshRenderer);
+            entry.tracked = true;
+            controlledRendererCount += 1;
+            const shouldBeVisible = this._activeRendererIdSet.has(entry.rendererId);
+            if (entry.meshRenderer.visible !== shouldBeVisible) {
+                entry.meshRenderer.visible = shouldBeVisible;
+            }
+        }
+
+        // Renderers referenced for the first time (or after a cache rebuild)
+        // are resolved from the cached id map and adopted. Every referenced
+        // renderer is adopted, not only the active level: inactive levels must
+        // be hidden on the first frame too.
+        for (const rendererId of this._referencedRendererIdSet) {
+            if (this._controlledRenderers.has(rendererId)) {
+                continue;
+            }
+            const meshRenderer = this._cachedRendererById.get(rendererId);
             if (!meshRenderer) {
                 continue;
             }
-
-            const rendererId = meshRenderer.id as string;
-
-            if (!allLodReferencedRendererIds.has(rendererId)) {
-                // This renderer is not referenced by any LODGroup — restore
-                // original visibility if we were previously controlling it.
-                this._restoreRendererIfNeeded(meshRenderer, rendererId);
-                continue;
-            }
-
-            // This renderer is under LOD control.
-            const entry = this._ensureControlledEntry(meshRenderer, rendererId);
             const shouldBeVisible = this._activeRendererIdSet.has(rendererId);
-
+            this._controlledRenderers.set(rendererId, {
+                rendererId,
+                meshRenderer,
+                originalVisible: meshRenderer.visible,
+                tracked: true,
+            });
+            controlledRendererCount += 1;
             if (meshRenderer.visible !== shouldBeVisible) {
                 meshRenderer.visible = shouldBeVisible;
             }
-
-            controlledRendererCount += 1;
         }
 
         return {
@@ -174,7 +201,7 @@ export class SceneLodEvaluator {
      * LOD-controlled MeshRenderers.
      */
     clear(): void {
-        for (const [rendererId, entry] of this._controlledRenderers) {
+        for (const entry of this._controlledRenderers.values()) {
             if (entry.tracked && entry.meshRenderer.visible !== entry.originalVisible) {
                 entry.meshRenderer.visible = entry.originalVisible;
             }
@@ -182,75 +209,41 @@ export class SceneLodEvaluator {
 
         this._controlledRenderers.clear();
         this._activeRendererIdSet.clear();
+        this._referencedRendererIdSet.clear();
+        this._cachedEntities = null;
+        this._cachedEntityCount = -1;
+        this._cachedGroups = [];
+        this._cachedRendererById = new Map();
     }
 
     /**
-     * Collects all renderer IDs referenced by any enabled LODGroup across all
-     * LOD levels, not just the active level. This determines which
-     * MeshRenderers are under LOD control.
+     * Rebuilds the entity cache when the caller supplies a different array.
+     * The render pipeline passes the same list every frame; mutating the array
+     * in place is not detected, so a caller that does that must call clear().
      */
-    private _collectAllLodReferencedRendererIds(entities: readonly Entity[]): Set<string> {
-        const referencedIds = new Set<string>();
-
-        for (const entity of entities) {
-            if (!entity.active) {
-                continue;
-            }
-
-            const lodGroup = entity.getComponent(LODGroup);
-            if (!lodGroup || !lodGroup.enabled || !lodGroup.lodEnabled) {
-                continue;
-            }
-
-            const levels = lodGroup.getLODLevels();
-            for (const level of levels) {
-                for (const rendererId of level.renderers) {
-                    referencedIds.add(rendererId);
-                }
-            }
-        }
-
-        return referencedIds;
-    }
-
-    /**
-     * Ensures a tracking entry exists for a LOD-controlled MeshRenderer,
-     * capturing its original visibility the first time.
-     */
-    private _ensureControlledEntry(
-        meshRenderer: MeshRenderer,
-        rendererId: string
-    ): LodControlledRenderer {
-        let entry = this._controlledRenderers.get(rendererId);
-        if (!entry) {
-            entry = {
-                rendererId,
-                meshRenderer,
-                originalVisible: meshRenderer.visible,
-                tracked: true,
-            };
-            this._controlledRenderers.set(rendererId, entry);
-        } else {
-            entry.tracked = true;
-        }
-
-        return entry;
-    }
-
-    /**
-     * Restores original visibility for a renderer that was previously under
-     * LOD control but is no longer referenced by any active LODGroup.
-     */
-    private _restoreRendererIfNeeded(meshRenderer: MeshRenderer, rendererId: string): void {
-        const entry = this._controlledRenderers.get(rendererId);
-        if (!entry || !entry.tracked) {
+    private _ensureCache(entities: readonly Entity[]): void {
+        if (this._cachedEntities === entities && this._cachedEntityCount === entities.length) {
             return;
         }
 
-        if (meshRenderer.visible !== entry.originalVisible) {
-            meshRenderer.visible = entry.originalVisible;
+        const groups: LodGroupEntry[] = [];
+        const rendererById = new Map<string, MeshRenderer>();
+
+        for (const entity of entities) {
+            const group = entity.getComponent(LODGroup);
+            if (group) {
+                groups.push({ entity, group });
+            }
+
+            const meshRenderer = entity.getComponent(MeshRenderer);
+            if (meshRenderer) {
+                rendererById.set(meshRenderer.id as string, meshRenderer);
+            }
         }
 
-        entry.tracked = false;
+        this._cachedEntities = entities;
+        this._cachedEntityCount = entities.length;
+        this._cachedGroups = groups;
+        this._cachedRendererById = rendererById;
     }
 }

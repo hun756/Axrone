@@ -82,6 +82,22 @@ export class UILayoutEngine<TNode> {
     }
 
     /**
+     * Invalidate cached measurements for one node and its ancestors.
+     * Ancestors are conservative: an auto-sized parent's own measurement may
+     * depend on a descendant's size, so its cached size must be recomputed too.
+     */
+    invalidateMeasure(
+        node: TNode,
+        getParent: (node: TNode) => TNode | null
+    ): void {
+        let current: TNode | null = node;
+        while (current !== null) {
+            this.measureCache.delete(current);
+            current = getParent(current);
+        }
+    }
+
+    /**
      * Re-layout a single subtree using its existing box position and size as
      * constraints. This is an optimization for style/position-only changes
      * where the parent's allocation has not changed.
@@ -97,8 +113,8 @@ export class UILayoutEngine<TNode> {
     ): void {
         this.viewportWidth = viewport.width;
         this.viewportHeight = viewport.height;
-        // Clear the measure cache so re-measured nodes pick up updated layout inputs.
-        this.measureCache.clear();
+        // Cached measurements for unchanged nodes stay valid. Callers
+        // invalidate the dirty nodes (and their ancestors) before calling this.
         // Do NOT force the node's size — let it measure itself within the
         // available space so that updated layout properties (e.g. width change)
         // are honoured.

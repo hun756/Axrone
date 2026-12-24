@@ -211,6 +211,8 @@ export class Animator extends Component {
     private _cullingMode: AnimatorCullingMode;
     private readonly _tempVec3 = new Vec3();
     private readonly _tempQuat = new Quat();
+    private readonly _tempScale = new Vec3();
+    private _boneTargetCache: (AnimatorResolvedTarget | undefined)[] = [];
     private _stepAnimationWarned = false;
     private _cullingModeWarned = false;
     private _rebuildWarned = false;
@@ -1381,8 +1383,21 @@ export class Animator extends Component {
             return;
         }
 
-        for (let boneIndex = 0; boneIndex < controller.rig.boneCount; boneIndex += 1) {
-            const target = this._resolvedTargets.get(controller.rig.boneNames[boneIndex]!);
+        const boneCount = controller.rig.boneCount;
+        if (this._boneTargetCache.length !== boneCount) {
+            // Resolved targets are bound during setup; a bone-count change is
+            // the only rebuild trigger here. Rebuilding on every frame would
+            // reintroduce the string-keyed Map lookup this cache removes.
+            this._boneTargetCache = new Array(boneCount);
+            for (let boneIndex = 0; boneIndex < boneCount; boneIndex += 1) {
+                this._boneTargetCache[boneIndex] = this._resolvedTargets.get(
+                    controller.rig.boneNames[boneIndex]!
+                );
+            }
+        }
+
+        for (let boneIndex = 0; boneIndex < boneCount; boneIndex += 1) {
+            const target = this._boneTargetCache[boneIndex];
             if (!target?.transform) {
                 continue;
             }
@@ -1391,16 +1406,15 @@ export class Animator extends Component {
             this._tempVec3.x = frame.pose.translations[translationOffset]!;
             this._tempVec3.y = frame.pose.translations[translationOffset + 1]!;
             this._tempVec3.z = frame.pose.translations[translationOffset + 2]!;
-            target.transform.position = this._tempVec3;
             this._tempQuat.x = frame.pose.rotations[rotationOffset]!;
             this._tempQuat.y = frame.pose.rotations[rotationOffset + 1]!;
             this._tempQuat.z = frame.pose.rotations[rotationOffset + 2]!;
             this._tempQuat.w = frame.pose.rotations[rotationOffset + 3]!;
-            target.transform.rotation = this._tempQuat;
-            this._tempVec3.x = frame.pose.scales[translationOffset]!;
-            this._tempVec3.y = frame.pose.scales[translationOffset + 1]!;
-            this._tempVec3.z = frame.pose.scales[translationOffset + 2]!;
-            target.transform.scale = this._tempVec3;
+            this._tempScale.x = frame.pose.scales[translationOffset]!;
+            this._tempScale.y = frame.pose.scales[translationOffset + 1]!;
+            this._tempScale.z = frame.pose.scales[translationOffset + 2]!;
+            // One atomic TRS write instead of three independent dirty paths.
+            target.transform.setLocalTRS(this._tempVec3, this._tempQuat, this._tempScale);
         }
 
         for (let bindingIndex = 0; bindingIndex < controller.curveLayout.bindings.length; bindingIndex += 1) {

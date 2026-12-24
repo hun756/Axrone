@@ -36,6 +36,26 @@ describe('MeshRenderer revision', () => {
         expect(renderer.revision).toBe(afterMorph);
     });
 
+    it('copies same-length morph weights in place and bumps only on a real change', () => {
+        const renderer = new MeshRenderer({ meshId: 'mesh' });
+        renderer.morphWeights = new Float32Array([0.1, 0.2]);
+        const stored = renderer.getMorphWeightArray();
+        const before = renderer.revision;
+
+        const unchanged = new Float32Array([0.1, 0.2]);
+        renderer.morphWeights = unchanged;
+        expect(renderer.revision).toBe(before);
+        expect(renderer.getMorphWeightArray()).toBe(stored);
+
+        renderer.morphWeights = new Float32Array([0.3, 0.2]);
+        expect(renderer.revision).toBeGreaterThan(before);
+        expect(renderer.getMorphWeightArray()).toBe(stored);
+        const weights = renderer.getMorphWeightArray()!;
+        expect(weights[0]).toBeCloseTo(0.3, 5);
+        expect(weights[1]).toBeCloseTo(0.2, 5);
+        expect(renderer.getMorphWeightArray()).not.toBe(unchanged);
+    });
+
     it('advances on meshId, passId, renderOrder, receiveLighting, skin and deserialize', () => {
         const renderer = new MeshRenderer();
         const steps: (() => void)[] = [

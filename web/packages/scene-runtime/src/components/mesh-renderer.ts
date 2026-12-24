@@ -276,7 +276,33 @@ export class MeshRenderer extends Component {
     }
 
     set morphWeights(value: readonly number[] | Float32Array | null) {
-        this.morph = value ? { weights: value } : null;
+        if (!value) {
+            this.morph = null;
+            return;
+        }
+
+        const current = this._morph?.weights;
+        if (current && current.length === value.length) {
+            // Copy in place instead of cloning a Float32Array per mesh per
+            // frame. The engine still owns its array (the caller's buffer is
+            // never retained), but a steady morph workload allocates nothing.
+            let changed = false;
+            for (let index = 0; index < current.length; index += 1) {
+                const next = value[index]!;
+                if (current[index] !== next) {
+                    current[index] = next;
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                return;
+            }
+            this._morphVersion += 1;
+            this.touch();
+            return;
+        }
+
+        this.morph = { weights: value };
     }
 
     get morphWeightCount(): number {
