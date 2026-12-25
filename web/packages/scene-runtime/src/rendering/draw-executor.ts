@@ -140,6 +140,7 @@ interface SceneShaderUniformState {
     fogWritten: boolean;
     declaresMvp: boolean;
     declaresSkinning: boolean;
+    declaresMorphWeights: boolean;
     declaresFrameExternals: boolean;
     declaresObjectBounds: boolean;
     renderTargetWidth: number;
@@ -159,6 +160,7 @@ const createShaderUniformState = (shader: SceneShaderResource): SceneShaderUnifo
         shader.uniformLocations.has('u_Skinning') ||
         shader.uniformLocations.has('u_SkinJointCount') ||
         shader.uniformLocations.has('u_JointMatrices'),
+    declaresMorphWeights: shader.uniformLocations.has('u_MorphWeights'),
     declaresFrameExternals:
         shader.uniformLocations.has('_RenderTargetSize') ||
         shader.uniformLocations.has('_MainLightDirection') ||
@@ -342,6 +344,13 @@ export class SceneDrawExecutor {
 
         if (uniformState.declaresSkinning) {
             this._dependencies.skinningUniformBinder.apply(shader, item.renderer);
+        }
+
+        if (uniformState.declaresMorphWeights) {
+            const weights = item.renderer.readMorphWeights();
+            if (weights) {
+                this._dependencies.uniformWriter.write(shader, 'u_MorphWeights', weights);
+            }
         }
 
         const textured = this._materialHasTextures(material);
@@ -713,7 +722,7 @@ export class SceneDrawExecutor {
             if (definition) {
                 for (let index = 0; index < definition.attributes.length; index += 1) {
                     const attribute = definition.attributes[index]!;
-                    const location = SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
+                    const location = attribute.location ?? SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
                     const attributeType = attribute.type ?? gl.FLOAT;
                     gl.enableVertexAttribArray(location);
                     if (attribute.integer && typeof gl.vertexAttribIPointer === 'function') {

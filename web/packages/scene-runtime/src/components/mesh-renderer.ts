@@ -13,6 +13,12 @@ export interface MeshRendererSkinConfig {
 
 export interface MeshRendererMorphConfig {
     readonly weights?: readonly number[] | Float32Array;
+    /**
+     * Retain the caller's Float32Array without cloning. Used when weights are
+     * mutated in place each frame and uploaded through `u_MorphWeights`; the
+     * caller is responsible for keeping the array alive.
+     */
+    readonly weightsShared?: boolean;
 }
 
 interface MeshRendererSkinState {
@@ -74,7 +80,9 @@ const normalizeSkin = (
 const normalizeMorph = (
     value: MeshRendererMorphConfig | null | undefined
 ): MeshRendererMorphState | null => {
-    const weights = toFloat32Array(value?.weights);
+    const weights = value?.weightsShared && value.weights instanceof Float32Array
+        ? value.weights
+        : toFloat32Array(value?.weights);
     if (!weights || weights.length === 0) {
         return null;
     }
@@ -315,6 +323,11 @@ export class MeshRenderer extends Component {
 
     get hasMorphWeights(): boolean {
         return (this._morph?.weights.length ?? 0) > 0;
+    }
+
+    /** Internal weight array for hot paths that only read it (e.g. GPU uniform upload). */
+    readMorphWeights(): Float32Array | null {
+        return this._morph?.weights ?? null;
     }
 
     getMorphWeightArray(): Float32Array | null {

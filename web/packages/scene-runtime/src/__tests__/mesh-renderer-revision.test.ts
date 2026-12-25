@@ -56,6 +56,15 @@ describe('MeshRenderer revision', () => {
         expect(renderer.getMorphWeightArray()).not.toBe(unchanged);
     });
 
+    it('retains caller-owned weights when weightsShared is set', () => {
+        const renderer = new MeshRenderer({ meshId: 'mesh' });
+        const shared = new Float32Array([0.25, 0.75]);
+        renderer.morph = { weights: shared, weightsShared: true };
+        expect(renderer.readMorphWeights()).toBe(shared);
+        shared[0] = 0.5;
+        expect(renderer.readMorphWeights()![0]).toBe(0.5);
+    });
+
     it('advances on meshId, passId, renderOrder, receiveLighting, skin and deserialize', () => {
         const renderer = new MeshRenderer();
         const steps: (() => void)[] = [

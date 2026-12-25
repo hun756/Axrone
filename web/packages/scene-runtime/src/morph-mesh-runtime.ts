@@ -153,6 +153,12 @@ export class SceneMorphMeshRuntime {
             return mesh;
         }
 
+        if (definition.gpuMorph === true) {
+            // The shader evaluates morph delta attributes with per-draw
+            // u_MorphWeights; the shared mesh is reused by every renderer.
+            return mesh;
+        }
+
         return this._getOrCreateMorphMeshResource(renderer, mesh, definition, weights!);
     }
 
