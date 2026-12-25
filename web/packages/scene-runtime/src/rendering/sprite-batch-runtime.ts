@@ -1653,7 +1653,7 @@ export class SceneSpriteBatchRuntime {
             const submission = submissions[index]!;
             // Only texture-sourced opaque sprites: material blend state is not
             // observable at the submission layer.
-            if (submission.source.kind !== 'texture' || submission.color.a < 1) {
+            if (submission.source.kind !== 'texture' || (submission.color.a ?? 1) < 1) {
                 return;
             }
             const clip = submission.clipRect;
@@ -1662,7 +1662,11 @@ export class SceneSpriteBatchRuntime {
                 ? `c:${clip.x},${clip.y},${clip.width},${clip.height}`
                 : 'c:none';
             if (mask) {
-                key += `|m:${mask.shape},${mask.size.width},${mask.size.height},${mask.anchor.x},${mask.anchor.y},${mask.cornerRadius ?? ''},${mask.inverseWorldMatrix.join(',')}`;
+                let inverse = '';
+                for (let entry = 0; entry < mask.inverseWorldMatrix.length; entry += 1) {
+                    inverse += `${mask.inverseWorldMatrix[entry] ?? 0},`;
+                }
+                key += `|m:${mask.shape},${mask.size.width},${mask.size.height},${mask.anchor.x},${mask.anchor.y},${mask.cornerRadius ?? ''},${inverse}`;
             } else {
                 key += '|m:none';
             }
