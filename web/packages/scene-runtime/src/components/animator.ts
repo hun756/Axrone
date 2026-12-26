@@ -213,6 +213,7 @@ export class Animator extends Component {
     private readonly _tempQuat = new Quat();
     private readonly _tempScale = new Vec3();
     private _boneTargetCache: (AnimatorResolvedTarget | undefined)[] = [];
+    private readonly _hierarchyStack: Entity[] = [];
     private _stepAnimationWarned = false;
     private _cullingModeWarned = false;
     private _rebuildWarned = false;
@@ -890,7 +891,9 @@ export class Animator extends Component {
     private _syncStreamingState(controller: AnimationController | null): AnimationStreamingSnapshot | null {
         if (!controller || !this._streamingScheduler) {
             this._streamingSnapshot = null;
-            this._pendingStreamingRequests = Object.freeze([]);
+            if (this._pendingStreamingRequests.length > 0) {
+                this._pendingStreamingRequests = Object.freeze([]);
+            }
             return null;
         }
         const snapshot = this._streamingScheduler.update(controller.activeClips);
@@ -1031,7 +1034,9 @@ export class Animator extends Component {
         }
 
         this._emitAnimationEvents(result.events);
-        this._syncStreamingState(controller);
+        if (this._streamingScheduler) {
+            this._syncStreamingState(controller);
+        }
     }
 
     private _resolveEvaluationMode(): AnimatorEvaluationMode {
@@ -1062,7 +1067,9 @@ export class Animator extends Component {
             return true;
         }
 
-        const stack = [rootEntity];
+        const stack = this._hierarchyStack;
+        stack.length = 0;
+        stack.push(rootEntity);
         let hasRenderer = false;
 
         while (stack.length > 0) {
