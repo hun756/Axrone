@@ -68,6 +68,17 @@ export function createLayoutAdapter<TRuntime>(host: RuntimeLayoutHost<TRuntime>)
         measureContent: (node, constraints) => measureContent(host, node as number, constraints),
         setBox: (node, box) => writeBox(host, node as number, box),
         isVisible: (node) => isVisible(host.flags, node as number),
+        readBox: (node, out) => {
+            const index = node as number;
+            out.x = host.boxX[index];
+            out.y = host.boxY[index];
+            out.width = host.boxWidth[index];
+            out.height = host.boxHeight[index];
+            out.contentX = host.contentX[index];
+            out.contentY = host.contentY[index];
+            out.contentWidth = host.contentWidth[index];
+            out.contentHeight = host.contentHeight[index];
+        },
     };
 }
 
@@ -100,7 +111,7 @@ export function scopedRelayout<TRuntime>(
         const gpBox = grandparent !== 0 ? readBox(host, grandparent) : null;
         const availWidth = gpBox ? gpBox.contentWidth : viewport.width;
         const availHeight = gpBox ? gpBox.contentHeight : viewport.height;
-        host.layoutEngine.computeSubtree(adapter, viewport, parentId as WidgetId, box.x, box.y, availWidth, availHeight);
+        host.layoutEngine.computeSubtree(adapter, viewport, parentId as WidgetId, box.x, box.y, availWidth, availHeight, host.dirtyNodes);
     }
 }
 

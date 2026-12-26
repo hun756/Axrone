@@ -4,6 +4,7 @@ import type {
     AlignMode,
     EdgeInsets,
     LayoutBox,
+    LengthKind,
     ReadonlyColor,
     ResolvedLayout,
     SizeLike,
@@ -33,6 +34,19 @@ export interface LayoutTreeAdapter<TNode> {
     measureContent(node: TNode, constraints: Readonly<SizeLike>): SizeLike;
     setBox(node: TNode, box: LayoutBox): void;
     isVisible(node: TNode): boolean;
+    /** Optional allocation-free read of the last laid-out box. */
+    readBox?(node: TNode, out: MutableBox): void;
+}
+
+interface MutableBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    contentX: number;
+    contentY: number;
+    contentWidth: number;
+    contentHeight: number;
 }
 
 interface MeasuredChild<TNode> {
@@ -44,6 +58,9 @@ interface MeasuredChild<TNode> {
     readonly grow: number;
     readonly shrink: number;
 }
+
+const isFixedLength = (length: { readonly kind: LengthKind }): boolean =>
+    length.kind === 'px' || length.kind === 'percent' || length.kind === 'viewport';
 
 const sumHorizontal = (edges: EdgeInsets): number => edges.left + edges.right;
 const sumVertical = (edges: EdgeInsets): number => edges.top + edges.bottom;
@@ -78,6 +95,11 @@ export class UILayoutEngine<TNode> {
     private readonly _flowChildrenPool: MeasuredChild<TNode>[][] = [];
     private readonly _linePool: MeasuredChild<TNode>[][][] = [];
     private _layoutDepth = 0;
+    private _activeDirtyNodes: ReadonlySet<TNode> | null = null;
+    private readonly _cachedBoxScratch: MutableBox = {
+        x: 0, y: 0, width: 0, height: 0,
+        contentX: 0, contentY: 0, contentWidth: 0, contentHeight: 0,
+    };
 
     compute(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>): void {
         this.layoutPasses = 0;
@@ -116,7 +138,8 @@ export class UILayoutEngine<TNode> {
         x: number,
         y: number,
         availableWidth: number,
-        availableHeight: number
+        availableHeight: number,
+        dirtyNodes: ReadonlySet<TNode> | null = null
     ): void {
         this.viewportWidth = viewport.width;
         this.viewportHeight = viewport.height;
@@ -125,7 +148,12 @@ export class UILayoutEngine<TNode> {
         // Do NOT force the node's size — let it measure itself within the
         // available space so that updated layout properties (e.g. width change)
         // are honoured.
-        this.layoutNode(adapter, node, x, y, availableWidth, availableHeight);
+        this._activeDirtyNodes = dirtyNodes;
+        try {
+            this.layoutNode(adapter, node, x, y, availableWidth, availableHeight);
+        } finally {
+            this._activeDirtyNodes = null;
+        }
     }
 
     getLayoutPassCount(): number {
@@ -298,8 +326,41 @@ export class UILayoutEngine<TNode> {
         return measured;
     }
 
+    private canUseFixedStackFastPath(
+        adapter: LayoutTreeAdapter<TNode>,
+        node: TNode,
+        layout: ResolvedLayout
+    ): boolean {
+        if (!adapter.readBox || layout.display !== 'stack' || layout.flexWrap !== 'no-wrap') {
+            return false;
+        }
+        if (!isFixedLength(layout.width) || !isFixedLength(layout.height) || layout.alignItems === 'stretch') {
+            return false;
+        }
+        for (let child = adapter.getFirstChild(node); child !== null; child = adapter.getNextSibling(child)) {
+            if (!adapter.isVisible(child) || adapter.getFirstChild(child) !== null) {
+                return false;
+            }
+            const childLayout = adapter.getLayout(child);
+            if (
+                childLayout.position === 'absolute' ||
+                !isFixedLength(childLayout.width) ||
+                !isFixedLength(childLayout.height) ||
+                childLayout.grow !== 0 ||
+                childLayout.shrink !== 0 ||
+                childLayout.alignSelf === 'stretch'
+            ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private layoutStackChildren(adapter: LayoutTreeAdapter<TNode>, node: TNode, box: LayoutBox): void {
         const layout = adapter.getLayout(node);
+        const dirtyNodes = this._activeDirtyNodes;
+        const fastPath =
+            dirtyNodes !== null && this.canUseFixedStackFastPath(adapter, node, layout);
         const horizontal = layout.direction === 'row';
         const mainAvailable = horizontal ? box.contentWidth : box.contentHeight;
         const crossAvailable = horizontal ? box.contentHeight : box.contentWidth;
@@ -315,32 +376,43 @@ export class UILayoutEngine<TNode> {
             if (childLayout.position === 'absolute') {
                 continue;
             }
-            const measured = this.measureNode(
-                adapter,
-                child,
-                horizontal ? Number.POSITIVE_INFINITY : crossAvailable,
-                horizontal ? crossAvailable : Number.POSITIVE_INFINITY
-            );
-            let width = measured.width;
-            let height = measured.height;
+            const measured = fastPath && !dirtyNodes!.has(child)
+                ? null
+                : this.measureNode(
+                    adapter,
+                    child,
+                    horizontal ? Number.POSITIVE_INFINITY : crossAvailable,
+                    horizontal ? crossAvailable : Number.POSITIVE_INFINITY
+                );
+            let width: number;
+            let height: number;
+            if (measured) {
+                width = measured.width;
+                height = measured.height;
+                const baseMainLength = horizontal ? childLayout.width : childLayout.height;
+                const baseCrossLength = horizontal ? childLayout.height : childLayout.width;
+                if (baseMainLength.kind === 'px' || baseMainLength.kind === 'percent' || baseMainLength.kind === 'viewport') {
+                    const resolved = resolveLength(baseMainLength, mainAvailable, horizontal ? measured.width : measured.height, horizontal ? this.viewportWidth : this.viewportHeight);
+                    if (horizontal) {
+                        width = resolved;
+                    } else {
+                        height = resolved;
+                    }
+                }
+                if (baseCrossLength.kind === 'px' || baseCrossLength.kind === 'percent' || baseCrossLength.kind === 'viewport') {
+                    const resolved = resolveLength(baseCrossLength, crossAvailable, horizontal ? measured.height : measured.width, horizontal ? this.viewportHeight : this.viewportWidth);
+                    if (horizontal) {
+                        height = resolved;
+                    } else {
+                        width = resolved;
+                    }
+                }
+            } else {
+                adapter.readBox!(child, this._cachedBoxScratch);
+                width = this._cachedBoxScratch.width;
+                height = this._cachedBoxScratch.height;
+            }
             const baseMainLength = horizontal ? childLayout.width : childLayout.height;
-            const baseCrossLength = horizontal ? childLayout.height : childLayout.width;
-            if (baseMainLength.kind === 'px' || baseMainLength.kind === 'percent' || baseMainLength.kind === 'viewport') {
-                const resolved = resolveLength(baseMainLength, mainAvailable, horizontal ? measured.width : measured.height, horizontal ? this.viewportWidth : this.viewportHeight);
-                if (horizontal) {
-                    width = resolved;
-                } else {
-                    height = resolved;
-                }
-            }
-            if (baseCrossLength.kind === 'px' || baseCrossLength.kind === 'percent' || baseCrossLength.kind === 'viewport') {
-                const resolved = resolveLength(baseCrossLength, crossAvailable, horizontal ? measured.height : measured.width, horizontal ? this.viewportHeight : this.viewportWidth);
-                if (horizontal) {
-                    height = resolved;
-                } else {
-                    width = resolved;
-                }
-            }
             let measuredChild = this._measuredChildPool.get(child);
             if (!measuredChild) {
                 measuredChild = {
@@ -509,7 +581,21 @@ export class UILayoutEngine<TNode> {
                 const crossBase = crossCursor + (horizontal ? child.margin.top : child.margin.left) + crossOffset;
                 const childX = horizontal ? box.contentX + mainStart : box.contentX + crossBase;
                 const childY = horizontal ? box.contentY + crossBase : box.contentY + mainStart;
-                this.layoutNode(adapter, child.node, childX, childY, child.width, child.height, child.width, child.height);
+                if (fastPath && !dirtyNodes!.has(child.node)) {
+                    const childLayoutInput = child.layout;
+                    const scratch = this._cachedBoxScratch;
+                    scratch.x = childX;
+                    scratch.y = childY;
+                    scratch.width = child.width;
+                    scratch.height = child.height;
+                    scratch.contentX = childX + childLayoutInput.padding.left - childLayoutInput.contentOffsetX;
+                    scratch.contentY = childY + childLayoutInput.padding.top - childLayoutInput.contentOffsetY;
+                    scratch.contentWidth = Math.max(0, child.width - sumHorizontal(childLayoutInput.padding));
+                    scratch.contentHeight = Math.max(0, child.height - sumVertical(childLayoutInput.padding));
+                    adapter.setBox(child.node, scratch);
+                } else {
+                    this.layoutNode(adapter, child.node, childX, childY, child.width, child.height, child.width, child.height);
+                }
                 cursor = mainStart + (horizontal ? child.width + child.margin.right : child.height + child.margin.bottom) + gap;
             }
             crossCursor += lineCross + layout.gap;
@@ -529,8 +615,41 @@ export class UILayoutEngine<TNode> {
     }
 
     private layoutOverlayChildren(adapter: LayoutTreeAdapter<TNode>, node: TNode, box: LayoutBox): void {
+        const dirtyNodes = this._activeDirtyNodes;
+        const fastPath = dirtyNodes !== null && adapter.readBox !== undefined;
         for (let child = adapter.getFirstChild(node); child !== null; child = adapter.getNextSibling(child)) {
             if (!adapter.isVisible(child)) {
+                continue;
+            }
+            const layout = adapter.getLayout(child);
+            if (
+                fastPath &&
+                !dirtyNodes!.has(child) &&
+                adapter.getFirstChild(child) === null &&
+                isFixedLength(layout.width) &&
+                isFixedLength(layout.height) &&
+                layout.insetLeft !== undefined &&
+                layout.insetTop !== undefined &&
+                isFixedLength(layout.insetLeft) &&
+                isFixedLength(layout.insetTop) &&
+                !layout.anchor.stretch &&
+                layout.aspectRatio <= 0
+            ) {
+                const scratch = this._cachedBoxScratch;
+                adapter.readBox!(child, scratch);
+                const width = resolveLength(layout.width, box.contentWidth, scratch.width, this.viewportWidth);
+                const height = resolveLength(layout.height, box.contentHeight, scratch.height, this.viewportHeight);
+                const x = box.contentX + resolveLength(layout.insetLeft, box.contentWidth, 0, this.viewportWidth) + layout.margin.left;
+                const y = box.contentY + resolveLength(layout.insetTop, box.contentHeight, 0, this.viewportHeight) + layout.margin.top;
+                scratch.x = x;
+                scratch.y = y;
+                scratch.width = width;
+                scratch.height = height;
+                scratch.contentX = x + layout.padding.left - layout.contentOffsetX;
+                scratch.contentY = y + layout.padding.top - layout.contentOffsetY;
+                scratch.contentWidth = Math.max(0, width - sumHorizontal(layout.padding));
+                scratch.contentHeight = Math.max(0, height - sumVertical(layout.padding));
+                adapter.setBox(child, scratch);
                 continue;
             }
             this.layoutAbsoluteChild(adapter, child, box);
