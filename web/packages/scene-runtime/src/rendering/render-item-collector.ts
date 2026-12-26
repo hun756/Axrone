@@ -88,6 +88,12 @@ export class SceneRenderItemCollector {
         center: this._cullingSphereCenter,
         radius: 0,
     };
+    private _cachedEntitiesRef: readonly Entity[] | null = null;
+    private _cachedEntityCount = -1;
+    private _cachedEntityRefs: Entity[] = [];
+    private _cachedEntityRevisions = new Uint32Array(0);
+    private _cachedTransforms: (Transform | null)[] = [];
+    private _cachedRenderers: (MeshRenderer | null)[] = [];
 
     /**
      * Collects, culls and sorts the render items for one pass.
@@ -113,15 +119,51 @@ export class SceneRenderItemCollector {
         const evaluateBlended = sortOptions.isBlended;
         const cullingEnabled = Boolean(sortOptions.cameraFrustum && sortOptions.resolveBounds);
 
-        for (const entity of entities) {
-            if (!entity.active) {
-                continue;
+        const entityCount = entities.length;
+        const sameEntities =
+            this._cachedEntitiesRef === entities && this._cachedEntityCount === entityCount;
+        if (!sameEntities) {
+            if (this._cachedEntityRevisions.length < entityCount) {
+                this._cachedEntityRevisions = new Uint32Array(
+                    Math.max(entityCount, this._cachedEntityRevisions.length * 2)
+                );
             }
+            this._cachedEntityRefs.length = entityCount;
+            this._cachedTransforms.length = entityCount;
+            this._cachedRenderers.length = entityCount;
+            this._cachedEntitiesRef = entities;
+            this._cachedEntityCount = entityCount;
+        }
 
-            const transform = entity.getComponent(Transform);
-            const renderer = entity.getComponent(MeshRenderer);
+        const cachedRefs = this._cachedEntityRefs;
+        const cachedRevisions = this._cachedEntityRevisions;
+        const cachedTransforms = this._cachedTransforms;
+        const cachedRenderers = this._cachedRenderers;
+
+        for (let i = 0; i < entityCount; i += 1) {
+            const entity = entities[i]!;
+            const entityRevision = entity.revision;
+            let transform: Transform | null;
+            let renderer: MeshRenderer | null;
 
             if (
+                sameEntities &&
+                cachedRefs[i] === entity &&
+                cachedRevisions[i] === entityRevision
+            ) {
+                transform = cachedTransforms[i] ?? null;
+                renderer = cachedRenderers[i] ?? null;
+            } else {
+                transform = entity.getComponent(Transform) ?? null;
+                renderer = entity.getComponent(MeshRenderer) ?? null;
+                cachedRefs[i] = entity;
+                cachedRevisions[i] = entityRevision;
+                cachedTransforms[i] = transform;
+                cachedRenderers[i] = renderer;
+            }
+
+            if (
+                !entity.active ||
                 !transform ||
                 !renderer ||
                 !renderer.enabled ||

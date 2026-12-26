@@ -74,6 +74,7 @@ export class LODGroup extends Component {
     private _currentLODIndex: number = -1;
     private _forcedLODIndex: number | null = null;
     private _lastScreenHeight: number = 0;
+    private _levelsRevision: number = 0;
 
     constructor(config: LODGroupConfig = {}) {
         super();
@@ -142,6 +143,10 @@ export class LODGroup extends Component {
         return this._lastScreenHeight;
     }
 
+    get levelsRevision(): number {
+        return this._levelsRevision;
+    }
+
     /**
      * Gets the LOD level configuration at the specified index.
      */
@@ -167,6 +172,7 @@ export class LODGroup extends Component {
                 renderers: [...level.renderers],
             }))
             .sort((a, b) => b.screenRelativeTransitionHeight - a.screenRelativeTransitionHeight);
+        this._levelsRevision += 1;
         this._clearDanglingForcedLOD();
     }
 
@@ -183,6 +189,7 @@ export class LODGroup extends Component {
         // Re-sorting reshuffles indices, so a pinned index may now address
         // a different level — drop the override back to automatic selection.
         this._forcedLODIndex = null;
+        this._levelsRevision += 1;
     }
 
     /**
@@ -191,6 +198,7 @@ export class LODGroup extends Component {
     removeLODLevel(index: number): void {
         if (index >= 0 && index < this._lodLevels.length) {
             this._lodLevels.splice(index, 1);
+            this._levelsRevision += 1;
             this._clearDanglingForcedLOD();
         }
     }
