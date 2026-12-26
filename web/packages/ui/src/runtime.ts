@@ -137,6 +137,11 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     private contentY = new Float32Array(16);
     private contentWidth = new Float32Array(16);
     private contentHeight = new Float32Array(16);
+    private boxRevision = new Uint32Array(16);
+    private readonly dirtyBoxWidgets: number[] = [];
+    private hasTranslations = false;
+    private renderStructureRevision = 1;
+    private cachedRecordHost: RuntimeRecordHost | null = null;
     /** Per-widget translation offset X (absolute, set by translateWidgetBox). Uses number[] for full precision. */
     private translateX: number[] = new Array(16).fill(0);
     /** Per-widget translation offset Y (absolute, set by translateWidgetBox). Uses number[] for full precision. */
@@ -360,6 +365,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
             this.viewportWidth = Math.max(0, width);
             this.viewportHeight = Math.max(0, height);
             this.layoutDirty = true;
+            this.renderStructureRevision = (this.renderStructureRevision + 1) >>> 0;
             this.invalidateFrame();
         }
         return this;
@@ -383,6 +389,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     insertChildBefore(parent: WidgetId, child: WidgetId, before: WidgetId | null): this {
         this.ensureActive();
         insertChildBeforeNode(this.getTreeHost(), parent, child, before);
+        this.renderStructureRevision = (this.renderStructureRevision + 1) >>> 0;
         this.invalidateFrame();
         return this;
     }
@@ -437,6 +444,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     removeWidget(widget: WidgetId): this {
         this.ensureActive();
         removeWidgetNode(this.getTreeHost(), widget);
+        this.renderStructureRevision = (this.renderStructureRevision + 1) >>> 0;
         this.invalidateFrame();
         return this;
     }
@@ -669,20 +677,66 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
      * `./runtime/runtime-binding`.
      */
     private getRecordHost(): RuntimeRecordHost {
+        if (this.cachedRecordHost !== null) {
+            return this.cachedRecordHost;
+        }
         const self = this;
-        return {
-            records: this.records as unknown as Array<StoredWidgetRecord | null>,
-            layouts: this.layouts,
-            styles: this.styles,
-            texts: this.texts,
-            images: this.images,
-            focuses: this.focuses,
-            textLayouts: this.textLayouts,
-            textLayoutWidths: this.textLayoutWidths,
-            states: this.states,
-            flags: this.flags,
+        this.cachedRecordHost = {
+            get records() {
+                return self.records as unknown as Array<StoredWidgetRecord | null>;
+            },
+            get layouts() {
+                return self.layouts;
+            },
+            set layouts(value) {
+                self.layouts = value;
+            },
+            get styles() {
+                return self.styles;
+            },
+            set styles(value) {
+                self.styles = value;
+            },
+            get texts() {
+                return self.texts;
+            },
+            set texts(value) {
+                self.texts = value;
+            },
+            get images() {
+                return self.images;
+            },
+            set images(value) {
+                self.images = value;
+            },
+            get focuses() {
+                return self.focuses;
+            },
+            set focuses(value) {
+                self.focuses = value;
+            },
+            get textLayouts() {
+                return self.textLayouts;
+            },
+            set textLayouts(value) {
+                self.textLayouts = value;
+            },
+            get textLayoutWidths() {
+                return self.textLayoutWidths;
+            },
+            set textLayoutWidths(value) {
+                self.textLayoutWidths = value;
+            },
+            get states() {
+                return self.states;
+            },
+            get flags() {
+                return self.flags;
+            },
             fonts: this.fonts,
-            locale: this.locale,
+            get locale() {
+                return self.locale;
+            },
             registry: this.registry,
             focusController: this.focusController,
             controllerResolveCache: this.controllerResolveCache,
@@ -692,10 +746,17 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
             set layoutDirty(value: boolean) {
                 self.layoutDirty = value;
             },
+            get renderStructureRevision(): number {
+                return self.renderStructureRevision;
+            },
+            set renderStructureRevision(value: number) {
+                self.renderStructureRevision = value;
+            },
             dirtyNodes: this.dirtyNodes,
             getRuntime: () => this,
-            requireWidget: (widget) => requireWidgetIndex(this.flags, widget),
+            requireWidget: (widget) => requireWidgetIndex(self.flags, widget),
         };
+        return this.cachedRecordHost;
     }
 
     /** Asset-binding adapter; adds the binding table to the record host. */
@@ -745,6 +806,14 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
             contentY: this.contentY,
             contentWidth: this.contentWidth,
             contentHeight: this.contentHeight,
+            boxRevision: this.boxRevision,
+            dirtyBoxWidgets: this.dirtyBoxWidgets,
+            get hasTranslations(): boolean {
+                return self.hasTranslations;
+            },
+            set hasTranslations(value: boolean) {
+                self.hasTranslations = value;
+            },
             translateX: this.translateX,
             translateY: this.translateY,
             layouts: this.layouts,
@@ -906,6 +975,19 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
             firstChild: this.firstChild,
             nextSibling: this.nextSibling,
             sequence: this.sequence,
+            boxX: this.boxX,
+            boxY: this.boxY,
+            boxWidth: this.boxWidth,
+            boxHeight: this.boxHeight,
+            contentX: this.contentX,
+            contentY: this.contentY,
+            contentWidth: this.contentWidth,
+            contentHeight: this.contentHeight,
+            translateX: this.translateX,
+            translateY: this.translateY,
+            boxRevision: this.boxRevision,
+            renderStructureRevision: this.renderStructureRevision,
+            dirtyBoxWidgets: this.dirtyBoxWidgets,
             styles: this.styles,
             layouts: this.layouts,
             images: this.images,
@@ -985,6 +1067,7 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
         this.contentY = this.growTypedArray(this.contentY, nextCapacity);
         this.contentWidth = this.growTypedArray(this.contentWidth, nextCapacity);
         this.contentHeight = this.growTypedArray(this.contentHeight, nextCapacity);
+        this.boxRevision = this.growTypedArray(this.boxRevision, nextCapacity);
         this.translateX.length = nextCapacity;
         this.translateY.length = nextCapacity;
         this.translateX.fill(0, this.records.length);
@@ -1031,11 +1114,31 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     }
 
     private readBox(index: number): LayoutBox {
-        return readWidgetBox(this.getLayoutHost(), index);
+        const tx = this.translateX[index]!;
+        const ty = this.translateY[index]!;
+        return {
+            x: this.boxX[index]! + tx,
+            y: this.boxY[index]! + ty,
+            width: this.boxWidth[index]!,
+            height: this.boxHeight[index]!,
+            contentX: this.contentX[index]! + tx,
+            contentY: this.contentY[index]! + ty,
+            contentWidth: this.contentWidth[index]!,
+            contentHeight: this.contentHeight[index]!,
+        };
     }
 
     private resolveControllerCached(controllerName: string | null): WidgetController<any, any, any> | null {
-        return resolveControllerCachedByName(this.getRecordHost(), controllerName);
+        if (!controllerName) {
+            return null;
+        }
+        const cached = this.controllerResolveCache.get(controllerName);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const resolved = this.registry.resolve(controllerName);
+        this.controllerResolveCache.set(controllerName, resolved);
+        return resolved;
     }
 
     private renderFrame(): UIFrame<TPayload> {
@@ -1056,6 +1159,9 @@ export class UIRuntime<TPayload = unknown> implements Disposable {
     }
 
     private resolveTextLayoutForRender(index: number): TextLayoutResult | null {
+        if (this.texts[index] === null) {
+            return null;
+        }
         return resolveRenderTextLayout(this.getLayoutHost(), index);
     }
 

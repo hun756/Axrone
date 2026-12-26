@@ -156,6 +156,24 @@ export class UILayoutEngine<TNode> {
         }
     }
 
+    /**
+     * Re-layout a single absolutely positioned (or overlay) child directly
+     * against an unchanged parent box without walking clean siblings.
+     */
+    layoutAbsoluteChildForParent(
+        adapter: LayoutTreeAdapter<TNode>,
+        viewport: Readonly<SizeLike>,
+        child: TNode,
+        parentBox: LayoutBox
+    ): void {
+        if (!adapter.isVisible(child)) {
+            return;
+        }
+        this.viewportWidth = viewport.width;
+        this.viewportHeight = viewport.height;
+        this.layoutAbsoluteChild(adapter, child, parentBox);
+    }
+
     getLayoutPassCount(): number {
         return this.layoutPasses;
     }

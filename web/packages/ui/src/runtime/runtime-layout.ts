@@ -41,6 +41,9 @@ export interface RuntimeLayoutHost<TRuntime = unknown> extends RuntimeLayoutDirt
     contentY: Float32Array;
     contentWidth: Float32Array;
     contentHeight: Float32Array;
+    boxRevision: Uint32Array;
+    readonly dirtyBoxWidgets: number[];
+    hasTranslations: boolean;
     translateX: number[];
     translateY: number[];
     layouts: Array<ResolvedLayout | null>;
@@ -97,21 +100,59 @@ export function scopedRelayout<TRuntime>(
     adapter: LayoutTreeAdapter<WidgetId>,
     viewport: Readonly<SizeLike>
 ): void {
-    const parents = new Set<number>();
+    const dirtyByParent = new Map<number, number[]>();
     for (const nodeId of host.dirtyNodes) {
         const parent = host.parent[nodeId];
         if (parent !== 0) {
-            parents.add(parent);
+            let list = dirtyByParent.get(parent);
+            if (!list) {
+                list = [];
+                dirtyByParent.set(parent, list);
+            }
+            list.push(nodeId);
         }
     }
-    const sortedParents = Array.from(parents).sort((left, right) => host.depth[left] - host.depth[right]);
+    const sortedParents = Array.from(dirtyByParent.keys()).sort((left, right) => host.depth[left] - host.depth[right]);
     for (const parentId of sortedParents) {
         const box = readBox(host, parentId);
+        const parentLayout = host.layouts[parentId];
+        const dirtyChildren = dirtyByParent.get(parentId)!;
+        const parentIsFixedOverlay =
+            parentLayout !== null &&
+            parentLayout.display === 'overlay' &&
+            (parentId === (host.rootId as number) ||
+                ((parentLayout.width.kind === 'px' || parentLayout.width.kind === 'percent' || parentLayout.width.kind === 'viewport') &&
+                    (parentLayout.height.kind === 'px' || parentLayout.height.kind === 'percent' || parentLayout.height.kind === 'viewport')));
+
+        if (!host.dirtyNodes.has(parentId) && parentLayout !== null) {
+            let allAbsolute = true;
+            if (!parentIsFixedOverlay) {
+                for (let i = 0; i < dirtyChildren.length; i += 1) {
+                    const childLayout = host.layouts[dirtyChildren[i]!];
+                    if (!childLayout || childLayout.position !== 'absolute') {
+                        allAbsolute = false;
+                        break;
+                    }
+                }
+            }
+            if (parentIsFixedOverlay || allAbsolute) {
+                for (let i = 0; i < dirtyChildren.length; i += 1) {
+                    host.layoutEngine.layoutAbsoluteChildForParent(
+                        adapter,
+                        viewport,
+                        dirtyChildren[i]! as WidgetId,
+                        box
+                    );
+                }
+                continue;
+            }
+        }
+
         const grandparent = host.parent[parentId];
         const gpBox = grandparent !== 0 ? readBox(host, grandparent) : null;
         const availWidth = gpBox ? gpBox.contentWidth : viewport.width;
         const availHeight = gpBox ? gpBox.contentHeight : viewport.height;
-        host.layoutEngine.computeSubtree(adapter, viewport, parentId as WidgetId, box.x, box.y, availWidth, availHeight, host.dirtyNodes);
+        host.layoutEngine.computeSubtree(adapter, viewport, parentId as WidgetId, box.x, box.y, availWidth, availHeight, host.dirtyNodes as unknown as ReadonlySet<WidgetId>);
     }
 }
 
@@ -152,6 +193,8 @@ export function translateSubtreeBoxes<TRuntime>(
         host.boxY[current] += dy;
         host.contentX[current] += dx;
         host.contentY[current] += dy;
+        host.boxRevision[current] = (host.boxRevision[current] + 1) >>> 0;
+        host.dirtyBoxWidgets.push(current);
         for (let child = host.firstChild[current]; child !== 0; child = host.nextSibling[child]) {
             stack.push(child);
         }
@@ -164,11 +207,14 @@ export function translateSubtreeOffsets<TRuntime>(
     dx: number,
     dy: number
 ): void {
+    host.hasTranslations = true;
     const stack = [index];
     while (stack.length > 0) {
         const current = stack.pop()!;
         host.translateX[current] += dx;
         host.translateY[current] += dy;
+        host.boxRevision[current] = (host.boxRevision[current] + 1) >>> 0;
+        host.dirtyBoxWidgets.push(current);
         for (let child = host.firstChild[current]; child !== 0; child = host.nextSibling[child]) {
             stack.push(child);
         }
@@ -176,10 +222,18 @@ export function translateSubtreeOffsets<TRuntime>(
 }
 
 export function clearTranslationOffsets<TRuntime>(host: RuntimeLayoutHost<TRuntime>): void {
-    for (let i = 0; i < host.records.length; i++) {
-        host.translateX[i] = 0;
-        host.translateY[i] = 0;
+    if (!host.hasTranslations) {
+        return;
     }
+    for (let i = 0; i < host.records.length; i++) {
+        if (host.translateX[i] !== 0 || host.translateY[i] !== 0) {
+            host.translateX[i] = 0;
+            host.translateY[i] = 0;
+            host.boxRevision[i] = (host.boxRevision[i] + 1) >>> 0;
+            host.dirtyBoxWidgets.push(i);
+        }
+    }
+    host.hasTranslations = false;
 }
 
 export function setContentOffset<TRuntime>(host: RuntimeLayoutHost<TRuntime>, widget: WidgetId, offsetX: number, offsetY: number): void {
@@ -268,6 +322,18 @@ export function measureContent<TRuntime>(
 }
 
 export function writeBox<TRuntime>(host: RuntimeLayoutHost<TRuntime>, index: number, box: LayoutBox): void {
+    if (
+        host.boxX[index] === box.x &&
+        host.boxY[index] === box.y &&
+        host.boxWidth[index] === box.width &&
+        host.boxHeight[index] === box.height &&
+        host.contentX[index] === box.contentX &&
+        host.contentY[index] === box.contentY &&
+        host.contentWidth[index] === box.contentWidth &&
+        host.contentHeight[index] === box.contentHeight
+    ) {
+        return;
+    }
     host.boxX[index] = box.x;
     host.boxY[index] = box.y;
     host.boxWidth[index] = box.width;
@@ -276,6 +342,8 @@ export function writeBox<TRuntime>(host: RuntimeLayoutHost<TRuntime>, index: num
     host.contentY[index] = box.contentY;
     host.contentWidth[index] = box.contentWidth;
     host.contentHeight[index] = box.contentHeight;
+    host.boxRevision[index] = (host.boxRevision[index] + 1) >>> 0;
+    host.dirtyBoxWidgets.push(index);
 }
 
 export function readBox<TRuntime>(host: RuntimeLayoutHost<TRuntime>, index: number): LayoutBox {

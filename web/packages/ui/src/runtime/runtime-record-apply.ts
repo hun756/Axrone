@@ -69,6 +69,7 @@ export interface RuntimeRecordHost<TRuntime = unknown> {
     readonly focusController: FocusController;
     readonly controllerResolveCache: Map<string, WidgetController<any, any, any> | null>;
     layoutDirty: boolean;
+    renderStructureRevision: number;
     readonly dirtyNodes: Set<number>;
     getRuntime(): TRuntime;
     requireWidget(widget: WidgetId | null): number;
@@ -143,8 +144,14 @@ export function applyRecord<TRuntime>(
         previousResolvedController.disposeState?.(host.states[index], host.getRuntime(), index as WidgetId);
         host.states[index] = undefined;
     }
+    let renderStructureChanged = initial || scope.style || scope.text || scope.image || scope.focus || previousResolvedController !== nextResolvedController;
     if (initial || scope.layout) {
-        host.layouts[index] = compileLayoutInput(record.layoutInput);
+        const prevLayout = host.layouts[index];
+        const nextLayout = compileLayoutInput(record.layoutInput);
+        host.layouts[index] = nextLayout;
+        if (!prevLayout || prevLayout.zIndex !== nextLayout.zIndex || prevLayout.display !== nextLayout.display) {
+            renderStructureChanged = true;
+        }
     }
     if (initial || scope.style) {
         host.styles[index] = compileWidgetStyle(record.styleInput);
@@ -172,6 +179,9 @@ export function applyRecord<TRuntime>(
     } else if (nextResolvedController) {
         host.states[index] = nextResolvedController.createState?.(record.props, host.getRuntime(), index as WidgetId);
         nextResolvedController.mount?.(createControllerContext(host, index));
+    }
+    if (renderStructureChanged) {
+        host.renderStructureRevision = (host.renderStructureRevision + 1) >>> 0;
     }
     if (!styleOnly) {
         host.layoutDirty = true;
