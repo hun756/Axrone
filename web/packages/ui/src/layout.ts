@@ -72,10 +72,17 @@ export class UILayoutEngine<TNode> {
     private viewportWidth = 0;
     private viewportHeight = 0;
     private readonly measureCache = new Map<TNode, Map<number, Map<number, SizeLike>>>();
+    // Reusable layout scratch indexed by recursion depth: a nested stack parent
+    // must never clear its ancestor's in-progress child array.
+    private readonly _measuredChildPool = new Map<TNode, MeasuredChild<TNode>>();
+    private readonly _flowChildrenPool: MeasuredChild<TNode>[][] = [];
+    private readonly _linePool: MeasuredChild<TNode>[][][] = [];
+    private _layoutDepth = 0;
 
     compute(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>): void {
         this.layoutPasses = 0;
         this.measureCache.clear();
+        this._measuredChildPool.clear();
         this.viewportWidth = viewport.width;
         this.viewportHeight = viewport.height;
         this.layoutNode(adapter, adapter.root, 0, 0, viewport.width, viewport.height, viewport.width, viewport.height);
@@ -296,8 +303,11 @@ export class UILayoutEngine<TNode> {
         const horizontal = layout.direction === 'row';
         const mainAvailable = horizontal ? box.contentWidth : box.contentHeight;
         const crossAvailable = horizontal ? box.contentHeight : box.contentWidth;
-        const flowChildren: MeasuredChild<TNode>[] = [];
-        for (let child = adapter.getFirstChild(node); child !== null; child = adapter.getNextSibling(child)) {
+        this._layoutDepth++;
+        try {
+            const flowChildren = this._flowChildrenPool[this._layoutDepth] ?? (this._flowChildrenPool[this._layoutDepth] = []);
+            flowChildren.length = 0;
+            for (let child = adapter.getFirstChild(node); child !== null; child = adapter.getNextSibling(child)) {
             if (!adapter.isVisible(child)) {
                 continue;
             }
@@ -331,15 +341,27 @@ export class UILayoutEngine<TNode> {
                     width = resolved;
                 }
             }
-            flowChildren.push({
-                node: child,
-                layout: childLayout,
-                width,
-                height,
-                margin: childLayout.margin,
-                grow: childLayout.grow || (baseMainLength.kind === 'stretch' ? baseMainLength.value : 0),
-                shrink: childLayout.shrink,
-            });
+            let measuredChild = this._measuredChildPool.get(child);
+            if (!measuredChild) {
+                measuredChild = {
+                    node: child,
+                    layout: childLayout,
+                    width: 0,
+                    height: 0,
+                    margin: childLayout.margin,
+                    grow: 0,
+                    shrink: 0,
+                };
+                this._measuredChildPool.set(child, measuredChild);
+            } else {
+                measuredChild.layout = childLayout;
+                measuredChild.margin = childLayout.margin;
+            }
+            measuredChild.width = width;
+            measuredChild.height = height;
+            measuredChild.grow = childLayout.grow || (baseMainLength.kind === 'stretch' ? baseMainLength.value : 0);
+            measuredChild.shrink = childLayout.shrink;
+            flowChildren.push(measuredChild);
         }
         const flexWrap = layout.flexWrap ?? 'no-wrap';
         // Grow/shrink only applies to the single-line (no-wrap) case. When
@@ -384,12 +406,22 @@ export class UILayoutEngine<TNode> {
                 }
             }
         }
-        // Split flow children into lines (a single line when wrapping is disabled).
-        const lines: MeasuredChild<TNode>[][] = [];
+        const lines = this._linePool[this._layoutDepth] ?? (this._linePool[this._layoutDepth] = []);
+        let lineCount = 0;
+        const nextLine = (): MeasuredChild<TNode>[] => {
+            let line = lines[lineCount];
+            if (!line) {
+                line = [];
+                lines[lineCount] = line;
+            }
+            line.length = 0;
+            lineCount += 1;
+            return line;
+        };
         if (flexWrap === 'no-wrap') {
-            lines.push(flowChildren);
+            lines[lineCount++] = flowChildren;
         } else {
-            let currentLine: MeasuredChild<TNode>[] = [];
+            let currentLine = nextLine();
             let currentMain = 0;
             for (const child of flowChildren) {
                 const outerMain = horizontal
@@ -397,23 +429,24 @@ export class UILayoutEngine<TNode> {
                     : child.height + child.margin.top + child.margin.bottom;
                 const needed = currentLine.length > 0 ? outerMain + layout.gap : outerMain;
                 if (currentLine.length > 0 && currentMain + needed > mainAvailable) {
-                    lines.push(currentLine);
-                    currentLine = [];
+                    currentLine = nextLine();
                     currentMain = 0;
                 }
                 currentLine.push(child);
                 currentMain += currentLine.length > 1 ? outerMain + layout.gap : outerMain;
             }
-            if (currentLine.length > 0) {
-                lines.push(currentLine);
-            }
             if (flexWrap === 'wrap-reverse') {
-                lines.reverse();
+                for (let low = 0, high = lineCount - 1; low < high; low += 1, high -= 1) {
+                    const tmp = lines[low]!;
+                    lines[low] = lines[high]!;
+                    lines[high] = tmp;
+                }
             }
         }
 
         let crossCursor = 0;
-        for (const line of lines) {
+        for (let lineIndex = 0; lineIndex < lineCount; lineIndex += 1) {
+            const line = lines[lineIndex]!;
             let occupiedMain = 0;
             for (let index = 0; index < line.length; index += 1) {
                 const child = line[index];
@@ -489,6 +522,9 @@ export class UILayoutEngine<TNode> {
             if (childLayout.position === 'absolute') {
                 this.layoutAbsoluteChild(adapter, child, box);
             }
+        }
+        } finally {
+            this._layoutDepth--;
         }
     }
 
