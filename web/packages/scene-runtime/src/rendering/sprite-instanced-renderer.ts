@@ -436,9 +436,33 @@ export class SpriteInstancedRenderer {
             return 0;
         }
 
+        this._writeInstances(submissions, count);
+        return this._executeMaskedBatches(batches, params);
+    }
+
+    drawRawBatches(
+        instanceData: Float32Array,
+        count: number,
+        batches: readonly SpriteInstancedBatchRange[],
+        params: SpriteInstancedDrawParams
+    ): number {
+        if (count <= 0 || batches.length === 0) {
+            return 0;
+        }
+
+        this._ensureInstanceCapacity(count);
+        const gl = this._gl;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this._instanceBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instanceData, 0, count * FLOATS_PER_INSTANCE);
+        return this._executeMaskedBatches(batches, params);
+    }
+
+    private _executeMaskedBatches(
+        batches: readonly SpriteInstancedBatchRange[],
+        params: SpriteInstancedDrawParams
+    ): number {
         const gl = this._gl;
         this._ensureMaskedProgram();
-        this._writeInstances(submissions, count);
         this._renderStateApplier.apply(this._maskedShader!, params.renderPass, null);
         gl.useProgram(this._maskedProgram!);
         gl.uniformMatrix4fv(

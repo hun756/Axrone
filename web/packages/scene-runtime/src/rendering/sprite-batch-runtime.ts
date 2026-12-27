@@ -260,6 +260,30 @@ export class SceneSpriteBatchRuntime {
     >();
     private readonly _groupArrayPool: number[][] = [];
     private readonly _instancedBatches: SpriteInstancedBatchRange[] = [];
+    private _maskedFastPassId = '';
+    private _maskedFastEntitiesRef: readonly Entity[] | null = null;
+    private _maskedFastEntityCount = -1;
+    private _maskedFastEligible = false;
+    private _maskedFastInstanceData = new Float32Array(0);
+    private _maskedFastCount = 0;
+    private _maskedFastTransforms: Transform[] = [];
+    private _maskedFastRenderers: SpriteRenderer[] = [];
+    private _maskedFastSlots = new Int32Array(0);
+    private _maskedFastRendererRevs = new Uint32Array(0);
+    private _maskedFastBatches: Array<{
+        textureId: string;
+        clipRect: Render2DRectLike | null;
+        mask: Render2DSpriteMask | null;
+        start: number;
+        count: number;
+        maskEntity: Entity;
+        maskTransform: Transform;
+        maskComponent: SpriteMask;
+        maskEntityRev: number;
+        maskTransformRev: number;
+        maskComponentRev: number;
+    }> = [];
+    private _maskedFastProjectionKey = '';
 
     constructor(private readonly _options: SceneSpriteBatchRuntimeOptions) {
         this._cacheEnabled = _options.enableBatchCache !== false;
@@ -285,6 +309,11 @@ export class SceneSpriteBatchRuntime {
         const direct = this._tryRenderDirectInstances(params, passId);
         if (direct) {
             return direct;
+        }
+
+        const maskedDirect = this._tryRenderMaskedDirect(params, passId);
+        if (maskedDirect) {
+            return maskedDirect;
         }
 
         let cameraKey = '';
@@ -1033,6 +1062,317 @@ export class SceneSpriteBatchRuntime {
      * Direct homogeneous instance path. Returns `null` when the pass is not
      * eligible so the caller can fall back to the general collect/build path.
      */
+    private _tryRenderMaskedDirect(
+        params: SceneSpriteBatchRuntimeRenderParams,
+        passId: string
+    ): SceneSpriteBatchRuntimeRenderStats | null {
+        if (this._instancedUnavailable) {
+            return null;
+        }
+
+        const entities = params.entities;
+        const entityCount = entities.length;
+        if (entityCount < DIRECT_INSTANCE_MIN_ACTORS || params.renderPass.depthTest === false) {
+            return null;
+        }
+
+        const needsBuild =
+            this._maskedFastPassId !== passId ||
+            this._maskedFastEntitiesRef !== entities ||
+            this._maskedFastEntityCount !== entityCount;
+
+        if (needsBuild) {
+            this._maskedFastPassId = passId;
+            this._maskedFastEntitiesRef = entities;
+            this._maskedFastEntityCount = entityCount;
+            this._maskedFastEligible = false;
+            this._maskedFastCount = 0;
+            this._maskedFastBatches.length = 0;
+
+            // Collect eligible opaque, texture-sourced, non-sliced sprites
+            // grouped by (immediate mask ancestor, textureId).
+            const groupMap = new Map<
+                Entity,
+                Map<
+                    string,
+                    {
+                        maskEntity: Entity;
+                        maskTransform: Transform;
+                        maskComponent: SpriteMask;
+                        textureId: string;
+                        transforms: Transform[];
+                        renderers: SpriteRenderer[];
+                    }
+                >
+            >();
+
+            let total = 0;
+            let hasAnyMask = false;
+
+            for (let i = 0; i < entityCount; i += 1) {
+                const entity = entities[i]!;
+                if (!entity.active) {
+                    continue;
+                }
+                const renderer = entity.getComponent(SpriteRenderer);
+                if (
+                    !renderer ||
+                    !renderer.enabled ||
+                    !renderer.visible ||
+                    !renderer.hasRenderableSource ||
+                    renderer.passId !== passId
+                ) {
+                    continue;
+                }
+                if (
+                    renderer.materialId !== null ||
+                    renderer.textureId === null ||
+                    renderer.isNineSlice ||
+                    renderer.getRenderSliceBorder() !== null ||
+                    (renderer.getRenderColor().a ?? 1) < 1
+                ) {
+                    return null;
+                }
+                const transform = entity.getComponent(Transform);
+                if (!transform) {
+                    return null;
+                }
+
+                // Walk upward to find the immediate SpriteMask ancestor; bail
+                // if there are nested masks (handled by the general path).
+                let maskEntity: Entity | null = null;
+                let maskComponent: SpriteMask | null = null;
+                let maskTransform: Transform | null = null;
+                for (let cur: Entity | undefined = entity; cur; cur = cur.parent) {
+                    const m = cur.getComponent(SpriteMask);
+                    if (m?.enabled) {
+                        if (maskEntity !== null) {
+                            return null;
+                        }
+                        const mt = cur.getComponent(Transform);
+                        if (!mt) {
+                            return null;
+                        }
+                        maskEntity = cur;
+                        maskComponent = m;
+                        maskTransform = mt;
+                    }
+                }
+                if (!maskEntity || !maskComponent || !maskTransform) {
+                    return null;
+                }
+                hasAnyMask = true;
+
+                let byTex = groupMap.get(maskEntity);
+                if (!byTex) {
+                    byTex = new Map();
+                    groupMap.set(maskEntity, byTex);
+                }
+                const texId = renderer.textureId;
+                let bucket = byTex.get(texId);
+                if (!bucket) {
+                    bucket = {
+                        maskEntity,
+                        maskTransform,
+                        maskComponent,
+                        textureId: texId,
+                        transforms: [],
+                        renderers: [],
+                    };
+                    byTex.set(texId, bucket);
+                }
+                bucket.transforms.push(transform);
+                bucket.renderers.push(renderer);
+                total += 1;
+            }
+
+            if (!hasAnyMask || total === 0) {
+                return null;
+            }
+
+            const floatsNeeded = total * 18;
+            if (this._maskedFastInstanceData.length < floatsNeeded) {
+                this._maskedFastInstanceData = new Float32Array(floatsNeeded);
+            }
+            const transforms = new Array<Transform>(total);
+            const renderers = new Array<SpriteRenderer>(total);
+            const slots = new Int32Array(total);
+            const rendererRevs = new Uint32Array(total);
+            const batches: typeof this._maskedFastBatches = [];
+            const data = this._maskedFastInstanceData;
+
+            let cursor = 0;
+            for (const byTex of groupMap.values()) {
+                for (const bucket of byTex.values()) {
+                    const start = cursor;
+                    const count = bucket.renderers.length;
+                    for (let j = 0; j < count; j += 1) {
+                        const r = bucket.renderers[j]!;
+                        const t = bucket.transforms[j]!;
+                        transforms[cursor] = t;
+                        renderers[cursor] = r;
+                        slots[cursor] = cursor;
+                        rendererRevs[cursor] = r.revision;
+                        this._writeMaskedFastStatic(data, cursor * 18, r);
+                        cursor += 1;
+                    }
+                    batches.push({
+                        textureId: bucket.textureId,
+                        clipRect: null,
+                        mask: null,
+                        start,
+                        count,
+                        maskEntity: bucket.maskEntity,
+                        maskTransform: bucket.maskTransform,
+                        maskComponent: bucket.maskComponent,
+                        maskEntityRev: -1,
+                        maskTransformRev: -1,
+                        maskComponentRev: -1,
+                    });
+                }
+            }
+
+            this._maskedFastTransforms = transforms;
+            this._maskedFastRenderers = renderers;
+            this._maskedFastSlots = slots;
+            this._maskedFastRendererRevs = rendererRevs;
+            this._maskedFastBatches = batches;
+            this._maskedFastCount = total;
+            this._maskedFastProjectionKey = '';
+            this._maskedFastEligible = true;
+        }
+
+        if (!this._maskedFastEligible || this._maskedFastCount === 0) {
+            return null;
+        }
+
+        const total = this._maskedFastCount;
+        const renderer = this._ensureInstancedRenderer([]);
+        if (!renderer) {
+            return null;
+        }
+
+        // Update only the mask projections (typically 8 masks, not 5,000 sprites).
+        const projectionKey = `${createRenderCacheCameraKey(params.cameraFrame, {
+            width: params.viewportWidth,
+            height: params.viewportHeight,
+        })}|${params.viewportWidth}x${params.viewportHeight}`;
+        const cameraChanged = this._maskedFastProjectionKey !== projectionKey;
+        if (cameraChanged) {
+            this._maskedFastProjectionKey = projectionKey;
+        }
+
+        const batches = this._maskedFastBatches;
+        for (let b = 0, blen = batches.length; b < blen; b += 1) {
+            const batch = batches[b]!;
+            const mEntityRev = batch.maskEntity.revision;
+            const mTransRev = batch.maskTransform.revision;
+            const mCompRev = batch.maskComponent.revision;
+            if (
+                cameraChanged ||
+                batch.maskEntityRev !== mEntityRev ||
+                batch.maskTransformRev !== mTransRev ||
+                batch.maskComponentRev !== mCompRev
+            ) {
+                const clipRect = this._projectMaskClipRect(
+                    batch.maskTransform,
+                    batch.maskComponent,
+                    params.cameraFrame,
+                    params.viewportWidth,
+                    params.viewportHeight
+                );
+                if (!clipRect) {
+                    return null;
+                }
+                const maskState =
+                    batch.maskComponent.shape === 'rect'
+                        ? null
+                        : (this._createMaskState(batch.maskTransform, batch.maskComponent) ?? null);
+                if (!maskState && batch.maskComponent.shape !== 'rect') {
+                    return null;
+                }
+                batch.clipRect = clipRect;
+                batch.mask = maskState;
+                batch.maskEntityRev = mEntityRev;
+                batch.maskTransformRev = mTransRev;
+                batch.maskComponentRev = mCompRev;
+            }
+        }
+
+        // Stream live transforms (and static attributes only if a renderer
+        // revision bumped) straight into the persistent Float32Array.
+        const data = this._maskedFastInstanceData;
+        const transforms = this._maskedFastTransforms;
+        const renderers = this._maskedFastRenderers;
+        const revs = this._maskedFastRendererRevs;
+        for (let i = 0; i < total; i += 1) {
+            const m = transforms[i]!.worldMatrix.data;
+            const offset = i * 18;
+            data[offset] = m[0] ?? 0;
+            data[offset + 1] = m[1] ?? 0;
+            data[offset + 2] = m[4] ?? 0;
+            data[offset + 3] = m[5] ?? 0;
+            data[offset + 4] = m[3] ?? 0;
+            data[offset + 5] = m[7] ?? 0;
+
+            const r = renderers[i]!;
+            const rev = r.revision;
+            if (rev !== revs[i]) {
+                revs[i] = rev;
+                this._writeMaskedFastStatic(data, offset, r);
+            }
+        }
+
+        const drawn = renderer.drawRawBatches(data, total, batches, params);
+        if (drawn <= 0) {
+            return null;
+        }
+        return Object.freeze({
+            drawnSpriteCount: drawn,
+            spriteBatchCount: batches.length,
+            skippedSpriteCount: 0,
+            warnings: EMPTY_WARNINGS,
+            cacheHit: false,
+        });
+    }
+
+    private _writeMaskedFastStatic(
+        data: Float32Array,
+        offset: number,
+        renderer: SpriteRenderer
+    ): void {
+        const size = renderer.getRenderSize();
+        const anchor = renderer.getRenderAnchor();
+        const uv = renderer.getRenderUvRect();
+        const color = renderer.getRenderColor();
+        data[offset + 6] = size.x;
+        data[offset + 7] = size.y;
+        data[offset + 8] = anchor.x;
+        data[offset + 9] = anchor.y;
+        let u0 = uv.x;
+        let v0 = uv.y;
+        let u1 = uv.x + uv.width;
+        let v1 = uv.y + uv.height;
+        if (renderer.flipX) {
+            const s = u0;
+            u0 = u1;
+            u1 = s;
+        }
+        if (renderer.flipY) {
+            const s = v0;
+            v0 = v1;
+            v1 = s;
+        }
+        data[offset + 10] = u0;
+        data[offset + 11] = v0;
+        data[offset + 12] = u1 - u0;
+        data[offset + 13] = v1 - v0;
+        data[offset + 14] = color.r;
+        data[offset + 15] = color.g;
+        data[offset + 16] = color.b;
+        data[offset + 17] = color.a ?? 1;
+    }
+
     private _tryRenderDirectInstances(
         params: SceneSpriteBatchRuntimeRenderParams,
         passId: string
