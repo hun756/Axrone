@@ -236,7 +236,18 @@ export class SceneSpriteBatchRuntime {
             shapeMask: Render2DSpriteMask | undefined;
         }
     >();
-    private readonly _frameEntityMaskCache = new Map<Entity, SceneResolvedSpriteMaskState | null>();
+    private _maskFrameId = 0;
+    private readonly _emptyMaskState: SceneResolvedSpriteMaskState = { clipRect: null, mask: null };
+    private readonly _frameEntityMaskCache = new Map<
+        Entity,
+        {
+            frameId: number;
+            entityRevision: number;
+            selfMask: SpriteMask | null;
+            parent: Entity | undefined;
+            state: SceneResolvedSpriteMaskState | null;
+        }
+    >();
     private readonly _textureSourceCache = new Map<string, Render2DSpriteSource>();
     private readonly _materialSourceCache = new Map<string, Render2DSpriteSource>();
     private readonly _submissionPool: Render2DSpriteSubmission[] = [];
@@ -1587,7 +1598,7 @@ export class SceneSpriteBatchRuntime {
             this._maskProjectionKey = projectionKey;
             this._maskProjectionCache.clear();
         }
-        this._frameEntityMaskCache.clear();
+        this._maskFrameId = (this._maskFrameId + 1) >>> 0;
     }
 
     private _resolveMaskState(
@@ -1596,27 +1607,43 @@ export class SceneSpriteBatchRuntime {
         viewportWidth: number,
         viewportHeight: number
     ): SceneResolvedSpriteMaskState | null {
-        const cached = this._frameEntityMaskCache.get(entity);
-        if (cached !== undefined) {
-            return cached;
+        const frameId = this._maskFrameId;
+        const entityRevision = entity.revision;
+        let cached = this._frameEntityMaskCache.get(entity);
+        if (cached && cached.frameId === frameId && cached.entityRevision === entityRevision) {
+            return cached.state;
         }
 
-        const selfMask = entity.getComponent(SpriteMask);
-        const parent = entity.parent;
+        let selfMask: SpriteMask | null;
+        let parent: Entity | undefined;
+        if (cached && cached.entityRevision === entityRevision) {
+            selfMask = cached.selfMask;
+            parent = cached.parent;
+        } else {
+            selfMask = entity.getComponent(SpriteMask) ?? null;
+            parent = entity.parent;
+        }
+
         if (!selfMask?.enabled) {
-            if (!parent) {
-                const empty: SceneResolvedSpriteMaskState = { clipRect: null, mask: null };
-                this._frameEntityMaskCache.set(entity, empty);
-                return empty;
+            const state = !parent
+                ? this._emptyMaskState
+                : this._resolveMaskState(parent, cameraFrame, viewportWidth, viewportHeight);
+            if (cached) {
+                cached.frameId = frameId;
+                cached.entityRevision = entityRevision;
+                cached.selfMask = selfMask;
+                cached.parent = parent;
+                cached.state = state;
+            } else {
+                this._frameEntityMaskCache.set(entity, {
+                    frameId,
+                    entityRevision,
+                    selfMask,
+                    parent,
+                    state,
+                });
             }
-            const parentState = this._resolveMaskState(
-                parent,
-                cameraFrame,
-                viewportWidth,
-                viewportHeight
-            );
-            this._frameEntityMaskCache.set(entity, parentState);
-            return parentState;
+            return state;
         }
 
         let clipRect: Render2DRectLike | undefined;
@@ -1687,11 +1714,28 @@ export class SceneSpriteBatchRuntime {
             current = current.parent;
         }
 
+        if (cached) {
+            cached.frameId = frameId;
+            cached.entityRevision = entityRevision;
+            cached.selfMask = selfMask;
+            cached.parent = parent;
+            cached.state = {
+                clipRect: clipRect ?? null,
+                mask: shapeMask ?? null,
+            };
+            return cached.state;
+        }
         const result: SceneResolvedSpriteMaskState = {
             clipRect: clipRect ?? null,
             mask: shapeMask ?? null,
         };
-        this._frameEntityMaskCache.set(entity, result);
+        this._frameEntityMaskCache.set(entity, {
+            frameId,
+            entityRevision,
+            selfMask,
+            parent,
+            state: result,
+        });
         return result;
     }
 
