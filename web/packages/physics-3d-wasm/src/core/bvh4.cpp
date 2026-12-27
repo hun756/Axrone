@@ -30,12 +30,8 @@ AXRONE_PHYSICS_INLINE float centroidAxis(const SweepRecord& r, int32_t axis) noe
     return 0.5f * (r.minZ + r.maxZ);
 }
 
-int32_t partitionRange(const World& world, int32_t* items, int32_t start, int32_t end, BoundsBox& outBox) noexcept {
-    outBox = emptyBounds();
+int32_t partitionRange(const World& world, int32_t* items, int32_t start, int32_t end) noexcept {
     if (end - start <= 1) {
-        if (end - start == 1) {
-            expandBounds(outBox, world.sweepRecords[items[start]]);
-        }
         return start;
     }
 
@@ -43,7 +39,6 @@ int32_t partitionRange(const World& world, int32_t* items, int32_t start, int32_
     float cMax[3] = { -kFloatMax, -kFloatMax, -kFloatMax };
     for (int32_t i = start; i < end; ++i) {
         const SweepRecord& r = world.sweepRecords[items[i]];
-        expandBounds(outBox, r);
         const float cx = 0.5f * (r.minX + r.maxX);
         const float cy = 0.5f * (r.minY + r.maxY);
         const float cz = 0.5f * (r.minZ + r.maxZ);
@@ -117,9 +112,7 @@ int32_t buildRecursive(World& world, int32_t* items, int32_t start, int32_t end)
     initEmptyNode(node);
 
     // Split into up to 4 spatial buckets: [start, mid) -> [start, q1) + [q1, mid), [mid, end) -> [mid, q3) + [q3, end)
-    BoundsBox unusedBox{};
-    const int32_t mid = partitionRange(world, items, start, end, unusedBox);
-
+    const int32_t mid = partitionRange(world, items, start, end);
     int32_t ranges[5];
     int32_t rangeCount = 0;
 
@@ -130,8 +123,8 @@ int32_t buildRecursive(World& world, int32_t* items, int32_t start, int32_t end)
         ranges[count] = end;
         rangeCount = count;
     } else {
-        const int32_t q1 = (mid - start > 1) ? partitionRange(world, items, start, mid, unusedBox) : start;
-        const int32_t q3 = (end - mid > 1) ? partitionRange(world, items, mid, end, unusedBox) : mid;
+        const int32_t q1 = (mid - start > 1) ? partitionRange(world, items, start, mid) : start;
+        const int32_t q3 = (end - mid > 1) ? partitionRange(world, items, mid, end) : mid;
 
         ranges[0] = start;
         int32_t cursor = 1;
@@ -145,6 +138,17 @@ int32_t buildRecursive(World& world, int32_t* items, int32_t start, int32_t end)
     for (int32_t c = 0; c < rangeCount; ++c) {
         const int32_t rStart = ranges[c];
         const int32_t rEnd = ranges[c + 1];
+        if (rEnd - rStart == 1) {
+            const SweepRecord& r = world.sweepRecords[items[rStart]];
+            node.minX[c] = r.minX;
+            node.minY[c] = r.minY;
+            node.minZ[c] = r.minZ;
+            node.maxX[c] = r.maxX;
+            node.maxY[c] = r.maxY;
+            node.maxZ[c] = r.maxZ;
+            node.children[c] = -(items[rStart] + 1);
+            continue;
+        }
         BoundsBox childBox = emptyBounds();
         for (int32_t i = rStart; i < rEnd; ++i) {
             expandBounds(childBox, world.sweepRecords[items[i]]);
@@ -171,8 +175,10 @@ void bvh4Build(World& world, const int32_t* items, int32_t count) {
         return;
     }
 
-    for (int32_t i = 0; i < count; ++i) {
-        world.bvhItems[i] = items[i];
+    if (world.bvhItems != items) {
+        for (int32_t i = 0; i < count; ++i) {
+            world.bvhItems[i] = items[i];
+        }
     }
 
     if (count == 1) {
