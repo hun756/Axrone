@@ -237,6 +237,18 @@ export class SceneSpriteBatchRuntime {
         }
     >();
     private readonly _frameEntityMaskCache = new Map<Entity, SceneResolvedSpriteMaskState | null>();
+    private readonly _textureSourceCache = new Map<string, Render2DSpriteSource>();
+    private readonly _materialSourceCache = new Map<string, Render2DSpriteSource>();
+    private readonly _submissionPool: Render2DSpriteSubmission[] = [];
+    private readonly _submissionSizePool: Array<{ width: number; height: number }> = [];
+    private readonly _groupOrderedSubmissions: Render2DSpriteSubmission[] = [];
+    private readonly _groupOrderedRendererIds: string[] = [];
+    private readonly _groupByClip = new Map<
+        Render2DRectLike | null,
+        Map<Render2DSpriteMask | null, number[]>
+    >();
+    private readonly _groupArrayPool: number[][] = [];
+    private readonly _instancedBatches: SpriteInstancedBatchRange[] = [];
 
     constructor(private readonly _options: SceneSpriteBatchRuntimeOptions) {
         this._cacheEnabled = _options.enableBatchCache !== false;
@@ -312,17 +324,20 @@ export class SceneSpriteBatchRuntime {
         const warnings: string[] = [];
         let skippedSpriteCount = 0;
         let maskCacheSafe = true;
+        let submissionCount = 0;
         this._prepareMaskProjectionCache(
             params.cameraFrame,
             params.viewportWidth,
             params.viewportHeight
         );
-        for (const item of items) {
-            const source = this._resolveSource(item.renderer);
+        for (let itemIndex = 0, itemLen = items.length; itemIndex < itemLen; itemIndex += 1) {
+            const item = items[itemIndex]!;
+            const renderer = item.renderer;
+            const source = this._resolveSource(renderer);
             if (!source) {
                 skippedSpriteCount += 1;
                 warnings.push(
-                    `sprite '${item.renderer.id}' skipped: missing material and texture source`
+                    `sprite '${renderer.id}' skipped: missing material and texture source`
                 );
                 continue;
             }
@@ -336,41 +351,85 @@ export class SceneSpriteBatchRuntime {
             if (maskState === null) {
                 maskCacheSafe = false;
                 skippedSpriteCount += 1;
-                warnings.push(`sprite '${item.renderer.id}' skipped: unresolved mask state`);
+                warnings.push(`sprite '${renderer.id}' skipped: unresolved mask state`);
                 continue;
             }
 
-            params.frameState.markActiveRenderer(item.renderer.id);
-            const renderSize = item.renderer.getRenderSize();
-            const renderSourceSize = item.renderer.getRenderSourceSize();
-            const sliceBorder = item.renderer.getRenderSliceBorder();
-            this._submissions.push({
-                source,
-                worldMatrix: item.transform.worldMatrix.data,
-                size: {
-                    width: renderSize.x,
-                    height: renderSize.y,
-                },
-                anchor: item.renderer.getRenderAnchor(),
-                uvRect: item.renderer.getRenderUvRect(),
-                color: item.renderer.getRenderColor(),
-                clipRect: maskState.clipRect ?? undefined,
-                mask: maskState.mask ?? undefined,
-                slice: sliceBorder
-                    ? {
-                          sourceSize: {
-                              width: renderSourceSize.x,
-                              height: renderSourceSize.y,
-                          },
-                          border: sliceBorder,
-                      }
-                    : undefined,
-                visible: item.renderer.visible,
-                flipX: item.renderer.flipX,
-                flipY: item.renderer.flipY,
-            });
-            this._submissionRendererIds.push(item.renderer.id);
+            params.frameState.markActiveRenderer(renderer.id);
+            const renderSize = renderer.getRenderSize();
+            const sliceBorder = renderer.getRenderSliceBorder();
+
+            let size = this._submissionSizePool[submissionCount];
+            if (!size) {
+                size = { width: renderSize.x, height: renderSize.y };
+                this._submissionSizePool[submissionCount] = size;
+            } else {
+                size.width = renderSize.x;
+                size.height = renderSize.y;
+            }
+
+            const slice = sliceBorder
+                ? {
+                      sourceSize: {
+                          width: renderer.getRenderSourceSize().x,
+                          height: renderer.getRenderSourceSize().y,
+                      },
+                      border: sliceBorder,
+                  }
+                : undefined;
+
+            let submission = this._submissionPool[submissionCount] as
+                | {
+                      source: Render2DSpriteSource;
+                      worldMatrix: Render2DSpriteSubmission['worldMatrix'];
+                      size: { width: number; height: number };
+                      anchor: Render2DSpriteSubmission['anchor'];
+                      uvRect: Render2DSpriteSubmission['uvRect'];
+                      color: Render2DSpriteSubmission['color'];
+                      clipRect: Render2DSpriteSubmission['clipRect'];
+                      mask: Render2DSpriteSubmission['mask'];
+                      slice: Render2DSpriteSubmission['slice'];
+                      visible: boolean;
+                      flipX: boolean;
+                      flipY: boolean;
+                  }
+                | undefined;
+            if (!submission) {
+                submission = {
+                    source,
+                    worldMatrix: item.transform.worldMatrix.data,
+                    size,
+                    anchor: renderer.getRenderAnchor(),
+                    uvRect: renderer.getRenderUvRect(),
+                    color: renderer.getRenderColor(),
+                    clipRect: maskState.clipRect ?? undefined,
+                    mask: maskState.mask ?? undefined,
+                    slice,
+                    visible: renderer.visible,
+                    flipX: renderer.flipX,
+                    flipY: renderer.flipY,
+                };
+                this._submissionPool[submissionCount] = submission;
+            } else {
+                submission.source = source;
+                submission.worldMatrix = item.transform.worldMatrix.data;
+                submission.size = size;
+                submission.anchor = renderer.getRenderAnchor();
+                submission.uvRect = renderer.getRenderUvRect();
+                submission.color = renderer.getRenderColor();
+                submission.clipRect = maskState.clipRect ?? undefined;
+                submission.mask = maskState.mask ?? undefined;
+                submission.slice = slice;
+                submission.visible = renderer.visible;
+                submission.flipX = renderer.flipX;
+                submission.flipY = renderer.flipY;
+            }
+            this._submissions[submissionCount] = submission;
+            this._submissionRendererIds[submissionCount] = renderer.id;
+            submissionCount += 1;
         }
+        this._submissions.length = submissionCount;
+        this._submissionRendererIds.length = submissionCount;
 
         if (params.renderPass.depthTest !== false) {
             this._groupOpaqueMaskedSubmissions();
@@ -936,18 +995,24 @@ export class SceneSpriteBatchRuntime {
     }
 
     private _resolveSource(renderer: SpriteRenderer): Render2DSpriteSource | null {
-        if (renderer.materialId) {
-            return {
-                kind: 'material',
-                materialId: renderer.materialId,
-            };
+        const materialId = renderer.materialId;
+        if (materialId) {
+            let cached = this._materialSourceCache.get(materialId);
+            if (!cached) {
+                cached = { kind: 'material', materialId };
+                this._materialSourceCache.set(materialId, cached);
+            }
+            return cached;
         }
 
-        if (renderer.textureId) {
-            return {
-                kind: 'texture',
-                textureId: renderer.textureId,
-            };
+        const textureId = renderer.textureId;
+        if (textureId) {
+            let cached = this._textureSourceCache.get(textureId);
+            if (!cached) {
+                cached = { kind: 'texture', textureId };
+                this._textureSourceCache.set(textureId, cached);
+            }
+            return cached;
         }
 
         return null;
@@ -1174,7 +1239,8 @@ export class SceneSpriteBatchRuntime {
 
         // Group contiguous runs sharing (textureId, clipRect, mask) so masked
         // passes draw via GPU instancing instead of CPU vertex transformation.
-        const batches: SpriteInstancedBatchRange[] = [];
+        const batches = this._instancedBatches;
+        batches.length = 0;
         let runStart = 0;
         let runTextureId = (submissions[0]!.source as { kind: 'texture'; textureId: string }).textureId;
         let runClipRect = submissions[0]!.clipRect ?? null;
@@ -1752,10 +1818,17 @@ export class SceneSpriteBatchRuntime {
         // Group by (clipRect, mask) object identity — _maskProjectionCache
         // shares the exact same clipRect/mask reference across all sprites
         // under a mask, avoiding 5,000× 16-float string concatenations per frame.
-        const byClip = new Map<
-            Render2DRectLike | null,
-            Map<Render2DSpriteMask | null, number[]>
-        >();
+        const byClip = this._groupByClip;
+        const pool = this._groupArrayPool;
+        let poolCursor = 0;
+        for (const byMask of byClip.values()) {
+            for (const arr of byMask.values()) {
+                arr.length = 0;
+                pool[poolCursor++] = arr;
+            }
+            byMask.clear();
+        }
+        byClip.clear();
         let groupCount = 0;
 
         for (let index = 0; index < count; index += 1) {
@@ -1774,7 +1847,7 @@ export class SceneSpriteBatchRuntime {
             }
             let indices = byMask.get(mask);
             if (!indices) {
-                indices = [];
+                indices = poolCursor > 0 ? pool[--poolCursor]! : [];
                 byMask.set(mask, indices);
                 groupCount += 1;
             }
@@ -1785,8 +1858,10 @@ export class SceneSpriteBatchRuntime {
             return;
         }
 
-        const orderedSubmissions = new Array<Render2DSpriteSubmission>(count);
-        const orderedRendererIds = new Array<string>(count);
+        const orderedSubmissions = this._groupOrderedSubmissions;
+        const orderedRendererIds = this._groupOrderedRendererIds;
+        orderedSubmissions.length = count;
+        orderedRendererIds.length = count;
         let cursor = 0;
         for (const byMask of byClip.values()) {
             for (const indices of byMask.values()) {

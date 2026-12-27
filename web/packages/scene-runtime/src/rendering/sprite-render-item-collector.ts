@@ -18,6 +18,7 @@ export interface SceneSpriteRenderItemCollectOptions {
 
 export class SceneSpriteRenderItemCollector {
     private readonly _items: SceneSpriteRenderItem[] = [];
+    private readonly _itemPool: SceneSpriteRenderItem[] = [];
     private readonly _cullingSphereCenter = new Vec3();
     private readonly _cullingSphereOffset = new Vec3();
     private readonly _cullingSphere = {
@@ -25,23 +26,71 @@ export class SceneSpriteRenderItemCollector {
         center: this._cullingSphereCenter,
         radius: 0,
     };
+    private _cachedEntitiesRef: readonly Entity[] | null = null;
+    private _cachedEntityCount = -1;
+    private _cachedEntityRefs: Entity[] = [];
+    private _cachedEntityRevisions = new Uint32Array(0);
+    private _cachedTransforms: (Transform | null)[] = [];
+    private _cachedRenderers: (SpriteRenderer | null)[] = [];
 
     collect(
         entities: readonly Entity[],
         passId: string,
         options: SceneSpriteRenderItemCollectOptions = {}
     ): readonly SceneSpriteRenderItem[] {
-        let count = 0;
-
-        for (const entity of entities) {
-            if (!entity.active) {
-                continue;
+        const entityCount = entities.length;
+        const sameEntities =
+            this._cachedEntitiesRef === entities && this._cachedEntityCount === entityCount;
+        if (!sameEntities) {
+            if (this._cachedEntityRevisions.length < entityCount) {
+                this._cachedEntityRevisions = new Uint32Array(
+                    Math.max(entityCount, this._cachedEntityRevisions.length * 2)
+                );
             }
+            this._cachedEntityRefs.length = entityCount;
+            this._cachedTransforms.length = entityCount;
+            this._cachedRenderers.length = entityCount;
+            this._cachedEntitiesRef = entities;
+            this._cachedEntityCount = entityCount;
+        }
 
-            const transform = entity.getComponent(Transform);
-            const renderer = entity.getComponent(SpriteRenderer);
+        const cachedRefs = this._cachedEntityRefs;
+        const cachedRevisions = this._cachedEntityRevisions;
+        const cachedTransforms = this._cachedTransforms;
+        const cachedRenderers = this._cachedRenderers;
+        const items = this._items;
+        const pool = this._itemPool;
+
+        let count = 0;
+        let needsSort = false;
+        let prevSortingLayer = 0;
+        let prevRenderOrder = 0;
+        let prevDepth = 0;
+
+        for (let i = 0; i < entityCount; i += 1) {
+            const entity = entities[i]!;
+            const entityRevision = entity.revision;
+            let transform: Transform | null;
+            let renderer: SpriteRenderer | null;
 
             if (
+                sameEntities &&
+                cachedRefs[i] === entity &&
+                cachedRevisions[i] === entityRevision
+            ) {
+                transform = cachedTransforms[i] ?? null;
+                renderer = cachedRenderers[i] ?? null;
+            } else {
+                transform = entity.getComponent(Transform) ?? null;
+                renderer = entity.getComponent(SpriteRenderer) ?? null;
+                cachedRefs[i] = entity;
+                cachedRevisions[i] = entityRevision;
+                cachedTransforms[i] = transform;
+                cachedRenderers[i] = renderer;
+            }
+
+            if (
+                !entity.active ||
                 !transform ||
                 !renderer ||
                 !renderer.enabled ||
@@ -59,42 +108,66 @@ export class SceneSpriteRenderItemCollector {
                 continue;
             }
 
-            const item = this._items[count] ?? {
-                entity,
-                transform,
-                renderer,
-                sequence: count,
-                depth: transform.worldPosition.z,
-            };
-            item.entity = entity;
-            item.transform = transform;
-            item.renderer = renderer;
-            item.sequence = count;
-            item.depth = transform.worldPosition.z;
-            this._items[count] = item;
+            const depth = transform.worldPosition.z;
+            const sortingLayer = renderer.sortingLayer;
+            const renderOrder = renderer.renderOrder;
+            if (count > 0 && !needsSort) {
+                if (
+                    sortingLayer < prevSortingLayer ||
+                    (sortingLayer === prevSortingLayer &&
+                        (renderOrder < prevRenderOrder ||
+                            (renderOrder === prevRenderOrder && depth < prevDepth)))
+                ) {
+                    needsSort = true;
+                }
+            }
+            prevSortingLayer = sortingLayer;
+            prevRenderOrder = renderOrder;
+            prevDepth = depth;
+
+            let item = pool[count];
+            if (!item) {
+                item = {
+                    entity,
+                    transform,
+                    renderer,
+                    sequence: count,
+                    depth,
+                };
+                pool[count] = item;
+            } else {
+                item.entity = entity;
+                item.transform = transform;
+                item.renderer = renderer;
+                item.sequence = count;
+                item.depth = depth;
+            }
+            items[count] = item;
             count += 1;
         }
 
-        this._items.length = count;
-        this._items.sort((left, right) => {
-            const sortingLayerDelta = left.renderer.sortingLayer - right.renderer.sortingLayer;
-            if (sortingLayerDelta !== 0) {
-                return sortingLayerDelta;
-            }
+        items.length = count;
+        if (needsSort && count > 1) {
+            items.sort((left, right) => {
+                const sortingLayerDelta = left.renderer.sortingLayer - right.renderer.sortingLayer;
+                if (sortingLayerDelta !== 0) {
+                    return sortingLayerDelta;
+                }
 
-            const renderOrderDelta = left.renderer.renderOrder - right.renderer.renderOrder;
-            if (renderOrderDelta !== 0) {
-                return renderOrderDelta;
-            }
+                const renderOrderDelta = left.renderer.renderOrder - right.renderer.renderOrder;
+                if (renderOrderDelta !== 0) {
+                    return renderOrderDelta;
+                }
 
-            const depthDelta = left.depth - right.depth;
-            if (depthDelta !== 0) {
-                return depthDelta;
-            }
+                const depthDelta = left.depth - right.depth;
+                if (depthDelta !== 0) {
+                    return depthDelta;
+                }
 
-            return left.sequence - right.sequence;
-        });
-        return this._items;
+                return left.sequence - right.sequence;
+            });
+        }
+        return items;
     }
 
     private _intersectsCameraFrustum(
