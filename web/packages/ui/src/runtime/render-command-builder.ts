@@ -26,7 +26,6 @@ import {
     resolveImageCommand,
 } from './runtime-frame';
 import {
-    EMPTY_FOCUS_INPUT,
     TRANSPARENT,
     intersectRect,
 } from './internals';
@@ -41,6 +40,19 @@ export interface RenderCommandBuilderHost<TPayload = unknown> {
     readonly firstChild: Int32Array;
     readonly nextSibling: Int32Array;
     readonly sequence: Uint32Array;
+    readonly boxX: Float32Array;
+    readonly boxY: Float32Array;
+    readonly boxWidth: Float32Array;
+    readonly boxHeight: Float32Array;
+    readonly contentX: Float32Array;
+    readonly contentY: Float32Array;
+    readonly contentWidth: Float32Array;
+    readonly contentHeight: Float32Array;
+    readonly translateX: readonly number[];
+    readonly translateY: readonly number[];
+    readonly boxRevision: Uint32Array;
+    readonly renderStructureRevision: number;
+    readonly dirtyBoxWidgets: number[];
     readonly styles: Array<ResolvedWidgetStyle | null>;
     readonly layouts: Array<ResolvedLayout | null>;
     readonly images: Array<ResolvedWidgetImage | null>;
@@ -61,6 +73,14 @@ export interface RenderCommandBuilderHost<TPayload = unknown> {
     getRuntime(): UIRuntime<TPayload>;
 }
 
+interface CachedQuadEntry {
+    style: ResolvedWidgetStyle;
+    boxRevision: number;
+    zIndex: number;
+    clipKey: string | null;
+    command: QuadRenderCommand;
+}
+
 /**
  * Builds render commands from the widget tree.
  *
@@ -72,9 +92,100 @@ export interface RenderCommandBuilderHost<TPayload = unknown> {
  */
 export class RenderCommandBuilder<TPayload = unknown> {
     /**
+     * Reusable quad commands keyed by widget index. In a large UI with a small
+     * dirty subset per frame, most widgets' box + style are unchanged, so this
+     * avoids re-allocating thousands of quad command objects every commit.
+     */
+    private readonly _quadCache: Array<CachedQuadEntry | null> = [];
+    private _quadCommandSlot: Int32Array = new Int32Array(0);
+    private _simpleQuadOnly = false;
+    private _lastStructureRevision = -1;
+    private _lastFocused: WidgetId | null = null;
+    private _lastViewportWidth = -1;
+    private _lastViewportHeight = -1;
+    private _lastCommands: RenderCommand<TPayload>[] | null = null;
+    private _lastMetrics: UIFrameMetrics | null = null;
+
+    /**
      * Builds the render frame by traversing the widget tree and collecting commands.
      */
     build(host: RenderCommandBuilderHost<TPayload>): UIFrame<TPayload> {
+        const focusedWidget = host.getFocused();
+        const dirtyBoxes = host.dirtyBoxWidgets;
+
+        // Incremental geometry-only fast path: when tree structure, visibility,
+        // zIndex, styles, focus, and viewport are unchanged and all emitted
+        // commands are unclipped quads, update only the dirty widgets' slots
+        // without walking the full tree or re-sorting commands.
+        if (
+            this._simpleQuadOnly &&
+            this._lastCommands !== null &&
+            this._lastMetrics !== null &&
+            this._lastStructureRevision === host.renderStructureRevision &&
+            this._lastFocused === focusedWidget &&
+            this._lastViewportWidth === host.viewportWidth &&
+            this._lastViewportHeight === host.viewportHeight
+        ) {
+            const commands = this._lastCommands.slice();
+            const boxX = host.boxX;
+            const boxY = host.boxY;
+            const boxWidth = host.boxWidth;
+            const boxHeight = host.boxHeight;
+            const translateX = host.translateX;
+            const translateY = host.translateY;
+            const boxRevision = host.boxRevision;
+            const slots = this._quadCommandSlot;
+
+            for (let i = 0, len = dirtyBoxes.length; i < len; i += 1) {
+                const idx = dirtyBoxes[i]!;
+                if (idx >= slots.length) {
+                    continue;
+                }
+                const slot = slots[idx]!;
+                if (slot < 0) {
+                    continue;
+                }
+                const cached = this._quadCache[idx];
+                const rev = boxRevision[idx]!;
+                if (!cached || cached.boxRevision === rev) {
+                    continue;
+                }
+                const prev = cached.command;
+                const quad: QuadRenderCommand = {
+                    kind: 'quad',
+                    widget: prev.widget,
+                    x: boxX[idx]! + translateX[idx]!,
+                    y: boxY[idx]! + translateY[idx]!,
+                    width: boxWidth[idx]!,
+                    height: boxHeight[idx]!,
+                    zIndex: prev.zIndex,
+                    color: prev.color,
+                    borderColor: prev.borderColor,
+                    borderWidth: prev.borderWidth,
+                    radius: prev.radius,
+                    opacity: prev.opacity,
+                    clip: null,
+                };
+                cached.boxRevision = rev;
+                cached.command = quad;
+                commands[slot] = quad;
+            }
+            dirtyBoxes.length = 0;
+            this._lastCommands = commands;
+            const prevMetrics = this._lastMetrics;
+            const metrics: UIFrameMetrics =
+                prevMetrics.layoutPasses === host.lastLayoutPasses
+                    ? prevMetrics
+                    : { ...prevMetrics, layoutPasses: host.lastLayoutPasses };
+            this._lastMetrics = metrics;
+            return {
+                viewportWidth: host.viewportWidth,
+                viewportHeight: host.viewportHeight,
+                commands,
+                metrics,
+            };
+        }
+
         const commands: RenderCommand<TPayload>[] = [];
         let visibleWidgetCount = 0;
         let textCommandCount = 0;
@@ -82,79 +193,199 @@ export class RenderCommandBuilder<TPayload = unknown> {
         let strokeCommandCount = 0;
         let customCommandCount = 0;
         let glyphCount = 0;
+        let monotonicOrder = true;
+        let simpleQuadOnly = focusedWidget === null;
+        let lastZIndex = -Number.MAX_VALUE;
+        let lastSequence = -1;
+
+        const boxX = host.boxX;
+        const boxY = host.boxY;
+        const boxWidth = host.boxWidth;
+        const boxHeight = host.boxHeight;
+        const contentX = host.contentX;
+        const contentY = host.contentY;
+        const contentWidth = host.contentWidth;
+        const contentHeight = host.contentHeight;
+        const translateX = host.translateX;
+        const translateY = host.translateY;
+        const boxRevision = host.boxRevision;
+        const flags = host.flags;
+        const sequenceArr = host.sequence;
+        const styles = host.styles;
+        const layouts = host.layouts;
+        const images = host.images;
+        const texts = host.texts;
+        const records = host.records;
+        const firstChild = host.firstChild;
+        const nextSibling = host.nextSibling;
+
+        const pushCommand = (command: RenderCommand<TPayload>): void => {
+            const zIndex = command.zIndex;
+            const sequence = sequenceArr[command.widget as number] ?? 0;
+            if (zIndex < lastZIndex || (zIndex === lastZIndex && sequence < lastSequence)) {
+                monotonicOrder = false;
+            }
+            lastZIndex = zIndex;
+            lastSequence = sequence;
+            commands.push(command);
+        };
+        const clipKeyOf = (clip: LayoutBox | null): string | null =>
+            clip === null ? null : `${clip.x},${clip.y},${clip.width},${clip.height}`;
+
         const visit = (index: number, clip: LayoutBox | null): void => {
-            if (!host.isVisible(index)) {
+            if ((flags[index]! & NodeFlag.Visible) === 0) {
                 return;
             }
             visibleWidgetCount += 1;
-            const style = host.styles[index]!;
-            const box = host.readBox(index);
-            const nextClip = style.clip ? intersectRect(clip, box) : clip;
-            if (style.clip && nextClip === null) {
-                return;
+            const style = styles[index]!;
+            const tx = translateX[index]!;
+            const ty = translateY[index]!;
+            const x = boxX[index]! + tx;
+            const y = boxY[index]! + ty;
+            const width = boxWidth[index]!;
+            const height = boxHeight[index]!;
+
+            let box: LayoutBox | null = null;
+            const getBox = (): LayoutBox => {
+                if (box === null) {
+                    box = {
+                        x,
+                        y,
+                        width,
+                        height,
+                        contentX: contentX[index]! + tx,
+                        contentY: contentY[index]! + ty,
+                        contentWidth: contentWidth[index]!,
+                        contentHeight: contentHeight[index]!,
+                    };
+                }
+                return box;
+            };
+
+            let nextClip = clip;
+            if (style.clip) {
+                simpleQuadOnly = false;
+                nextClip = intersectRect(clip, getBox());
+                if (nextClip === null) {
+                    return;
+                }
             }
-            const zIndex = host.layouts[index]!.zIndex;
+            const zIndex = layouts[index]!.zIndex;
+            const clipKey = nextClip === null ? null : clipKeyOf(nextClip);
             if (style.background.a > 0 || (style.borderWidth > 0 && style.borderColor.a > 0)) {
-                const quad: QuadRenderCommand = {
-                    kind: 'quad',
-                    widget: index as WidgetId,
-                    x: box.x,
-                    y: box.y,
-                    width: box.width,
-                    height: box.height,
-                    zIndex,
-                    color: style.background,
-                    borderColor: style.borderColor,
-                    borderWidth: style.borderWidth,
-                    radius: style.radius,
-                    opacity: style.opacity,
-                    clip: nextClip,
-                };
-                commands.push(quad);
+                const rev = boxRevision[index]!;
+                const cached = this._quadCache[index];
+                if (
+                    cached &&
+                    cached.boxRevision === rev &&
+                    cached.style === style &&
+                    cached.zIndex === zIndex &&
+                    cached.clipKey === clipKey
+                ) {
+                    pushCommand(cached.command);
+                } else {
+                    const quad: QuadRenderCommand = {
+                        kind: 'quad',
+                        widget: index as WidgetId,
+                        x,
+                        y,
+                        width,
+                        height,
+                        zIndex,
+                        color: style.background,
+                        borderColor: style.borderColor,
+                        borderWidth: style.borderWidth,
+                        radius: style.radius,
+                        opacity: style.opacity,
+                        clip: nextClip,
+                    };
+                    if (cached) {
+                        cached.style = style;
+                        cached.boxRevision = rev;
+                        cached.zIndex = zIndex;
+                        cached.clipKey = clipKey;
+                        cached.command = quad;
+                    } else {
+                        this._quadCache[index] = {
+                            style,
+                            boxRevision: rev,
+                            zIndex,
+                            clipKey,
+                            command: quad,
+                        };
+                    }
+                    pushCommand(quad);
+                }
             }
             if (style.strokes.length > 0) {
+                simpleQuadOnly = false;
                 const stroke: StrokeRenderCommand = {
                     kind: 'stroke',
                     widget: index as WidgetId,
-                    x: box.x,
-                    y: box.y,
-                    width: box.width,
-                    height: box.height,
+                    x,
+                    y,
+                    width,
+                    height,
                     zIndex,
                     opacity: style.opacity,
                     clip: nextClip,
                     strokes: style.strokes,
                 };
                 strokeCommandCount += 1;
-                commands.push(stroke);
+                pushCommand(stroke);
             }
-            const image = host.images[index];
+            const image = images[index];
             if (image) {
-                const imageCommand = resolveImageCommand(index, box, image, style, nextClip, zIndex);
+                simpleQuadOnly = false;
+                const imageCommand = resolveImageCommand(index, getBox(), image, style, nextClip, zIndex);
                 if (imageCommand) {
                     imageCommandCount += 1;
-                    commands.push(imageCommand);
+                    pushCommand(imageCommand);
                 }
             }
-            const textLayout = host.resolveTextLayoutForRender(index);
-            if (textLayout) {
-                const textStyle = host.texts[index]!;
-                if (textStyle.selectionColor.a > 0) {
-                    for (const quad of buildSelectionCommands(index, box, textStyle, textLayout, nextClip, zIndex, style.opacity)) {
-                        commands.push(quad);
+            if (texts[index] !== null) {
+                const textLayout = host.resolveTextLayoutForRender(index);
+                if (textLayout) {
+                    simpleQuadOnly = false;
+                    const textBox = getBox();
+                    const textStyle = texts[index]!;
+                    if (textStyle.selectionColor.a > 0) {
+                        for (const quad of buildSelectionCommands(index, textBox, textStyle, textLayout, nextClip, zIndex, style.opacity)) {
+                            commands.push(quad);
+                        }
                     }
-                }
-                if (textLayout.glyphs.length > 0) {
-                    if (textStyle.shadowColor.a > 0 && (textStyle.shadowOffsetX !== 0 || textStyle.shadowOffsetY !== 0)) {
-                        const shadowCommand: TextRenderCommand = {
+                    if (textLayout.glyphs.length > 0) {
+                        if (textStyle.shadowColor.a > 0 && (textStyle.shadowOffsetX !== 0 || textStyle.shadowOffsetY !== 0)) {
+                            const shadowCommand: TextRenderCommand = {
+                                kind: 'text',
+                                widget: index as WidgetId,
+                                x: textBox.contentX + textStyle.shadowOffsetX,
+                                y: textBox.contentY + textStyle.shadowOffsetY,
+                                zIndex,
+                                color: textStyle.shadowColor,
+                                outlineColor: TRANSPARENT,
+                                outlineWidth: 0,
+                                edgeSoftness: textStyle.edgeSoftness,
+                                opacity: style.opacity,
+                                clip: nextClip,
+                                layout: textLayout,
+                            };
+                            textCommandCount += 1;
+                            glyphCount += textLayout.glyphs.length;
+                            pushCommand(shadowCommand);
+                        }
+                        for (const quad of buildLineDecorationCommands(index, textBox, textStyle, textLayout, nextClip, zIndex, style.opacity)) {
+                            commands.push(quad);
+                        }
+                        const textCommand: TextRenderCommand = {
                             kind: 'text',
                             widget: index as WidgetId,
-                            x: box.contentX + textStyle.shadowOffsetX,
-                            y: box.contentY + textStyle.shadowOffsetY,
+                            x: textBox.contentX,
+                            y: textBox.contentY,
                             zIndex,
-                            color: textStyle.shadowColor,
-                            outlineColor: TRANSPARENT,
-                            outlineWidth: 0,
+                            color: textStyle.color,
+                            outlineColor: textStyle.outlineColor,
+                            outlineWidth: textStyle.outlineWidth,
                             edgeSoftness: textStyle.edgeSoftness,
                             opacity: style.opacity,
                             clip: nextClip,
@@ -162,71 +393,57 @@ export class RenderCommandBuilder<TPayload = unknown> {
                         };
                         textCommandCount += 1;
                         glyphCount += textLayout.glyphs.length;
-                        commands.push(shadowCommand);
+                        pushCommand(textCommand);
                     }
-                    for (const quad of buildLineDecorationCommands(index, box, textStyle, textLayout, nextClip, zIndex, style.opacity)) {
-                        commands.push(quad);
+                    const caretCommand = buildCaretCommand(index, textBox, textStyle, textLayout, nextClip, zIndex, style.opacity);
+                    if (caretCommand) {
+                        pushCommand(caretCommand);
                     }
-                    const textCommand: TextRenderCommand = {
-                        kind: 'text',
-                        widget: index as WidgetId,
-                        x: box.contentX,
-                        y: box.contentY,
-                        zIndex,
-                        color: host.texts[index]!.color,
-                        outlineColor: host.texts[index]!.outlineColor,
-                        outlineWidth: host.texts[index]!.outlineWidth,
-                        edgeSoftness: host.texts[index]!.edgeSoftness,
-                        opacity: style.opacity,
-                        clip: nextClip,
-                        layout: textLayout,
-                    };
-                    textCommandCount += 1;
-                    glyphCount += textLayout.glyphs.length;
-                    commands.push(textCommand);
-                }
-                const caretCommand = buildCaretCommand(index, box, textStyle, textLayout, nextClip, zIndex, style.opacity);
-                if (caretCommand) {
-                    commands.push(caretCommand);
                 }
             }
-            const record = host.records[index]!;
-            const controller = host.resolveControllerCached(record.controller);
-            controller?.render?.({
-                runtime: host.getRuntime(),
-                widget: index as WidgetId,
-                props: record.props,
-                state: host.states[index],
-                push: (payload: TPayload) => {
-                    const command: CustomRenderCommand<TPayload> = {
-                        kind: 'custom',
+            const record = records[index]!;
+            if (record.controller !== null) {
+                const controller = host.resolveControllerCached(record.controller);
+                if (controller?.render) {
+                    simpleQuadOnly = false;
+                    controller.render({
+                        runtime: host.getRuntime(),
                         widget: index as WidgetId,
-                        zIndex,
-                        clip: nextClip,
-                        payload,
-                    };
-                    customCommandCount += 1;
-                    commands.push(command);
-                },
-            });
-            for (let child = host.firstChild[index]; child !== 0; child = host.nextSibling[child]) {
+                        props: record.props,
+                        state: host.states[index],
+                        push: (payload: TPayload) => {
+                            const command: CustomRenderCommand<TPayload> = {
+                                kind: 'custom',
+                                widget: index as WidgetId,
+                                zIndex,
+                                clip: nextClip,
+                                payload,
+                            };
+                            customCommandCount += 1;
+                            pushCommand(command);
+                        },
+                    });
+                }
+            }
+            for (let child = firstChild[index]!; child !== 0; child = nextSibling[child]!) {
                 visit(child, nextClip);
             }
         };
         visit(host.rootId, null);
-        commands.sort((left, right) => {
-            if (left.zIndex !== right.zIndex) {
-                return left.zIndex - right.zIndex;
-            }
-            return host.sequence[left.widget as number] - host.sequence[right.widget as number];
-        });
+        if (!monotonicOrder) {
+            commands.sort((left, right) => {
+                if (left.zIndex !== right.zIndex) {
+                    return left.zIndex - right.zIndex;
+                }
+                return sequenceArr[left.widget as number]! - sequenceArr[right.widget as number]!;
+            });
+        }
 
         // ── Focus ring overlay ──────────────────────────────────────────────
-        const focusedWidget = host.getFocused();
         if (focusedWidget !== null) {
             const focusIndex = focusedWidget as number;
             const focusPolicy = host.focuses[focusIndex];
-            if (focusPolicy && (host.flags[focusIndex] & NodeFlag.Allocated) !== 0) {
+            if (focusPolicy && (flags[focusIndex]! & NodeFlag.Allocated) !== 0) {
                 const focusBox = host.readBox(focusIndex);
                 const ringOffset = focusPolicy.ringOffset;
                 const ringWidth = focusPolicy.ringWidth;
@@ -234,11 +451,11 @@ export class RenderCommandBuilder<TPayload = unknown> {
 
                 // Compute the parent clip by walking up the ancestor chain.
                 let parentClip: LayoutBox | null = null;
-                for (let ancestor = host.parent[focusIndex]; ancestor !== 0; ancestor = host.parent[ancestor]) {
-                    if (!host.isVisible(ancestor)) {
+                for (let ancestor = host.parent[focusIndex]!; ancestor !== 0; ancestor = host.parent[ancestor]!) {
+                    if ((flags[ancestor]! & NodeFlag.Visible) === 0) {
                         continue;
                     }
-                    const ancestorStyle = host.styles[ancestor];
+                    const ancestorStyle = styles[ancestor];
                     if (ancestorStyle && ancestorStyle.clip) {
                         const ancestorBox = host.readBox(ancestor);
                         parentClip = parentClip === null ? ancestorBox : intersectRect(parentClip, ancestorBox);
@@ -248,7 +465,7 @@ export class RenderCommandBuilder<TPayload = unknown> {
                     }
                 }
 
-                const focusStyle = host.styles[focusIndex];
+                const focusStyle = styles[focusIndex];
                 const baseRadius = focusStyle?.radius ?? { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 };
                 const ringExpansion = ringOffset + ringWidth;
 
@@ -287,6 +504,29 @@ export class RenderCommandBuilder<TPayload = unknown> {
             glyphCount,
             layoutPasses: host.lastLayoutPasses,
         };
+
+        dirtyBoxes.length = 0;
+        this._simpleQuadOnly = simpleQuadOnly;
+        if (simpleQuadOnly) {
+            const capacity = boxRevision.length;
+            if (this._quadCommandSlot.length < capacity) {
+                this._quadCommandSlot = new Int32Array(capacity);
+            }
+            this._quadCommandSlot.fill(-1);
+            for (let i = 0, len = commands.length; i < len; i += 1) {
+                this._quadCommandSlot[commands[i]!.widget as number] = i;
+            }
+            this._lastStructureRevision = host.renderStructureRevision;
+            this._lastFocused = focusedWidget;
+            this._lastViewportWidth = host.viewportWidth;
+            this._lastViewportHeight = host.viewportHeight;
+            this._lastCommands = commands;
+            this._lastMetrics = metrics;
+        } else {
+            this._lastCommands = null;
+            this._lastMetrics = null;
+        }
+
         return {
             viewportWidth: host.viewportWidth,
             viewportHeight: host.viewportHeight,

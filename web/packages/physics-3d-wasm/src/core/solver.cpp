@@ -52,8 +52,15 @@ Vec3 relativeVelocity(const World& world, const Contact& contact) {
 
 }
 
+AXRONE_PHYSICS_INLINE bool hasAngularInertia(const Body& body) noexcept {
+    return body.invInertia.x != 0.0f || body.invInertia.y != 0.0f || body.invInertia.z != 0.0f;
+}
+
 AXRONE_PHYSICS_INLINE void prepareSingleContactGeometry(World& world, int32_t k) noexcept {
     Contact& contact = world.contacts[k];
+    if (contact.sensor != 0) {
+        return;
+    }
     const int32_t a = contact.a;
     const int32_t b = contact.b;
     const Body& bodyA = world.bodies[a];
@@ -61,12 +68,22 @@ AXRONE_PHYSICS_INLINE void prepareSingleContactGeometry(World& world, int32_t k)
     const float invMassA = bodyA.invMass;
     const float invMassB = bodyB.invMass;
     const float inverseMassSum = invMassA + invMassB;
+    const bool angActiveA = hasAngularInertia(bodyA);
+    const bool angActiveB = hasAngularInertia(bodyB);
 
-    const Vec3 rnA = cross(contact.ra, contact.normal);
-    const Vec3 rnB = cross(contact.rb, contact.normal);
-    const Vec3 angNA = worldInvInertiaMul(bodyA, rnA);
-    const Vec3 angNB = worldInvInertiaMul(bodyB, rnB);
-    const float normalMass = inverseMassSum + dot(rnA, angNA) + dot(rnB, angNB);
+    Vec3 angNA;
+    Vec3 angNB;
+    float normalMass = inverseMassSum;
+    if (angActiveA) {
+        const Vec3 rnA = cross(contact.ra, contact.normal);
+        angNA = worldInvInertiaMul(bodyA, rnA);
+        normalMass += dot(rnA, angNA);
+    }
+    if (angActiveB) {
+        const Vec3 rnB = cross(contact.rb, contact.normal);
+        angNB = worldInvInertiaMul(bodyB, rnB);
+        normalMass += dot(rnB, angNB);
+    }
     contact.massN = normalMass > kEps ? 1.0f / normalMass : 0.0f;
 
     Vec3 tangent1;
@@ -78,18 +95,34 @@ AXRONE_PHYSICS_INLINE void prepareSingleContactGeometry(World& world, int32_t k)
     contact.t1 = normalize(tangent1);
     contact.t2 = cross(contact.normal, contact.t1);
 
-    const Vec3 rt1A = cross(contact.ra, contact.t1);
-    const Vec3 rt1B = cross(contact.rb, contact.t1);
-    const Vec3 angT1A = worldInvInertiaMul(bodyA, rt1A);
-    const Vec3 angT1B = worldInvInertiaMul(bodyB, rt1B);
-    const float tangent1Mass = inverseMassSum + dot(rt1A, angT1A) + dot(rt1B, angT1B);
+    Vec3 angT1A;
+    Vec3 angT1B;
+    float tangent1Mass = inverseMassSum;
+    if (angActiveA) {
+        const Vec3 rt1A = cross(contact.ra, contact.t1);
+        angT1A = worldInvInertiaMul(bodyA, rt1A);
+        tangent1Mass += dot(rt1A, angT1A);
+    }
+    if (angActiveB) {
+        const Vec3 rt1B = cross(contact.rb, contact.t1);
+        angT1B = worldInvInertiaMul(bodyB, rt1B);
+        tangent1Mass += dot(rt1B, angT1B);
+    }
     contact.massT1 = tangent1Mass > kEps ? 1.0f / tangent1Mass : 0.0f;
 
-    const Vec3 rt2A = cross(contact.ra, contact.t2);
-    const Vec3 rt2B = cross(contact.rb, contact.t2);
-    const Vec3 angT2A = worldInvInertiaMul(bodyA, rt2A);
-    const Vec3 angT2B = worldInvInertiaMul(bodyB, rt2B);
-    const float tangent2Mass = inverseMassSum + dot(rt2A, angT2A) + dot(rt2B, angT2B);
+    Vec3 angT2A;
+    Vec3 angT2B;
+    float tangent2Mass = inverseMassSum;
+    if (angActiveA) {
+        const Vec3 rt2A = cross(contact.ra, contact.t2);
+        angT2A = worldInvInertiaMul(bodyA, rt2A);
+        tangent2Mass += dot(rt2A, angT2A);
+    }
+    if (angActiveB) {
+        const Vec3 rt2B = cross(contact.rb, contact.t2);
+        angT2B = worldInvInertiaMul(bodyB, rt2B);
+        tangent2Mass += dot(rt2B, angT2B);
+    }
     contact.massT2 = tangent2Mass > kEps ? 1.0f / tangent2Mass : 0.0f;
 
     SolverContact& sc = world.solverContacts[k];
@@ -860,17 +893,30 @@ AXRONE_PHYSICS_INLINE void solveSingleContactPosition(World& world, int32_t k) n
         correction = kMaxPositionCorrection;
     }
 
-    const float effectiveMass = world.bodies[a].invMass + world.bodies[b].invMass +
-        angularTerm(world, a, ra, normal) +
-        angularTerm(world, b, rb, normal);
+    const Body& bodyA = world.bodies[a];
+    const Body& bodyB = world.bodies[b];
+    const bool angActiveA = hasAngularInertia(bodyA);
+    const bool angActiveB = hasAngularInertia(bodyB);
+
+    float effectiveMass = bodyA.invMass + bodyB.invMass;
+    if (angActiveA) {
+        effectiveMass += angularTerm(world, a, ra, normal);
+    }
+    if (angActiveB) {
+        effectiveMass += angularTerm(world, b, rb, normal);
+    }
     if (effectiveMass <= kEps) {
         return;
     }
 
     const float lambda = kPositionPercent * correction / effectiveMass;
     const Vec3 impulse = normal * lambda;
-    applyPositionImpulse(world, a, -impulse, ra);
-    applyPositionImpulse(world, b, impulse, rb);
+    if (bodyA.invMass != 0.0f || angActiveA) {
+        applyPositionImpulse(world, a, -impulse, ra);
+    }
+    if (bodyB.invMass != 0.0f || angActiveB) {
+        applyPositionImpulse(world, b, impulse, rb);
+    }
 }
 
 #if !defined(__wasm__) || defined(__wasm_atomics__)

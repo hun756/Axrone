@@ -107,6 +107,8 @@ export interface SceneVertexAttribute {
     readonly type?: number;
     readonly normalized?: boolean;
     readonly integer?: boolean;
+    /** Explicit GL attribute location override for custom shader streams. */
+    readonly location?: number;
 }
 
 export interface SceneMorphTargetAttribute {
@@ -130,6 +132,12 @@ export interface SceneMeshDefinition {
     readonly vertexCount?: number;
     readonly topology?: SceneMeshTopology;
     readonly usage?: number;
+    /**
+     * The mesh carries morph delta attributes consumed by the vertex shader
+     * (weights supplied via `u_MorphWeights`), so no CPU vertex deformation or
+     * per-renderer buffer upload is needed.
+     */
+    readonly gpuMorph?: boolean;
 }
 
 export interface SceneSamplerDefinition {

@@ -1,4 +1,8 @@
-import type { Render2DSpriteSubmission } from '@axrone/render-2d';
+import type {
+    Render2DRectLike,
+    Render2DSpriteMask,
+    Render2DSpriteSubmission,
+} from '@axrone/render-2d';
 import type { SceneCameraFrameState } from '../camera-frame-state';
 import type { SceneRenderFrameState } from './render-frame-state';
 import type { SceneRenderPassResource } from './render-pass-registry';
@@ -49,6 +53,88 @@ void main() {
     o_Color = texture(u_MainTex, v_UV) * v_Color;
 }
 `;
+
+export const SPRITE_INSTANCED_MASKED_VERTEX_SOURCE = `#version 300 es
+layout(location = 0) in vec2 a_Corner;
+layout(location = 1) in vec4 a_Affine;
+layout(location = 2) in vec2 a_Translation;
+layout(location = 3) in vec4 a_Geometry;
+layout(location = 4) in vec4 a_UvRect;
+layout(location = 5) in vec4 a_Color;
+
+uniform mat4 u_ViewProjection;
+
+out vec2 v_UV;
+out vec4 v_Color;
+out vec2 v_WorldPos;
+
+void main() {
+    vec2 local = (a_Corner - a_Geometry.zw) * a_Geometry.xy;
+    vec2 world = vec2(
+        a_Affine.x * local.x + a_Affine.y * local.y + a_Translation.x,
+        a_Affine.z * local.x + a_Affine.w * local.y + a_Translation.y
+    );
+    v_UV = a_UvRect.xy + a_Corner * a_UvRect.zw;
+    v_Color = a_Color;
+    v_WorldPos = world;
+    gl_Position = u_ViewProjection * vec4(world, 0.0, 1.0);
+}
+`;
+
+export const SPRITE_INSTANCED_MASKED_FRAGMENT_SOURCE = `#version 300 es
+precision highp float;
+
+uniform sampler2D u_MainTex;
+uniform int u_MaskShape;
+uniform mat4 u_MaskWorldToLocal;
+uniform vec2 u_MaskSize;
+uniform vec2 u_MaskAnchor;
+uniform float u_MaskCornerRadius;
+
+in vec2 v_UV;
+in vec4 v_Color;
+in vec2 v_WorldPos;
+out vec4 o_Color;
+
+float evaluateMaskCircle(vec2 localPosition, vec2 maskSize, vec2 maskAnchor) {
+    vec2 maskMin = -maskAnchor * maskSize;
+    vec2 maskCenter = maskMin + maskSize * 0.5;
+    vec2 radius = max(maskSize * 0.5, vec2(0.000001));
+    vec2 normalized = (localPosition - maskCenter) / radius;
+    return step(length(normalized), 1.0);
+}
+
+float evaluateMaskRoundedRect(vec2 localPosition, vec2 maskSize, vec2 maskAnchor, float cornerRadius) {
+    vec2 maskMin = -maskAnchor * maskSize;
+    vec2 halfSize = maskSize * 0.5;
+    float radius = clamp(cornerRadius, 0.0, min(halfSize.x, halfSize.y));
+    vec2 p = (localPosition - maskMin) - halfSize;
+    vec2 q = abs(p) - (halfSize - vec2(radius));
+    float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    return step(sdf, 0.0);
+}
+
+void main() {
+    if (u_MaskShape != 0) {
+        vec2 localPosition = (u_MaskWorldToLocal * vec4(v_WorldPos, 0.0, 1.0)).xy;
+        float mask = u_MaskShape == 1
+            ? evaluateMaskCircle(localPosition, u_MaskSize, u_MaskAnchor)
+            : evaluateMaskRoundedRect(localPosition, u_MaskSize, u_MaskAnchor, u_MaskCornerRadius);
+        if (mask <= 0.0) {
+            discard;
+        }
+    }
+    o_Color = texture(u_MainTex, v_UV) * v_Color;
+}
+`;
+
+export interface SpriteInstancedBatchRange {
+    readonly textureId: string;
+    readonly clipRect: Render2DRectLike | null;
+    readonly mask: Render2DSpriteMask | null;
+    readonly start: number;
+    readonly count: number;
+}
 
 /**
  * Compiles the shared instanced-sprite program. Both the legacy
@@ -225,6 +311,16 @@ export class SpriteInstancedRenderer {
     private _instanceCapacity = 0;
     private readonly _viewProjectionLocation: WebGLUniformLocation | null;
     private readonly _mainTextureLocation: WebGLUniformLocation | null;
+    private _maskedProgram: WebGLProgram | null = null;
+    private _maskedShader: SceneShaderResource | null = null;
+    private _maskedViewProjectionLocation: WebGLUniformLocation | null = null;
+    private _maskedMainTextureLocation: WebGLUniformLocation | null = null;
+    private _maskedShapeLocation: WebGLUniformLocation | null = null;
+    private _maskedWorldToLocalLocation: WebGLUniformLocation | null = null;
+    private _maskedSizeLocation: WebGLUniformLocation | null = null;
+    private _maskedAnchorLocation: WebGLUniformLocation | null = null;
+    private _maskedCornerRadiusLocation: WebGLUniformLocation | null = null;
+    private readonly _maskMatrixScratch = new Float32Array(16);
 
     constructor(options: SpriteInstancedRendererOptions) {
         const gl = options.gl;
@@ -330,6 +426,166 @@ export class SpriteInstancedRenderer {
         return count;
     }
 
+    drawBatches(
+        submissions: readonly Render2DSpriteSubmission[],
+        count: number,
+        batches: readonly SpriteInstancedBatchRange[],
+        params: SpriteInstancedDrawParams
+    ): number {
+        if (count <= 0 || batches.length === 0) {
+            return 0;
+        }
+
+        this._writeInstances(submissions, count);
+        return this._executeMaskedBatches(batches, params);
+    }
+
+    drawRawBatches(
+        instanceData: Float32Array,
+        count: number,
+        batches: readonly SpriteInstancedBatchRange[],
+        params: SpriteInstancedDrawParams
+    ): number {
+        if (count <= 0 || batches.length === 0) {
+            return 0;
+        }
+
+        this._ensureInstanceCapacity(count);
+        const gl = this._gl;
+        gl.bindBuffer(gl.ARRAY_BUFFER, this._instanceBuffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, instanceData, 0, count * FLOATS_PER_INSTANCE);
+        return this._executeMaskedBatches(batches, params);
+    }
+
+    private _executeMaskedBatches(
+        batches: readonly SpriteInstancedBatchRange[],
+        params: SpriteInstancedDrawParams
+    ): number {
+        const gl = this._gl;
+        this._ensureMaskedProgram();
+        this._renderStateApplier.apply(this._maskedShader!, params.renderPass, null);
+        gl.useProgram(this._maskedProgram!);
+        gl.uniformMatrix4fv(
+            this._maskedViewProjectionLocation,
+            false,
+            params.cameraFrame.viewProjectionMatrix.data
+        );
+        gl.uniform1i(this._maskedMainTextureLocation, 0);
+        gl.bindVertexArray(this._vertexArray);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this._instanceBuffer);
+
+        let drawn = 0;
+        let boundTextureId: string | null = null;
+        let scissorEnabled = false;
+        let lastOffset = 0;
+
+        for (let b = 0; b < batches.length; b += 1) {
+            const batch = batches[b]!;
+            if (batch.count <= 0) {
+                continue;
+            }
+            const texture = this._resources.textures.get(batch.textureId);
+            if (!texture) {
+                continue;
+            }
+
+            if (batch.clipRect) {
+                const x = Math.max(0, Math.floor(batch.clipRect.x));
+                const y = Math.max(0, Math.floor(batch.clipRect.y));
+                const maxX = Math.min(params.viewportWidth, Math.ceil(batch.clipRect.x + batch.clipRect.width));
+                const maxY = Math.min(params.viewportHeight, Math.ceil(batch.clipRect.y + batch.clipRect.height));
+                const w = Math.max(0, maxX - x);
+                const h = Math.max(0, maxY - y);
+                if (w === 0 || h === 0) {
+                    continue;
+                }
+                if (!scissorEnabled) {
+                    gl.enable(gl.SCISSOR_TEST);
+                    scissorEnabled = true;
+                }
+                gl.scissor(x, y, w, h);
+            } else if (scissorEnabled) {
+                gl.disable(gl.SCISSOR_TEST);
+                scissorEnabled = false;
+            }
+
+            if (batch.textureId !== boundTextureId) {
+                const sampler = this._resources.resolveSampler(texture.samplerId);
+                if (this._stateCache) {
+                    this._stateCache.activeTexture(0);
+                    this._stateCache.bindTexture(gl.TEXTURE_2D, texture.texture.nativeHandle);
+                    this._stateCache.bindSampler(0, sampler.nativeHandle);
+                } else {
+                    gl.activeTexture(gl.TEXTURE0);
+                    gl.bindTexture(gl.TEXTURE_2D, texture.texture.nativeHandle);
+                    gl.bindSampler(0, sampler.nativeHandle);
+                }
+                boundTextureId = batch.textureId;
+            }
+
+            const mask = batch.mask;
+            if (!mask) {
+                gl.uniform1i(this._maskedShapeLocation, 0);
+            } else {
+                gl.uniform1i(this._maskedShapeLocation, mask.shape === 'circle' ? 1 : 2);
+                const inv = mask.inverseWorldMatrix;
+                if (inv instanceof Float32Array) {
+                    gl.uniformMatrix4fv(this._maskedWorldToLocalLocation, false, inv);
+                } else {
+                    const scratch = this._maskMatrixScratch;
+                    for (let i = 0; i < 16; i += 1) {
+                        scratch[i] = Number(inv[i] ?? 0);
+                    }
+                    gl.uniformMatrix4fv(this._maskedWorldToLocalLocation, false, scratch);
+                }
+                gl.uniform2f(this._maskedSizeLocation, mask.size.width, mask.size.height);
+                gl.uniform2f(this._maskedAnchorLocation, mask.anchor.x, mask.anchor.y);
+                gl.uniform1f(this._maskedCornerRadiusLocation, mask.cornerRadius ?? 0);
+            }
+
+            const baseByteOffset = batch.start * INSTANCE_STRIDE;
+            if (baseByteOffset !== lastOffset) {
+                this._bindInstancePointers(baseByteOffset);
+                lastOffset = baseByteOffset;
+            }
+
+            gl.drawElementsInstanced(
+                gl.TRIANGLES,
+                INSTANCE_INDEX_COUNT,
+                gl.UNSIGNED_SHORT,
+                0,
+                batch.count
+            );
+            params.frameState.recordDraw({
+                topology: 'triangles',
+                indexCount: batch.count * INSTANCE_INDEX_COUNT,
+                vertexCount: 0,
+            });
+            drawn += batch.count;
+        }
+
+        if (lastOffset !== 0) {
+            this._bindInstancePointers(0);
+        }
+        if (scissorEnabled) {
+            gl.disable(gl.SCISSOR_TEST);
+        }
+        gl.bindVertexArray(null);
+
+        if (boundTextureId !== null) {
+            if (this._stateCache) {
+                this._stateCache.bindSampler(0, null);
+                this._stateCache.activeTexture(0);
+                this._stateCache.bindTexture(gl.TEXTURE_2D, null);
+            } else {
+                gl.bindSampler(0, null);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+            }
+        }
+        return drawn;
+    }
+
     clear(): void {
         const gl = this._gl;
         gl.deleteBuffer(this._quadBuffer);
@@ -337,6 +593,51 @@ export class SpriteInstancedRenderer {
         gl.deleteBuffer(this._instanceBuffer);
         gl.deleteVertexArray(this._vertexArray);
         gl.deleteProgram(this._program);
+        if (this._maskedProgram) {
+            gl.deleteProgram(this._maskedProgram);
+            this._maskedProgram = null;
+        }
+    }
+
+    private _ensureMaskedProgram(): void {
+        if (this._maskedProgram !== null) {
+            return;
+        }
+        const gl = this._gl;
+        const program = compileSpriteProgram(
+            gl,
+            SPRITE_INSTANCED_MASKED_VERTEX_SOURCE,
+            SPRITE_INSTANCED_MASKED_FRAGMENT_SOURCE,
+            'masked instanced sprite program'
+        );
+        this._maskedProgram = program;
+        this._maskedViewProjectionLocation = gl.getUniformLocation(program, 'u_ViewProjection');
+        this._maskedMainTextureLocation = gl.getUniformLocation(program, 'u_MainTex');
+        this._maskedShapeLocation = gl.getUniformLocation(program, 'u_MaskShape');
+        this._maskedWorldToLocalLocation = gl.getUniformLocation(program, 'u_MaskWorldToLocal');
+        this._maskedSizeLocation = gl.getUniformLocation(program, 'u_MaskSize');
+        this._maskedAnchorLocation = gl.getUniformLocation(program, 'u_MaskAnchor');
+        this._maskedCornerRadiusLocation = gl.getUniformLocation(program, 'u_MaskCornerRadius');
+        this._maskedShader = {
+            id: '__scene/runtime-sprite-instanced-masked',
+            program,
+            uniformLocations: new Map(),
+            uniformTypes: new Map(),
+            uniformNames: ['u_ViewProjection', 'u_MainTex'],
+            attributeNames: {} as Record<SceneMeshSemantic, string>,
+            depthTest: false,
+            cull: false,
+            blend: true,
+        };
+    }
+
+    private _bindInstancePointers(baseByteOffset: number): void {
+        const gl = this._gl;
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, INSTANCE_STRIDE, baseByteOffset);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, INSTANCE_STRIDE, baseByteOffset + 16);
+        gl.vertexAttribPointer(3, 4, gl.FLOAT, false, INSTANCE_STRIDE, baseByteOffset + 24);
+        gl.vertexAttribPointer(4, 4, gl.FLOAT, false, INSTANCE_STRIDE, baseByteOffset + 40);
+        gl.vertexAttribPointer(5, 4, gl.FLOAT, false, INSTANCE_STRIDE, baseByteOffset + 56);
     }
 
     private _setupBuffers(): void {

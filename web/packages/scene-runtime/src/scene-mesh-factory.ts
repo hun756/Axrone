@@ -43,7 +43,7 @@ export class SceneMeshFactory {
         for (let index = 0; index < definition.attributes.length; index += 1) {
             const attribute = definition.attributes[index]!;
             attributes.add(attribute.semantic);
-            const location = SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
+            const location = attribute.location ?? SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
             this._options.gl.enableVertexAttribArray(location);
             const attributeType = attribute.type ?? this._options.gl.FLOAT;
             if (attribute.integer && typeof this._options.gl.vertexAttribIPointer === 'function') {

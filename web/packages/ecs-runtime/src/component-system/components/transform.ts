@@ -673,8 +673,30 @@ export class Transform extends Component {
         this.touch();
         this._worldDirty = true;
 
-        for (const child of this.children) {
-            child.markWorldDirty();
+        const hierarchy = this._getHierarchy();
+        if (hierarchy) {
+            if (hierarchy.children.length === 0) {
+                return;
+            }
+            if (this._attachedHierarchyVersion !== hierarchy.version) {
+                this._rebuildAttachedChildrenArray(hierarchy);
+            }
+            const children = this._attachedChildrenArray;
+            for (let i = 0, len = children.length; i < len; i += 1) {
+                children[i]!.markWorldDirty();
+            }
+            return;
+        }
+
+        if (this._detachedChildren.size === 0) {
+            return;
+        }
+        if (this._detachedChildrenDirty) {
+            this._rebuildDetachedChildrenArray();
+        }
+        const children = this._detachedChildrenArray;
+        for (let i = 0, len = children.length; i < len; i += 1) {
+            children[i]!.markWorldDirty();
         }
     }
 

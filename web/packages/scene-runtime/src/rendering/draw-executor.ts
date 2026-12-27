@@ -102,15 +102,15 @@ interface SceneDrawExecutorDependencies {
 }
 
 interface SceneDrawStateCache {
-    readonly frame: number;
-    readonly renderPass: SceneRenderPassResource;
-    readonly mesh: SceneMeshResource;
-    readonly material: SceneMaterialResource;
-    readonly materialPass: ReturnType<typeof resolveSceneMaterialPass>;
+    frame: number;
+    renderPass: SceneRenderPassResource | null;
+    mesh: SceneMeshResource | null;
+    material: SceneMaterialResource | null;
+    materialPass: ReturnType<typeof resolveSceneMaterialPass>;
     /** Shader override of the resolved pass; a mutated pass must not reuse its program. */
-    readonly materialPassShaderId: string | undefined;
-    readonly shader: SceneShaderResource;
-    readonly fogEnabled: boolean;
+    materialPassShaderId: string | undefined;
+    shader: SceneShaderResource | null;
+    fogEnabled: boolean;
 }
 
 /**
@@ -140,6 +140,7 @@ interface SceneShaderUniformState {
     fogWritten: boolean;
     declaresMvp: boolean;
     declaresSkinning: boolean;
+    declaresMorphWeights: boolean;
     declaresFrameExternals: boolean;
     declaresObjectBounds: boolean;
     renderTargetWidth: number;
@@ -159,6 +160,7 @@ const createShaderUniformState = (shader: SceneShaderResource): SceneShaderUnifo
         shader.uniformLocations.has('u_Skinning') ||
         shader.uniformLocations.has('u_SkinJointCount') ||
         shader.uniformLocations.has('u_JointMatrices'),
+    declaresMorphWeights: shader.uniformLocations.has('u_MorphWeights'),
     declaresFrameExternals:
         shader.uniformLocations.has('_RenderTargetSize') ||
         shader.uniformLocations.has('_MainLightDirection') ||
@@ -171,7 +173,17 @@ const createShaderUniformState = (shader: SceneShaderResource): SceneShaderUnifo
 });
 
 export class SceneDrawExecutor {
-    private _lastDrawState: SceneDrawStateCache | null = null;
+    private _lastDrawStateValid = false;
+    private readonly _lastDrawState: SceneDrawStateCache = {
+        frame: -1,
+        renderPass: null,
+        mesh: null,
+        material: null,
+        materialPass: null,
+        materialPassShaderId: undefined,
+        shader: null,
+        fogEnabled: false,
+    };
     private readonly _shaderUniformStates = new WeakMap<
         SceneShaderResource,
         SceneShaderUniformState
@@ -221,7 +233,12 @@ export class SceneDrawExecutor {
      * texture left bound by the previous pass is released here.
      */
     resetState(): void {
-        this._lastDrawState = null;
+        this._lastDrawStateValid = false;
+        this._lastDrawState.renderPass = null;
+        this._lastDrawState.mesh = null;
+        this._lastDrawState.material = null;
+        this._lastDrawState.materialPass = null;
+        this._lastDrawState.shader = null;
         this._releaseTextureBindings();
     }
 
@@ -264,7 +281,7 @@ export class SceneDrawExecutor {
 
         frameState.markActiveRenderer(item.renderer.id);
 
-        const cached = this._lastDrawState;
+        const cached = this._lastDrawStateValid ? this._lastDrawState : null;
         const materialPass = resolveSceneMaterialPass(material, context.renderPass.materialPassId);
         if (context.renderPass.materialPassId != null && !materialPass) {
             return;
@@ -285,40 +302,57 @@ export class SceneDrawExecutor {
             return;
         }
 
-        const reuseBindings =
+        const sameContext =
             cached !== null &&
             cached.frame === context.frame &&
             cached.renderPass === context.renderPass &&
-            cached.mesh === mesh &&
-            cached.material === material &&
-            cached.materialPass === materialPass &&
-            cached.materialPassShaderId === materialPassShaderId &&
             cached.fogEnabled === context.fog.enabled;
 
         let shader: SceneShaderResource;
-        if (!reuseBindings) {
+        if (
+            sameContext &&
+            cached!.material === material &&
+            cached!.materialPass === materialPass &&
+            cached!.materialPassShaderId === materialPassShaderId &&
+            cached!.shader !== null
+        ) {
+            shader = cached!.shader;
+        } else {
             const resolvedShader = this._resolveShader(material, context.fog, materialPassShaderId);
             if (!resolvedShader) {
                 return;
             }
             shader = resolvedShader;
+        }
 
+        const sameProgramAndState =
+            sameContext &&
+            cached!.shader === shader &&
+            cached!.materialPass === materialPass &&
+            cached!.materialPassShaderId === materialPassShaderId;
+
+        if (!sameProgramAndState) {
             this._dependencies.renderStateApplier.apply(shader, context.renderPass, materialPass);
             this._dependencies.gl.useProgram(shader.program);
+        }
+
+        const sameMesh = sameContext && cached!.mesh === mesh;
+        if (!sameMesh) {
             this._dependencies.gl.bindVertexArray(mesh.vertexArray);
             this._dependencies.applyMissingVertexAttributeDefaults(mesh);
-            this._lastDrawState = {
-                frame: context.frame,
-                renderPass: context.renderPass,
-                mesh,
-                material,
-                materialPass,
-                materialPassShaderId,
-                shader,
-                fogEnabled: context.fog.enabled,
-            };
-        } else {
-            shader = cached!.shader;
+        }
+
+        if (!sameProgramAndState || !sameMesh || cached!.material !== material) {
+            const state = this._lastDrawState;
+            state.frame = context.frame;
+            state.renderPass = context.renderPass;
+            state.mesh = mesh;
+            state.material = material;
+            state.materialPass = materialPass;
+            state.materialPassShaderId = materialPassShaderId;
+            state.shader = shader;
+            state.fogEnabled = context.fog.enabled;
+            this._lastDrawStateValid = true;
         }
 
         const uniformState = this._prepareUniformState(shader, context);
@@ -342,6 +376,13 @@ export class SceneDrawExecutor {
 
         if (uniformState.declaresSkinning) {
             this._dependencies.skinningUniformBinder.apply(shader, item.renderer);
+        }
+
+        if (uniformState.declaresMorphWeights) {
+            const weights = item.renderer.readMorphWeights();
+            if (weights) {
+                this._dependencies.uniformWriter.write(shader, 'u_MorphWeights', weights);
+            }
         }
 
         const textured = this._materialHasTextures(material);
@@ -713,7 +754,7 @@ export class SceneDrawExecutor {
             if (definition) {
                 for (let index = 0; index < definition.attributes.length; index += 1) {
                     const attribute = definition.attributes[index]!;
-                    const location = SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
+                    const location = attribute.location ?? SCENE_ATTRIBUTE_LOCATIONS[attribute.semantic];
                     const attributeType = attribute.type ?? gl.FLOAT;
                     gl.enableVertexAttribArray(location);
                     if (attribute.integer && typeof gl.vertexAttribIPointer === 'function') {
@@ -879,6 +920,6 @@ export class SceneDrawExecutor {
             vertexCount: mesh.vertexCount * instanceCount,
         });
 
-        this._lastDrawState = null;
+        this._lastDrawStateValid = false;
     }
 }
