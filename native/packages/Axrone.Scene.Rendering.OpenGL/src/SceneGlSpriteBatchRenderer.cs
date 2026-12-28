@@ -360,7 +360,22 @@ public sealed class SceneGlSpriteBatchRenderer : IDisposable
 
         _context.State.SetViewport(0, 0, camera.ViewportWidth, camera.ViewportHeight);
         ApplyState(pass);
-        UploadGeometry(in build);
+
+        ReadOnlySpan<Render2DBatchRange> batches = build.Batches;
+        bool anyImmediate = false;
+        for (int batchIndex = 0; batchIndex < batches.Length; batchIndex++)
+        {
+            ref readonly Render2DBatchRange candidate = ref batches[batchIndex];
+            if (candidate.Key.RequiresImmediate || candidate.SubmissionCount < _minInstancesForFastPath)
+            {
+                anyImmediate = true;
+                break;
+            }
+        }
+        if (anyImmediate)
+        {
+            UploadGeometry(in build);
+        }
 
         uint indexType = build.UsesUint32Indices ? GLConst.UnsignedInt : GLConst.UnsignedShort;
         int indexSize = build.UsesUint32Indices ? sizeof(uint) : sizeof(ushort);
@@ -368,7 +383,6 @@ public sealed class SceneGlSpriteBatchRenderer : IDisposable
         int drawCalls = 0;
         int triangles = 0;
         int submitted = 0;
-        ReadOnlySpan<Render2DBatchRange> batches = build.Batches;
         for (int batchIndex = 0; batchIndex < batches.Length; batchIndex++)
         {
             ref readonly Render2DBatchRange batch = ref batches[batchIndex];
@@ -382,6 +396,7 @@ public sealed class SceneGlSpriteBatchRenderer : IDisposable
             bool instanced = !key.RequiresImmediate && batch.SubmissionCount >= _minInstancesForFastPath;
             if (instanced)
             {
+                _instancedShader.Bind();
                 _instancedShader.SetVec4(MaterialTintUniform, in tint);
                 BindMaskUniforms(_instancedShader, key);
                 DrawInstanced(camera, submissions, in batch);
