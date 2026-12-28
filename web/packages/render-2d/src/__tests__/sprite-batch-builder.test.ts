@@ -554,4 +554,92 @@ describe('Render2DSpriteBatchBuilder', () => {
         expect(() => new Render2DSpriteBatchBuilder({ maxBatchQuads: -1 })).toThrow(Render2DValidationError);
         expect(() => new Render2DSpriteBatchBuilder({ maxBatchQuads: 1.5 })).toThrow(Render2DValidationError);
     });
+
+    it('emits repeated quads with clipped edge UVs for tiled sprites', () => {
+        const builder = new Render2DSpriteBatchBuilder();
+        const result = builder.build([
+            {
+                source: { kind: 'texture' as const, textureId: 'tile' },
+                worldMatrix: identity,
+                size: { width: 5, height: 4 },
+                anchor: { x: 0, y: 0 },
+                uvRect: { x: 0, y: 0, width: 1, height: 1 },
+                color: Color.WHITE,
+                tile: { tileSize: { width: 2, height: 2 } },
+            },
+        ]);
+
+        // 3 columns (2 + 2 + 1) * 2 rows (2 + 2) = 6 quads
+        expect(result.spriteCount).toBe(1);
+        expect(result.quadCount).toBe(6);
+
+        // Last tile in first row (quad index 2): x=[4, 5], u=[0, 0.5]
+        const view = new Float32Array(
+            result.vertexData.buffer,
+            result.vertexData.byteOffset,
+            result.vertexData.byteLength / 4
+        );
+        const quad2Base = 2 * 4 * 6;
+        expect(view[quad2Base]).toBeCloseTo(4);
+        expect(view[quad2Base + 6]).toBeCloseTo(5);
+        expect(view[quad2Base + 9]).toBeCloseTo(0.5);
+    });
+
+    it('clips geometry and UVs for horizontal and vertical filled sprites and skips amount <= 0', () => {
+        const builder = new Render2DSpriteBatchBuilder();
+        const skipped = builder.build([
+            {
+                source: { kind: 'texture' as const, textureId: 'bar' },
+                worldMatrix: identity,
+                size: { width: 10, height: 2 },
+                anchor: { x: 0, y: 0 },
+                uvRect: { x: 0, y: 0, width: 1, height: 1 },
+                color: Color.WHITE,
+                fill: { method: 'horizontal', amount: 0, origin: 0 },
+            },
+        ]);
+        expect(skipped.spriteCount).toBe(0);
+        expect(skipped.quadCount).toBe(0);
+
+        const horiz = builder.build([
+            {
+                source: { kind: 'texture' as const, textureId: 'bar' },
+                worldMatrix: identity,
+                size: { width: 10, height: 2 },
+                anchor: { x: 0, y: 0 },
+                uvRect: { x: 0, y: 0, width: 1, height: 1 },
+                color: Color.WHITE,
+                fill: { method: 'horizontal', amount: 0.4, origin: 0 },
+            },
+        ]);
+        expect(horiz.quadCount).toBe(1);
+        const horizView = new Float32Array(
+            horiz.vertexData.buffer,
+            horiz.vertexData.byteOffset,
+            horiz.vertexData.byteLength / 4
+        );
+        expect(horizView[6]).toBeCloseTo(4);
+        expect(horizView[9]).toBeCloseTo(0.4);
+
+        const vertFromTop = builder.build([
+            {
+                source: { kind: 'texture' as const, textureId: 'bar' },
+                worldMatrix: identity,
+                size: { width: 2, height: 10 },
+                anchor: { x: 0, y: 0 },
+                uvRect: { x: 0, y: 0, width: 1, height: 1 },
+                color: Color.WHITE,
+                fill: { method: 'vertical', amount: 0.25, origin: 1 },
+            },
+        ]);
+        expect(vertFromTop.quadCount).toBe(1);
+        const vertView = new Float32Array(
+            vertFromTop.vertexData.buffer,
+            vertFromTop.vertexData.byteOffset,
+            vertFromTop.vertexData.byteLength / 4
+        );
+        // vertex 0: (minX, minY, ..., uLeft, vBottom); vertex 2: (maxX, maxY, ..., uRight, vTop)
+        expect(vertView[1]).toBeCloseTo(7.5);
+        expect(vertView[16]).toBeCloseTo(0.75);
+    });
 });
