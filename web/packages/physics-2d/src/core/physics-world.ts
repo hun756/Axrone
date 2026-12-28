@@ -606,6 +606,7 @@ export class PhysicsWorld2D implements IPhysicsWorld2D {
     }
 
     destroyBody(bodyId: BodyId): void {
+        if (this._disposed) return;
         const shapes = this._shapeManager.getShapesForBody(bodyId);
         for (const shapeId of shapes) {
             this._shapeManager.destroyShape(shapeId);
@@ -748,6 +749,7 @@ export class PhysicsWorld2D implements IPhysicsWorld2D {
     }
 
     destroyShape(shapeId: ShapeId): void {
+        if (this._disposed) return;
         const descriptor = this._shapeStore.getDescriptor(shapeId);
         this._shapeManager.destroyShape(shapeId);
         this._shapeStore.removeShape(shapeId);
@@ -928,6 +930,7 @@ export class PhysicsWorld2D implements IPhysicsWorld2D {
     }
 
     destroyConstraint(constraintId: ConstraintId): void {
+        if (this._disposed) return;
         const descriptor = this._constraintStore.getConstraintDescriptor(constraintId);
         if (!descriptor) {
             if (this._constraintManager.hasConstraint(constraintId)) {
