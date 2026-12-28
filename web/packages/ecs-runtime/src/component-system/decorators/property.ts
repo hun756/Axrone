@@ -8,6 +8,11 @@ export type PropertyTypeId =
     | 'vec2'
     | 'vec3'
     | 'rect'
+    | 'color'
+    | 'enum'
+    | 'curve'
+    | 'asset'
+    | 'array'
     | 'entity'
     | 'transform'
     | 'component'
@@ -15,14 +20,24 @@ export type PropertyTypeId =
 
 export type PropertyTypeReference = PropertyTypeId | string | Function;
 
+export type PropertyAssetKind = 'prefab' | 'material' | 'texture' | 'audio' | 'animation' | 'shader' | 'generic';
+
 export interface PropertyMetadata {
     readonly propertyKey: string;
     readonly label?: string;
     readonly description?: string;
+    readonly tooltip?: string;
+    readonly group?: string;
+    readonly header?: string;
+    readonly unit?: string;
+    readonly readOnly?: boolean;
+    readonly multiline?: boolean;
     readonly type?: PropertyTypeReference;
+    readonly options?: readonly (string | number)[];
+    readonly assetKind?: PropertyAssetKind;
     readonly defaultValue?: unknown;
     readonly serializable?: boolean;
-    readonly visible?: boolean;
+    readonly visible?: boolean | ((self: unknown) => boolean);
     readonly min?: number;
     readonly max?: number;
     readonly step?: number;
@@ -40,7 +55,15 @@ const normalizePropertyMetadata = (
     propertyKey,
     label: metadata.label,
     description: metadata.description,
+    tooltip: metadata.tooltip,
+    group: metadata.group,
+    header: metadata.header,
+    unit: metadata.unit,
+    readOnly: metadata.readOnly,
+    multiline: metadata.multiline,
     type: metadata.type,
+    options: metadata.options,
+    assetKind: metadata.assetKind,
     defaultValue: metadata.defaultValue,
     serializable: metadata.serializable ?? true,
     visible: metadata.visible ?? true,
