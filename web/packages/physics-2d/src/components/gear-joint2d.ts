@@ -265,7 +265,9 @@ export class GearJoint2D extends Joint2D {
     protected destroyConstraint(): void {
         this._pendingCreation = false;
         if (!this._constraintId || !this._physicsWorld) return;
-        (this._physicsWorld as any).getConstraintManager().destroyConstraint(this._constraintId);
+        if (!this._physicsWorld.isDisposed) {
+            (this._physicsWorld as any).getConstraintManager().destroyConstraint(this._constraintId);
+        }
         this._constraintId = null;
     }
 

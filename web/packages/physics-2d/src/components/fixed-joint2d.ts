@@ -105,7 +105,9 @@ export class FixedJoint2D extends Joint2D {
 
     protected destroyConstraint(): void {
         if (!this._constraintId || !this._physicsWorld) return;
-        (this._physicsWorld as any).getConstraintManager().destroyConstraint(this._constraintId);
+        if (!this._physicsWorld.isDisposed) {
+            (this._physicsWorld as any).getConstraintManager().destroyConstraint(this._constraintId);
+        }
         this._constraintId = null;
     }
 
