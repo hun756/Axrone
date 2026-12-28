@@ -333,7 +333,7 @@ export class ContactManager2D implements Disposable {
         if (!this._contactListener) return;
 
         if (isTouching && !wasTouching) {
-            this._contactListener.onCollisionBegin?.({
+            const beginEvent = {
                 type: CollisionEventType.Begin,
                 bodyIdA: metadata.bodyIdA,
                 bodyIdB: metadata.bodyIdB,
@@ -341,7 +341,9 @@ export class ContactManager2D implements Disposable {
                 shapeIdB: metadata.shapeIdB,
                 manifold,
                 timestamp,
-            });
+            };
+            this._contactListener.onPreSolve?.(beginEvent, manifold);
+            this._contactListener.onCollisionBegin?.(beginEvent);
         } else if (!isTouching && wasTouching) {
             this._contactListener.onCollisionEnd?.({
                 type: CollisionEventType.End,
@@ -371,6 +373,7 @@ export class ContactManager2D implements Disposable {
                 (this._stayCollisionEvent as { manifold: IContactManifold2D }).manifold = manifold;
                 this._stayCollisionEvent.timestamp = timestamp;
             }
+            this._contactListener.onPreSolve?.(this._stayCollisionEvent, manifold);
             this._contactListener.onCollisionStay?.(this._stayCollisionEvent);
         }
     }
