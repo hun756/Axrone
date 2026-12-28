@@ -75,4 +75,13 @@ describe('createTerrainSplatShaderDefinition', () => {
         const definition = createTerrainSplatShaderDefinition('editor/terrain-splat');
         expect(definition.id).toBe('editor/terrain-splat');
     });
+
+    it('includes SurfaceMix height blending, triplanar cliff projection, and macro variation', () => {
+        const definition = createTerrainSplatShaderDefinition();
+        expect(definition.fragmentSource).toContain('terrainMacroNoise(v_WorldPos.xz)');
+        expect(definition.fragmentSource).toContain('terrainLumaHeight(');
+        expect(definition.fragmentSource).toContain('v_WorldPos.zy');
+        expect(definition.fragmentSource).toContain('v_WorldPos.xy');
+        expect(definition.fragmentSource).toContain('slopeAo');
+    });
 });
