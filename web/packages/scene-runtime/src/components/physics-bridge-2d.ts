@@ -16,7 +16,7 @@ import type {
     ISensorEvent2D,
     IPhysicsWorldConfig,
 } from '@axrone/physics-core';
-import type { BodyId } from '@axrone/physics-core';
+import type { BodyId, ShapeId } from '@axrone/physics-core';
 import { makeCollisionPairKey } from '@axrone/physics-core';
 import type { IPhysicsCollisionHandler } from './physics-bridge-3d';
 import {
@@ -34,13 +34,33 @@ type AnyWorld = World<any>;
 type AnyEntity = Entity<AnyWorld>;
 
 /**
+ * High-level, pooled 2D collision context normalized to the receiving entity's perspective.
+ * Zero heap allocations per contact — clone manually if retaining beyond the callback.
+ */
+export interface CollisionContext2D {
+    selfEntity: AnyEntity;
+    otherEntity: AnyEntity;
+    selfCollider: Collider2D | null;
+    otherCollider: Collider2D | null;
+    selfRigidbody: Rigidbody2D | null;
+    otherRigidbody: Rigidbody2D | null;
+    relativeVelocity: { x: number; y: number };
+    impulse: number;
+    event: ICollisionEvent2D;
+}
+
+/**
  * Type alias for 2D physics collision handler used by user @script components.
  */
 export type IPhysicsCollisionHandler2D = IPhysicsCollisionHandler<
     Rigidbody2D,
     ICollisionEvent2D,
     ISensorEvent2D
->;
+> & {
+    onCollisionContextEnter?(context: CollisionContext2D): void;
+    onCollisionContextStay?(context: CollisionContext2D): void;
+    onCollisionContextExit?(context: CollisionContext2D): void;
+};
 
 interface ContactPair2D {
     readonly bodyIdA: BodyId;
@@ -120,9 +140,23 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
     private readonly _registeredColliders = new WeakSet<Collider2D>();
     private readonly _resolvedJoints = new WeakSet<Joint2D>();
     private readonly _bodyIdToComponent = new Map<BodyId, Rigidbody2D>();
+    private readonly _bodyIdToEntity = new Map<BodyId, AnyEntity>();
+    private readonly _shapeIdToCollider = new Map<ShapeId, Collider2D>();
+    private readonly _shapeIdToEntity = new Map<ShapeId, AnyEntity>();
     private readonly _componentToEntity = new Map<Rigidbody2D, AnyEntity>();
     private readonly _activeContactPairs = new Set<number>();
     private readonly _activeTriggerPairs = new Set<number>();
+    private readonly _pooledContext: CollisionContext2D = {
+        selfEntity: null as unknown as AnyEntity,
+        otherEntity: null as unknown as AnyEntity,
+        selfCollider: null,
+        otherCollider: null,
+        selfRigidbody: null,
+        otherRigidbody: null,
+        relativeVelocity: { x: 0, y: 0 },
+        impulse: 0,
+        event: null as unknown as ICollisionEvent2D,
+    };
 
     private readonly _jointOwners = new Map<Joint2D, AnyEntity>();
     private readonly _pendingJoints = new Set<Joint2D>();
@@ -214,23 +248,23 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
         const bodyIdB = event.bodyIdB;
         const key = makePairKey2D(bodyIdA, bodyIdB);
 
-        const componentA = this._bodyIdToComponent.get(bodyIdA);
-        const componentB = this._bodyIdToComponent.get(bodyIdB);
-        if (!componentA || !componentB) return;
+        const entityA = this._resolveEntity(bodyIdA, event.shapeIdA);
+        const entityB = this._resolveEntity(bodyIdB, event.shapeIdB);
+        if (!entityA || !entityB) return;
 
         this._activeContactPairs.add(key);
-        this._dispatchCollisionEvent(componentA, componentB, event, 'onCollisionBegin');
+        this._dispatchCollisionBetweenEntities(entityA, entityB, event, 'onCollisionEnter', 'onCollisionContextEnter');
     }
 
     onCollisionStay(event: ICollisionEvent2D): void {
         const bodyIdA = event.bodyIdA;
         const bodyIdB = event.bodyIdB;
 
-        const componentA = this._bodyIdToComponent.get(bodyIdA);
-        const componentB = this._bodyIdToComponent.get(bodyIdB);
-        if (!componentA || !componentB) return;
+        const entityA = this._resolveEntity(bodyIdA, event.shapeIdA);
+        const entityB = this._resolveEntity(bodyIdB, event.shapeIdB);
+        if (!entityA || !entityB) return;
 
-        this._dispatchCollisionEvent(componentA, componentB, event, 'onCollisionStay');
+        this._dispatchCollisionBetweenEntities(entityA, entityB, event, 'onCollisionStay', 'onCollisionContextStay');
     }
 
     onCollisionEnd(event: ICollisionEvent2D): void {
@@ -238,12 +272,12 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
         const bodyIdB = event.bodyIdB;
         const key = makePairKey2D(bodyIdA, bodyIdB);
 
-        const componentA = this._bodyIdToComponent.get(bodyIdA);
-        const componentB = this._bodyIdToComponent.get(bodyIdB);
-        if (!componentA || !componentB) return;
+        const entityA = this._resolveEntity(bodyIdA, event.shapeIdA);
+        const entityB = this._resolveEntity(bodyIdB, event.shapeIdB);
+        if (!entityA || !entityB) return;
 
         this._activeContactPairs.delete(key);
-        this._dispatchCollisionEndEvent(componentA, componentB, event);
+        this._dispatchCollisionBetweenEntities(entityA, entityB, event, 'onCollisionExit', 'onCollisionContextExit');
     }
 
     onSensorEnter(event: ISensorEvent2D): void {
@@ -298,6 +332,9 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
 
         this._physicsWorld.setContactListener(null);
         this._bodyIdToComponent.clear();
+        this._bodyIdToEntity.clear();
+        this._shapeIdToCollider.clear();
+        this._shapeIdToEntity.clear();
         this._componentToEntity.clear();
         this._activeContactPairs.clear();
         this._activeTriggerPairs.clear();
@@ -346,6 +383,10 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
                         this._structureVersion += 1;
                     }
                     this._registeredColliders.add(component);
+                    if (component.shapeId != null) {
+                        this._shapeIdToCollider.set(component.shapeId, component);
+                        this._shapeIdToEntity.set(component.shapeId, entity);
+                    }
                 } else if (component instanceof Joint2D) {
                     if (this._trackJoint(component, entity)) {
                         this._structureVersion += 1;
@@ -399,6 +440,7 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
 
         this._registeredBodies.add(rigidbody);
         this._bodyIdToComponent.set(bodyId, rigidbody);
+        this._bodyIdToEntity.set(bodyId, entity);
         this._componentToEntity.set(rigidbody, entity);
     }
 
@@ -642,24 +684,73 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
         return null;
     }
 
-    private _dispatchCollisionEvent(
-        self: Rigidbody2D,
-        other: Rigidbody2D,
-        event: ICollisionEvent2D,
-        handler: 'onCollisionBegin' | 'onCollisionStay'
-    ): void {
-        const method = handler === 'onCollisionBegin' ? 'onCollisionEnter' : 'onCollisionStay';
-        this._notifyEntity(self, method, other, event);
-        this._notifyEntity(other, method, self, event);
+    private _resolveEntity(bodyId: BodyId, shapeId: ShapeId): AnyEntity | undefined {
+        return this._bodyIdToEntity.get(bodyId) ?? this._shapeIdToEntity.get(shapeId);
     }
 
-    private _dispatchCollisionEndEvent(
-        self: Rigidbody2D,
-        other: Rigidbody2D,
+    private _dispatchCollisionBetweenEntities(
+        entityA: AnyEntity,
+        entityB: AnyEntity,
+        event: ICollisionEvent2D,
+        method: 'onCollisionEnter' | 'onCollisionStay' | 'onCollisionExit',
+        contextMethod: 'onCollisionContextEnter' | 'onCollisionContextStay' | 'onCollisionContextExit'
+    ): void {
+        const rbA = this._bodyIdToComponent.get(event.bodyIdA) ?? null;
+        const rbB = this._bodyIdToComponent.get(event.bodyIdB) ?? null;
+        const colA = this._shapeIdToCollider.get(event.shapeIdA) ?? null;
+        const colB = this._shapeIdToCollider.get(event.shapeIdB) ?? null;
+
+        this._notifyEntityDirect(entityA, method, contextMethod, rbA, rbB, colA, colB, entityB, event);
+        this._notifyEntityDirect(entityB, method, contextMethod, rbB, rbA, colB, colA, entityA, event);
+    }
+
+    private _notifyEntityDirect(
+        selfEntity: AnyEntity,
+        method: 'onCollisionEnter' | 'onCollisionStay' | 'onCollisionExit',
+        contextMethod: 'onCollisionContextEnter' | 'onCollisionContextStay' | 'onCollisionContextExit',
+        selfRb: Rigidbody2D | null,
+        otherRb: Rigidbody2D | null,
+        selfCollider: Collider2D | null,
+        otherCollider: Collider2D | null,
+        otherEntity: AnyEntity,
         event: ICollisionEvent2D
     ): void {
-        this._notifyEntity(self, 'onCollisionExit', other, event);
-        this._notifyEntity(other, 'onCollisionExit', self, event);
+        const ctx = this._pooledContext;
+        ctx.selfEntity = selfEntity;
+        ctx.otherEntity = otherEntity;
+        ctx.selfCollider = selfCollider;
+        ctx.otherCollider = otherCollider;
+        ctx.selfRigidbody = selfRb;
+        ctx.otherRigidbody = otherRb;
+        ctx.event = event;
+
+        const velA = selfRb?.linearVelocity;
+        const velB = otherRb?.linearVelocity;
+        ctx.relativeVelocity.x = (velB?.x ?? 0) - (velA?.x ?? 0);
+        ctx.relativeVelocity.y = (velB?.y ?? 0) - (velA?.y ?? 0);
+
+        const points = event.manifold?.points;
+        let totalImpulse = 0;
+        if (points) {
+            for (let i = 0; i < points.length; i++) {
+                totalImpulse += Math.abs(points[i].normalImpulse ?? 0);
+            }
+        }
+        ctx.impulse = totalImpulse;
+
+        const components = selfEntity.getAllComponents();
+        for (let i = 0; i < components.length; i++) {
+            const component = components[i];
+            const handler = component as unknown as IPhysicsCollisionHandler2D;
+            const legacyFn = handler[method];
+            if (typeof legacyFn === 'function' && otherRb) {
+                legacyFn.call(component, otherRb, event);
+            }
+            const contextFn = handler[contextMethod];
+            if (typeof contextFn === 'function') {
+                contextFn.call(component, ctx);
+            }
+        }
     }
 
     private _dispatchSensorEvent(
@@ -708,11 +799,22 @@ export class PhysicsBridge2D implements GameLoopSystem<SceneLoopState>, IContact
         const entity = this._componentToEntity.get(rigidbody);
         if (!entity) return;
 
+        const triggerAlias =
+            method === 'onSensorEnter'
+                ? 'onTriggerEnter'
+                : method === 'onSensorStay'
+                  ? 'onTriggerStay'
+                  : 'onTriggerExit';
+
         for (const component of entity.getAllComponents()) {
             const handler = component as unknown as IPhysicsCollisionHandler2D;
             const fn = handler[method];
             if (typeof fn === 'function') {
                 fn.call(component, other, event);
+            }
+            const aliasFn = handler[triggerAlias];
+            if (typeof aliasFn === 'function') {
+                aliasFn.call(component, other, event);
             }
         }
     }
