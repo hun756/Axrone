@@ -15,6 +15,8 @@ export const TaskPriorityLevel = Object.freeze({
 
 export type TaskCallback = (payload: number, scopeId: TaskScopeId) => void;
 
+export type TaskOrdering = 'fifo' | 'lifo';
+
 export interface TaskSchedulerOptions {
     /** Fixed resolution of each wheel bucket in milliseconds (default: 4ms). */
     readonly tickMs?: number;
@@ -24,6 +26,8 @@ export interface TaskSchedulerOptions {
     readonly initialCapacity?: number;
     /** Optional per-frame execution budget in ms for non-critical priorities (default: Infinity). */
     readonly frameBudgetMs?: number;
+    /** Optional execution order for tasks expiring on the same tick (default: 'fifo'). */
+    readonly ordering?: TaskOrdering;
     /** Optional high-resolution clock source (default: performance.now). */
     readonly now?: () => number;
 }
@@ -69,6 +73,7 @@ export class TaskScheduler {
     private readonly _wheelSize: number;
     private readonly _wheelMask: number;
     private readonly _now: () => number;
+    private readonly _ordering: TaskOrdering;
     private _frameBudgetMs: number;
 
     private _timeScale = 1;
@@ -76,8 +81,13 @@ export class TaskScheduler {
     private _accumulatorMs = 0;
     private _currentTick = 0;
 
-    // Intrusive doubly-linked bucket heads (bucket -> first slot index, or -1)
+    // Intrusive doubly-linked L1 (fine) and L2 (coarse) bucket heads and tails
     private readonly _buckets: Int32Array;
+    private readonly _bucketTails: Int32Array;
+    private readonly _coarseBuckets: Int32Array;
+    private readonly _coarseTails: Int32Array;
+    private _coarseTick = 0;
+    private _coarseTicksSinceAdvance = 0;
 
     // SoA task storage (slot 0 is reserved as sentinel/invalid)
     private _capacity: number;
@@ -118,12 +128,19 @@ export class TaskScheduler {
         this._wheelSize = nextPowerOfTwo(Math.max(16, options.wheelSize ?? 256));
         this._wheelMask = this._wheelSize - 1;
         this._frameBudgetMs = options.frameBudgetMs ?? Number.POSITIVE_INFINITY;
+        this._ordering = options.ordering ?? 'fifo';
         this._now =
             options.now ??
             (typeof performance !== 'undefined' ? () => performance.now() : () => Date.now());
 
         this._buckets = new Int32Array(this._wheelSize);
         this._buckets.fill(-1);
+        this._bucketTails = new Int32Array(this._wheelSize);
+        this._bucketTails.fill(-1);
+        this._coarseBuckets = new Int32Array(this._wheelSize);
+        this._coarseBuckets.fill(-1);
+        this._coarseTails = new Int32Array(this._wheelSize);
+        this._coarseTails.fill(-1);
 
         const initial = Math.max(32, Math.min(INDEX_MASK, options.initialCapacity ?? 1024));
         this._capacity = initial;
@@ -268,10 +285,18 @@ export class TaskScheduler {
         const scaledDelta = Math.max(0, deltaMs) * this._timeScale;
         this._accumulatorMs += scaledDelta;
 
-        // 1. Collect expired buckets into priority ready queues
+        // 1. Collect expired L1 buckets and cascade L2 coarse wheel once per L1 revolution
         while (this._accumulatorMs >= this._tickMs) {
             this._accumulatorMs -= this._tickMs;
             this._currentTick += 1;
+            this._coarseTicksSinceAdvance += 1;
+
+            if (this._coarseTicksSinceAdvance >= this._wheelSize) {
+                this._coarseTicksSinceAdvance = 0;
+                this._coarseTick += 1;
+                this._cascadeCoarseBucket(this._coarseTick & this._wheelMask);
+            }
+
             const bucketIndex = this._currentTick & this._wheelMask;
             this._drainBucket(bucketIndex);
         }
@@ -322,6 +347,11 @@ export class TaskScheduler {
 
     clear(): void {
         this._buckets.fill(-1);
+        this._bucketTails.fill(-1);
+        this._coarseBuckets.fill(-1);
+        this._coarseTails.fill(-1);
+        this._coarseTick = 0;
+        this._coarseTicksSinceAdvance = 0;
         this._scopeHeads.clear();
         for (let p = 0; p < 4; p++) this._readyQueues[p].length = 0;
         this._active.fill(0);
@@ -340,16 +370,18 @@ export class TaskScheduler {
     private _drainBucket(bucketIndex: number): void {
         let slot = this._buckets[bucketIndex];
         let newHead = -1;
+        let newTail = -1;
 
         while (slot !== -1) {
             const next = this._nextInBucket[slot];
             if (this._rounds[slot] > 0) {
                 this._rounds[slot] -= 1;
-                // Keep in bucket
-                this._prevInBucket[slot] = -1;
-                this._nextInBucket[slot] = newHead;
-                if (newHead !== -1) this._prevInBucket[newHead] = slot;
-                newHead = slot;
+                // Keep in bucket preserving order
+                this._nextInBucket[slot] = -1;
+                this._prevInBucket[slot] = newTail;
+                if (newTail !== -1) this._nextInBucket[newTail] = slot;
+                else newHead = slot;
+                newTail = slot;
             } else {
                 // Unlink from bucket and enqueue handle for priority-ordered execution
                 this._bucketOf[slot] = -1;
@@ -362,6 +394,7 @@ export class TaskScheduler {
         }
 
         this._buckets[bucketIndex] = newHead;
+        this._bucketTails[bucketIndex] = newTail;
     }
 
     private _executeHandle(handle: number): void {
@@ -389,30 +422,108 @@ export class TaskScheduler {
         cb(payload, scopeId);
     }
 
+    /** Cascades due tasks from L2 coarse wheel down into L1 fine wheel without scanning far-future rounds. */
+    private _cascadeCoarseBucket(coarseIndex: number): void {
+        let slot = this._coarseBuckets[coarseIndex];
+        let keepHead = -1;
+        let keepTail = -1;
+
+        while (slot !== -1) {
+            const next = this._nextInBucket[slot];
+            if (this._rounds[slot] > 0) {
+                this._rounds[slot] -= 1;
+                this._nextInBucket[slot] = -1;
+                this._prevInBucket[slot] = keepTail;
+                if (keepTail !== -1) this._nextInBucket[keepTail] = slot;
+                else keepHead = slot;
+                keepTail = slot;
+            } else {
+                // Move slot down into L1 fine wheel with its remaining sub-revolution offset
+                this._bucketOf[slot] = -1;
+                const fineTicks = Math.max(1, Math.round(this._intervalMs[slot] / this._tickMs) & this._wheelMask || 1);
+                this._insertIntoFineBucket(slot, fineTicks);
+            }
+            slot = next;
+        }
+
+        this._coarseBuckets[coarseIndex] = keepHead;
+        this._coarseTails[coarseIndex] = keepTail;
+    }
+
     private _insertIntoWheel(slot: number, delayMs: number): void {
         const ticks = Math.max(1, Math.ceil(delayMs / this._tickMs));
-        const rounds = Math.floor((ticks - 1) / this._wheelSize);
-        const targetBucket = (this._currentTick + ticks) & this._wheelMask;
+        if (ticks <= this._wheelSize) {
+            this._rounds[slot] = 0;
+            this._insertIntoFineBucket(slot, ticks);
+            return;
+        }
 
-        this._rounds[slot] = rounds;
+        // Schedule into L2 coarse wheel so L1 never re-scans long-horizon tasks every revolution
+        const coarseTicks = Math.floor((ticks - 1) / this._wheelSize);
+        const coarseRounds = Math.floor((coarseTicks - 1) / this._wheelSize);
+        const coarseBucket = (this._coarseTick + coarseTicks) & this._wheelMask;
+
+        this._rounds[slot] = coarseRounds;
+        // Encode coarse bucket index as negative (-2 - coarseBucket) so unlink knows which wheel owns it
+        this._bucketOf[slot] = -2 - coarseBucket;
+
+        if (this._ordering === 'fifo') {
+            const tail = this._coarseTails[coarseBucket];
+            this._nextInBucket[slot] = -1;
+            this._prevInBucket[slot] = tail;
+            if (tail !== -1) this._nextInBucket[tail] = slot;
+            else this._coarseBuckets[coarseBucket] = slot;
+            this._coarseTails[coarseBucket] = slot;
+        } else {
+            const head = this._coarseBuckets[coarseBucket];
+            this._prevInBucket[slot] = -1;
+            this._nextInBucket[slot] = head;
+            if (head !== -1) this._prevInBucket[head] = slot;
+            else this._coarseTails[coarseBucket] = slot;
+            this._coarseBuckets[coarseBucket] = slot;
+        }
+    }
+
+    private _insertIntoFineBucket(slot: number, ticks: number): void {
+        const targetBucket = (this._currentTick + ticks) & this._wheelMask;
         this._bucketOf[slot] = targetBucket;
 
-        const head = this._buckets[targetBucket];
-        this._prevInBucket[slot] = -1;
-        this._nextInBucket[slot] = head;
-        if (head !== -1) this._prevInBucket[head] = slot;
-        this._buckets[targetBucket] = slot;
+        if (this._ordering === 'fifo') {
+            const tail = this._bucketTails[targetBucket];
+            this._nextInBucket[slot] = -1;
+            this._prevInBucket[slot] = tail;
+            if (tail !== -1) this._nextInBucket[tail] = slot;
+            else this._buckets[targetBucket] = slot;
+            this._bucketTails[targetBucket] = slot;
+        } else {
+            const head = this._buckets[targetBucket];
+            this._prevInBucket[slot] = -1;
+            this._nextInBucket[slot] = head;
+            if (head !== -1) this._prevInBucket[head] = slot;
+            else this._bucketTails[targetBucket] = slot;
+            this._buckets[targetBucket] = slot;
+        }
     }
 
     private _unlinkFromBucket(slot: number): void {
-        const bucket = this._bucketOf[slot];
-        if (bucket === -1) return;
+        const encodedBucket = this._bucketOf[slot];
+        if (encodedBucket === -1) return;
 
         const prev = this._prevInBucket[slot];
         const next = this._nextInBucket[slot];
-        if (prev !== -1) this._nextInBucket[prev] = next;
-        else this._buckets[bucket] = next;
-        if (next !== -1) this._prevInBucket[next] = prev;
+
+        if (encodedBucket >= 0) {
+            if (prev !== -1) this._nextInBucket[prev] = next;
+            else this._buckets[encodedBucket] = next;
+            if (next !== -1) this._prevInBucket[next] = prev;
+            else this._bucketTails[encodedBucket] = prev;
+        } else {
+            const coarseBucket = -2 - encodedBucket;
+            if (prev !== -1) this._nextInBucket[prev] = next;
+            else this._coarseBuckets[coarseBucket] = next;
+            if (next !== -1) this._prevInBucket[next] = prev;
+            else this._coarseTails[coarseBucket] = prev;
+        }
 
         this._bucketOf[slot] = -1;
         this._prevInBucket[slot] = -1;

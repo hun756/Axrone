@@ -50,6 +50,7 @@ export type {
     TaskCallback,
     TaskCallbackId,
     TaskHandle,
+    TaskOrdering,
     TaskPriority,
     TaskSchedulerOptions,
     TaskSchedulerStats,

@@ -103,9 +103,9 @@ describe('TaskScheduler (Hierarchical Timing Wheel)', () => {
         expect(fired).toEqual(['critical']);
         expect(scheduler.getStats().deferredCount).toBe(2);
 
-        // Next frame executes deferred tasks within budget (LIFO intrusive bucket order)
+        // Next frame executes deferred tasks within budget (FIFO insertion order by default)
         scheduler.step(0);
-        expect(fired).toEqual(['critical', 'ai-2', 'ai-1']);
+        expect(fired).toEqual(['critical', 'ai-1', 'ai-2']);
         expect(scheduler.getStats().deferredCount).toBe(0);
     });
 });
