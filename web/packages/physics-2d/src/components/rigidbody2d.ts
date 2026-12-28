@@ -378,7 +378,7 @@ export class Rigidbody2D extends Component {
         if (this._bodyId || !this._transform) return;
 
         this._physicsWorld = this.getPhysicsWorld();
-        if (!this._physicsWorld) {
+        if (!this._physicsWorld || this._physicsWorld.isDisposed) {
             console.warn('PhysicsWorld2D not found');
             return;
         }
@@ -405,7 +405,9 @@ export class Rigidbody2D extends Component {
 
     private destroyPhysicsBody(): void {
         if (!this._bodyId || !this._physicsWorld) return;
-        (this._physicsWorld as any).getBodyManager().destroyBody(this._bodyId);
+        if (!this._physicsWorld.isDisposed) {
+            (this._physicsWorld as any).getBodyManager().destroyBody(this._bodyId);
+        }
         this._bodyId = null;
     }
 
@@ -491,13 +493,13 @@ export class Rigidbody2D extends Component {
         }
         // 1. Check bridge providers first (bridge-managed world)
         const bridgeWorld = resolveBridgePhysicsWorld2D();
-        if (bridgeWorld) {
+        if (bridgeWorld && !bridgeWorld.isDisposed) {
             this._physicsWorld = bridgeWorld;
             return this._physicsWorld;
         }
         // 2. Fall back to PhysicsWorld2DComponent singleton
         const worldComponent = PhysicsWorld2DComponent.instance;
-        if (worldComponent?.physicsWorld) {
+        if (worldComponent?.physicsWorld && !worldComponent.physicsWorld.isDisposed) {
             this._physicsWorld = worldComponent.physicsWorld;
             return this._physicsWorld;
         }
