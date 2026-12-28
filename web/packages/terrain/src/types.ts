@@ -1,7 +1,7 @@
 import { TerrainError, TerrainErrorCode } from './errors';
 
 /** Supported vertex-grid resolutions per terrain side (power-of-two + 1). */
-export const TERRAIN_RESOLUTIONS = [33, 65, 129, 257] as const;
+export const TERRAIN_RESOLUTIONS = [33, 65, 129, 257, 513] as const;
 
 export type TerrainResolution = (typeof TERRAIN_RESOLUTIONS)[number];
 
