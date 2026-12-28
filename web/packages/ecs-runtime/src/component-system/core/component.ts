@@ -498,10 +498,41 @@ export abstract class Component<
         return undefined;
     }
 
-    protected listen<T>(signal: Signal<T>, listener: SignalListener<T>): SignalUnsubscribe {
+    protected _abortController: AbortController | null = null;
+    protected _enabledSignalSubscriptions: Set<SignalUnsubscribe> | null = null;
+
+    /** Lazily allocated AbortSignal that aborts automatically when this component is destroyed. */
+    protected get lifecycleSignal(): AbortSignal {
+        if (!this._abortController) {
+            this._abortController = new AbortController();
+        }
+        return this._abortController.signal;
+    }
+
+    protected listen<T>(
+        signal: Signal<T>,
+        listener: SignalListener<T>,
+        options?: { readonly scope?: 'enabled' | 'destroy' }
+    ): SignalUnsubscribe {
         const unsubscribe = signal.subscribe(listener);
-        this._getEventSubscriptions().add(unsubscribe);
+        if (options?.scope === 'enabled') {
+            if (!this._enabledSignalSubscriptions) {
+                this._enabledSignalSubscriptions = new Set();
+            }
+            this._enabledSignalSubscriptions.add(unsubscribe);
+        } else {
+            this._getEventSubscriptions().add(unsubscribe);
+        }
         return unsubscribe;
+    }
+
+    private _clearEnabledSignalSubscriptions(): void {
+        const subs = this._enabledSignalSubscriptions;
+        if (!subs || subs.size === 0) return;
+        for (const unsub of subs) {
+            unsub();
+        }
+        subs.clear();
     }
 
     protected requireComponent<T extends Component>(componentType: ComponentType<T>): T {
@@ -723,8 +754,14 @@ export abstract class Component<
         try {
             if (this._enabled) {
                 this._enabled = false;
+                this._clearEnabledSignalSubscriptions();
                 await this._executeLifecycleMethod('onDisable');
             }
+
+            if (this._abortController && !this._abortController.signal.aborted) {
+                this._abortController.abort();
+            }
+            this._clearEnabledSignalSubscriptions();
 
             await this._executeLifecycleMethod('onDestroy');
 

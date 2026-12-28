@@ -57,8 +57,16 @@ class TestPlayer extends Component {
         return this.getComponentInParent(TestArmor);
     }
 
-    public autoListen<T>(signal: Signal<T>, fn: (v: T) => void): void {
-        this.listen(signal, fn);
+    public autoListen<T>(
+        signal: Signal<T>,
+        fn: (v: T) => void,
+        scope?: 'enabled' | 'destroy'
+    ): void {
+        this.listen(signal, fn, scope ? { scope } : undefined);
+    }
+
+    public getLifecycleSignal(): AbortSignal {
+        return this.lifecycleSignal;
     }
 }
 
@@ -134,6 +142,9 @@ describe('ECS Scripting v2 (Signal, decorators, hierarchy helpers)', () => {
         expect(player.findAllWeaponsInChildren(true)).toEqual([w1, w2]);
 
         const sig = new Signal<number>();
+        const abortSignal = player.getLifecycleSignal();
+        expect(abortSignal.aborted).toBe(false);
+
         let hits = 0;
         player.autoListen(sig, () => {
             hits += 1;
@@ -142,6 +153,7 @@ describe('ECS Scripting v2 (Signal, decorators, hierarchy helpers)', () => {
         expect(hits).toBe(1);
 
         await player._internalDestroy();
+        expect(abortSignal.aborted).toBe(true);
         sig.emit(2);
         expect(hits).toBe(1);
     });
