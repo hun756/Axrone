@@ -33,8 +33,33 @@ export interface CollisionContext3D {
     selfRigidbody: Rigidbody3D | null;
     otherRigidbody: Rigidbody3D | null;
     relativeVelocity: { x: number; y: number; z: number };
+    normal: { x: number; y: number; z: number };
+    contactPoint: { x: number; y: number; z: number };
     impulse: number;
     event: ICollisionEvent3D;
+}
+
+/**
+ * High-level, pooled trigger/sensor context that fires even when either entity
+ * has no Rigidbody3D attached. Zero heap allocations per event.
+ */
+export interface TriggerContext3D {
+    selfEntity: AnyEntity;
+    otherEntity: AnyEntity;
+    selfCollider: Collider3D | null;
+    otherCollider: Collider3D | null;
+    selfRigidbody: Rigidbody3D | null;
+    otherRigidbody: Rigidbody3D | null;
+    event: ISensorEvent3D;
+}
+
+/**
+ * Control object passed to `onPreSolve` handlers allowing scripts to suppress
+ * contact resolution dynamically (e.g. one-way platforms, dash phase-through).
+ */
+export interface ContactSolveControl3D {
+    readonly isIgnored: boolean;
+    ignore(): void;
 }
 
 /**
@@ -63,6 +88,10 @@ export interface IPhysicsCollisionHandler<
     onTriggerStay?(other: TRigidbody, event: TSensorEvent): void;
     /** Alias matching Collider.isTrigger naming convention. */
     onTriggerExit?(other: TRigidbody, event: TSensorEvent): void;
+    onTriggerContextEnter?(context: TriggerContext3D): void;
+    onTriggerContextStay?(context: TriggerContext3D): void;
+    onTriggerContextExit?(context: TriggerContext3D): void;
+    onPreSolve?(context: CollisionContext3D, solve: ContactSolveControl3D): void;
 }
 
 interface ContactPair {
@@ -109,8 +138,19 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
         selfRigidbody: null,
         otherRigidbody: null,
         relativeVelocity: { x: 0, y: 0, z: 0 },
+        normal: { x: 0, y: 0, z: 0 },
+        contactPoint: { x: 0, y: 0, z: 0 },
         impulse: 0,
         event: null as unknown as ICollisionEvent3D,
+    };
+    private readonly _pooledTriggerContext: TriggerContext3D = {
+        selfEntity: null as unknown as AnyEntity,
+        otherEntity: null as unknown as AnyEntity,
+        selfCollider: null,
+        otherCollider: null,
+        selfRigidbody: null,
+        otherRigidbody: null,
+        event: null as unknown as ISensorEvent3D,
     };
 
     private _disposed = false;
@@ -185,6 +225,76 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
         }
     }
 
+    private _preSolveIgnored = false;
+    private readonly _ignoredContactPairs = new Set<number>();
+
+    /** Returns true if a contact pair was suppressed by an `onPreSolve` handler. */
+    isContactIgnored(bodyIdA: BodyId3D, bodyIdB: BodyId3D): boolean {
+        return this._ignoredContactPairs.has(makePairKey(bodyIdA, bodyIdB));
+    }
+
+    onPreSolve(event: ICollisionEvent3D): void {
+        const bodyIdA = event.bodyIdA as BodyId3D;
+        const bodyIdB = event.bodyIdB as BodyId3D;
+        const entityA = this._resolveEntity(bodyIdA, event.shapeIdA as ShapeId3D);
+        const entityB = this._resolveEntity(bodyIdB, event.shapeIdB as ShapeId3D);
+        if (!entityA || !entityB) return;
+
+        const key = makePairKey(bodyIdA, bodyIdB);
+        const rbA = this._bodyIdToComponent.get(bodyIdA) ?? null;
+        const rbB = this._bodyIdToComponent.get(bodyIdB) ?? null;
+        const colA = this._shapeIdToCollider.get(event.shapeIdA as ShapeId3D) ?? null;
+        const colB = this._shapeIdToCollider.get(event.shapeIdB as ShapeId3D) ?? null;
+
+        this._preSolveIgnored = false;
+        this._dispatchPreSolve(entityA, entityB, rbA, rbB, colA, colB, event);
+        this._dispatchPreSolve(entityB, entityA, rbB, rbA, colB, colA, event);
+
+        if (this._preSolveIgnored) {
+            this._ignoredContactPairs.add(key);
+        } else {
+            this._ignoredContactPairs.delete(key);
+        }
+    }
+
+    private _dispatchPreSolve(
+        selfEntity: AnyEntity,
+        otherEntity: AnyEntity,
+        selfRb: Rigidbody3D | null,
+        otherRb: Rigidbody3D | null,
+        selfCollider: Collider3D | null,
+        otherCollider: Collider3D | null,
+        event: ICollisionEvent3D
+    ): void {
+        const ctx = this._pooledContext;
+        ctx.selfEntity = selfEntity;
+        ctx.otherEntity = otherEntity;
+        ctx.selfCollider = selfCollider;
+        ctx.otherCollider = otherCollider;
+        ctx.selfRigidbody = selfRb;
+        ctx.otherRigidbody = otherRb;
+        ctx.event = event;
+
+        const bridge = this;
+        const solve: ContactSolveControl3D = {
+            get isIgnored() {
+                return bridge._preSolveIgnored;
+            },
+            ignore: () => {
+                bridge._preSolveIgnored = true;
+            },
+        };
+
+        const components = selfEntity.getAllComponents();
+        for (let i = 0; i < components.length; i++) {
+            const component = components[i];
+            const handler = component as unknown as IPhysicsCollisionHandler;
+            if (typeof handler.onPreSolve === 'function') {
+                handler.onPreSolve.call(component, ctx, solve);
+            }
+        }
+    }
+
     onSensorEnter(event: ISensorEvent3D): void {
         const bodyIdA = event.sensorBodyId as BodyId3D;
         const bodyIdB = event.visitorBodyId as BodyId3D;
@@ -233,6 +343,7 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
         this._componentToEntity.clear();
         this._activeContactPairs.clear();
         this._activeTriggerPairs.clear();
+        this._ignoredContactPairs.clear();
         this._physicsWorld[Symbol.dispose]();
     }
 
@@ -355,8 +466,10 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
     ): void {
         const rbA = this._bodyIdToComponent.get(event.sensorBodyId as BodyId3D) ?? null;
         const rbB = this._bodyIdToComponent.get(event.visitorBodyId as BodyId3D) ?? null;
-        this._notifySensorEntityDirect(entityA, method, rbB, event);
-        this._notifySensorEntityDirect(entityB, method, rbA, event);
+        const colA = this._shapeIdToCollider.get(event.sensorShapeId as ShapeId3D) ?? null;
+        const colB = this._shapeIdToCollider.get(event.visitorShapeId as ShapeId3D) ?? null;
+        this._notifySensorEntityDirect(entityA, entityB, method, rbA, rbB, colA, colB, event);
+        this._notifySensorEntityDirect(entityB, entityA, method, rbB, rbA, colB, colA, event);
     }
 
     private _notifyEntityDirect(
@@ -385,13 +498,28 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
         ctx.relativeVelocity.y = (velB?.y ?? 0) - (velA?.y ?? 0);
         ctx.relativeVelocity.z = (velB?.z ?? 0) - (velA?.z ?? 0);
 
-        const points = event.manifold?.points;
+        const isBodyA = selfRb !== null && event.bodyIdA === selfRb.bodyId;
+        const manifold = event.manifold;
+        const points = manifold?.points;
         let totalImpulse = 0;
-        if (points) {
+        if (points && points.length > 0) {
             for (let i = 0; i < points.length; i++) {
                 totalImpulse += Math.abs(points[i].normalImpulse ?? 0);
             }
+            const firstPt = isBodyA ? points[0].localPointA : points[0].localPointB;
+            ctx.contactPoint.x = firstPt?.x ?? 0;
+            ctx.contactPoint.y = firstPt?.y ?? 0;
+            ctx.contactPoint.z = firstPt?.z ?? 0;
+        } else {
+            ctx.contactPoint.x = 0;
+            ctx.contactPoint.y = 0;
+            ctx.contactPoint.z = 0;
         }
+        const mNormal = manifold?.normal;
+        const nSign = isBodyA ? 1 : -1;
+        ctx.normal.x = (mNormal?.x ?? 0) * nSign;
+        ctx.normal.y = (mNormal?.y ?? 0) * nSign;
+        ctx.normal.z = (mNormal?.z ?? 0) * nSign;
         ctx.impulse = totalImpulse;
 
         const components = selfEntity.getAllComponents();
@@ -410,9 +538,13 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
     }
 
     private _notifySensorEntityDirect(
-        entity: AnyEntity,
+        selfEntity: AnyEntity,
+        otherEntity: AnyEntity,
         method: 'onSensorEnter' | 'onSensorStay' | 'onSensorExit',
+        selfRb: Rigidbody3D | null,
         otherRb: Rigidbody3D | null,
+        selfCollider: Collider3D | null,
+        otherCollider: Collider3D | null,
         event: ISensorEvent3D
     ): void {
         const triggerAlias =
@@ -421,8 +553,23 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
                 : method === 'onSensorStay'
                   ? 'onTriggerStay'
                   : 'onTriggerExit';
+        const contextMethod =
+            method === 'onSensorEnter'
+                ? 'onTriggerContextEnter'
+                : method === 'onSensorStay'
+                  ? 'onTriggerContextStay'
+                  : 'onTriggerContextExit';
 
-        const components = entity.getAllComponents();
+        const ctx = this._pooledTriggerContext;
+        ctx.selfEntity = selfEntity;
+        ctx.otherEntity = otherEntity;
+        ctx.selfCollider = selfCollider;
+        ctx.otherCollider = otherCollider;
+        ctx.selfRigidbody = selfRb;
+        ctx.otherRigidbody = otherRb;
+        ctx.event = event;
+
+        const components = selfEntity.getAllComponents();
         for (let i = 0; i < components.length; i++) {
             const component = components[i];
             const handler = component as unknown as IPhysicsCollisionHandler;
@@ -433,6 +580,10 @@ export class PhysicsBridge3D implements GameLoopSystem<SceneLoopState>, IContact
             const aliasFn = handler[triggerAlias];
             if (typeof aliasFn === 'function' && otherRb) {
                 aliasFn.call(component, otherRb, event);
+            }
+            const ctxFn = handler[contextMethod];
+            if (typeof ctxFn === 'function') {
+                ctxFn.call(component, ctx);
             }
         }
     }
