@@ -44,3 +44,20 @@ export type { AnimationFrameSchedulerOptions } from './scheduler';
 export { createAnimationFrameScheduler, isGameLoopScheduler } from './scheduler';
 
 export { createGameLoop, GameLoop, isGameLoopSnapshot, isGameLoopSystem } from './game-loop';
+
+export type {
+    ScheduleTaskOptions,
+    TaskCallback,
+    TaskCallbackId,
+    TaskHandle,
+    TaskPriority,
+    TaskSchedulerOptions,
+    TaskSchedulerStats,
+    TaskScopeId,
+} from './task-scheduler';
+
+export {
+    INVALID_TASK_HANDLE,
+    TaskPriorityLevel,
+    TaskScheduler,
+} from './task-scheduler';
