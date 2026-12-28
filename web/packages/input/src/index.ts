@@ -197,3 +197,15 @@ export {
     InputDriver,
     InputFrame,
 } from './input-map';
+
+export type {
+    DeviceInputSourceOptions,
+    DeviceInputSystemLike,
+} from './device-source';
+export { createDeviceInputSource } from './device-source';
+
+export type { ChordBindingDef, SequenceBindingDef } from './compound-actions';
+export { CompoundInputEvaluator } from './compound-actions';
+
+export type { InputDeviceFamily, InputPromptGlyph } from './prompt-resolver';
+export { resolveInputPrompt } from './prompt-resolver';
