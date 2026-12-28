@@ -59,6 +59,20 @@ public sealed class SceneGlDrawExecutor
 
     private readonly GLContext _context;
     private readonly SceneGlAssetCache _assets;
+    private readonly Dictionary<SceneGlShader, ShaderPassState> _shaderPassStates = new();
+    private int _passSerial;
+
+    private sealed class ShaderPassState
+    {
+        public int PassSerial = -1;
+        public bool FrameUniformsWritten;
+        public bool FogWritten;
+        public bool LightingWritten;
+        public int ModelLocation;
+        public int ReceiveLightingLocation;
+        public int BoundsCenterLocation;
+        public int BoundsSizeLocation;
+    }
 
     /// <summary>Creates a draw executor over a GPU asset cache.</summary>
     public SceneGlDrawExecutor(GLContext context, SceneGlAssetCache assets)
@@ -109,12 +123,22 @@ public sealed class SceneGlDrawExecutor
 
         BeginPass(camera, pass);
         ExtractLighting(lighting, out LightingValues lights);
+        int passSerial = unchecked(++_passSerial);
 
         Mat4 view = camera.ViewMatrix;
         Mat4 projection = camera.ProjectionMatrix;
         Mat4 viewProjection = camera.ViewProjectionMatrix;
         Vec3 cameraPosition = camera.Position;
         Vec2 renderTargetSize = new(Math.Max(1, camera.ViewportWidth), Math.Max(1, camera.ViewportHeight));
+        Vec3 mainLightDirection = ResolveMainLightDirection(lights.DirectionalDirection);
+        Vec3 mainLightColor = lights.DirectionalColor;
+
+        SceneGlShader? lastShader = null;
+        SceneGlMaterial? lastMaterial = null;
+        SceneMaterialPass? lastMaterialPass = null;
+        bool lastTransparent = false;
+        bool lastStateValid = false;
+        ShaderPassState? currentShaderState = null;
 
         int drawCalls = 0;
         for (int i = 0; i < items.Length; i++)
@@ -127,36 +151,84 @@ public sealed class SceneGlDrawExecutor
                 continue;
             }
 
-            SceneMaterialPass? matchedPass = ResolveMaterialPass(material.Definition.Passes, pass.Id);
+            SceneMaterialPass? matchedPass = ReferenceEquals(material, lastMaterial)
+                ? lastMaterialPass
+                : ResolveMaterialPass(material.Definition.Passes, pass.Id);
             if (!IsPassEnabled(matchedPass, material.Definition.Uniforms))
             {
                 continue;
             }
 
-            SceneGlShader shader = ResolvePassShader(matchedPass) ?? material.Shader;
-            shader.Bind();
+            SceneGlShader shader = ReferenceEquals(material, lastMaterial) && lastShader is not null
+                ? lastShader
+                : ResolvePassShader(matchedPass) ?? material.Shader;
+
+            if (!ReferenceEquals(shader, lastShader))
+            {
+                shader.Bind();
+                lastShader = shader;
+                currentShaderState = GetOrCreateShaderState(shader, passSerial);
+            }
+
+            ShaderPassState shaderState = currentShaderState!;
+            if (!shaderState.FrameUniformsWritten)
+            {
+                shader.SetMatrix4(ViewUniform, in view);
+                shader.SetMatrix4(ProjectionUniform, in projection);
+                shader.SetMatrix4(ViewProjectionUniform, in viewProjection);
+                shader.SetVec3(CameraPositionUniform, in cameraPosition);
+                shader.SetFloat(ElapsedUniform, elapsedSeconds);
+                shader.SetVec2(RenderTargetSizeUniform, in renderTargetSize);
+                shader.SetVec3(MainLightDirectionUniform, in mainLightDirection);
+                shader.SetVec3(MainLightColorUniform, in mainLightColor);
+                shader.SetFloat(OutputGammaUniform, outputGamma);
+                shader.SetInt(EditorPreviewUniform, editorPreview ? 1 : 0);
+                shaderState.FrameUniformsWritten = true;
+            }
+
+            if (!shaderState.LightingWritten)
+            {
+                ApplyLighting(shader, in lights);
+                shaderState.LightingWritten = true;
+            }
+
+            if (!shaderState.FogWritten)
+            {
+                ApplyFog(shader, in fog);
+                shaderState.FogWritten = true;
+            }
 
             Mat4 model = world.GetWorldMatrix3D(item.Entity);
-            shader.SetMatrix4(ModelUniform, in model);
-            shader.SetMatrix4(ViewUniform, in view);
-            shader.SetMatrix4(ProjectionUniform, in projection);
-            shader.SetMatrix4(ViewProjectionUniform, in viewProjection);
-            shader.SetVec3(CameraPositionUniform, in cameraPosition);
-            shader.SetFloat(ElapsedUniform, elapsedSeconds);
-            shader.SetBool(ReceiveLightingUniform, item.ReceiveLighting);
+            shader.SetMatrix4(shaderState.ModelLocation, in model);
+            shader.SetBool(shaderState.ReceiveLightingLocation, item.ReceiveLighting);
 
-            Aabb3D worldBounds = ResolveWorldBounds(in item, mesh.Bounds, in model);
-            ApplyExternalUniforms(shader, in renderTargetSize, in worldBounds, in lights);
+            if (shaderState.BoundsCenterLocation >= 0 || shaderState.BoundsSizeLocation >= 0)
+            {
+                Aabb3D worldBounds = ResolveWorldBounds(in item, mesh.Bounds, in model);
+                if (shaderState.BoundsCenterLocation >= 0)
+                {
+                    Vec3 boundsCenter = worldBounds.Center;
+                    shader.SetVec3(shaderState.BoundsCenterLocation, in boundsCenter);
+                }
+                if (shaderState.BoundsSizeLocation >= 0)
+                {
+                    Vec3 boundsSize = worldBounds.Size;
+                    shader.SetVec3(shaderState.BoundsSizeLocation, in boundsSize);
+                }
+            }
 
-            ApplySurface(shader, material.Surface);
-            SceneGlMaterialExtensionBinder.Bind(shader, material.Surface);
-            ApplyLighting(shader, in lights);
-            ApplyFog(shader, in fog);
-            shader.SetFloat(OutputGammaUniform, outputGamma);
-            shader.SetInt(EditorPreviewUniform, editorPreview ? 1 : 0);
-            ApplyCustomUniforms(shader, material.UniformEntries.Span);
-            BindTextures(_context, shader, material.TextureSlots.Span);
-            SceneGlAreaLightBinder.Bind(shader, areaLights is null ? default : areaLights.AreaLights);
+            if (!ReferenceEquals(material, lastMaterial))
+            {
+                ApplySurface(shader, material.Surface);
+                SceneGlMaterialExtensionBinder.Bind(shader, material.Surface);
+                ApplyCustomUniforms(shader, material.UniformEntries.Span);
+                BindTextures(_context, shader, material.TextureSlots.Span);
+            }
+
+            if (areaLights is not null && areaLights.AreaLights.Length > 0)
+            {
+                SceneGlAreaLightBinder.Bind(shader, areaLights.AreaLights);
+            }
             if (probeAtlas is not null && reflectionProbe is not null &&
                 reflectionProbe.TryGetSelectedProbe(out SceneReflectionProbeRenderItem probe))
             {
@@ -171,7 +243,15 @@ public sealed class SceneGlDrawExecutor
                 }
             }
 
-            ApplyState(_context, item.Transparent, material, pass);
+            if (!lastStateValid || !ReferenceEquals(material, lastMaterial) || lastTransparent != item.Transparent)
+            {
+                ApplyState(_context, item.Transparent, material, pass);
+                lastStateValid = true;
+                lastTransparent = item.Transparent;
+            }
+
+            lastMaterial = material;
+            lastMaterialPass = matchedPass;
 
             int triangles = mesh.Topology == GLConst.Triangles
                 ? (mesh.IndexCount > 0 ? mesh.IndexCount / 3 : mesh.VertexCount / 3)
@@ -185,6 +265,29 @@ public sealed class SceneGlDrawExecutor
         _context.State.BindVertexArray(0);
         _context.State.UseProgram(0);
         return drawCalls;
+    }
+
+    private ShaderPassState GetOrCreateShaderState(SceneGlShader shader, int passSerial)
+    {
+        if (!_shaderPassStates.TryGetValue(shader, out ShaderPassState? state))
+        {
+            state = new ShaderPassState
+            {
+                ModelLocation = shader.GetUniformLocation(ModelUniform),
+                ReceiveLightingLocation = shader.GetUniformLocation(ReceiveLightingUniform),
+                BoundsCenterLocation = shader.GetUniformLocation(ObjectBoundsCenterUniform),
+                BoundsSizeLocation = shader.GetUniformLocation(ObjectBoundsSizeUniform),
+            };
+            _shaderPassStates[shader] = state;
+        }
+        if (state.PassSerial != passSerial)
+        {
+            state.PassSerial = passSerial;
+            state.FrameUniformsWritten = false;
+            state.FogWritten = false;
+            state.LightingWritten = false;
+        }
+        return state;
     }
 
     private void BeginPass(SceneCameraFrame camera, SceneRenderPassDefinition pass)

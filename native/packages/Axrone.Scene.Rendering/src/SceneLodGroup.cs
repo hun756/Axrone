@@ -217,9 +217,21 @@ public sealed class SceneLodEvaluator
         ArgumentNullException.ThrowIfNull(camera);
 
         EnsureCapacity(world.Capacity);
+        SceneEntity[] trackedEntities = _entities;
+        int[] trackedLevels = _levels;
         foreach (SceneEntity entity in world.Entities)
         {
-            _ = Evaluate(world, camera, entity);
+            if (!world.TryGetData(entity, out SceneLodGroup group) || !group.Enabled || !group.IsValid)
+            {
+                continue;
+            }
+
+            Vec3 center = world.GetWorldPosition3D(entity) + TransformOffset(world, entity, group.LocalCenter);
+            int slot = entity.Slot;
+            int previous = trackedEntities[slot] == entity ? trackedLevels[slot] : -1;
+            int selected = Select(in group, camera, in center, previous);
+            trackedEntities[slot] = entity;
+            trackedLevels[slot] = selected;
         }
     }
 

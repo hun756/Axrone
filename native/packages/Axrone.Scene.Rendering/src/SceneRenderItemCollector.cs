@@ -59,6 +59,10 @@ public sealed class SceneRenderItemCollector
 
         CameraFrustum frustum = cameraFrame.Frustum;
         Vec3 cameraPosition = cameraFrame.Position;
+        bool needsSort = false;
+        int prevOrder = 0;
+        bool prevTransparent = false;
+        float prevDistance = 0f;
 
         foreach (SceneEntity entity in world.Entities)
         {
@@ -90,23 +94,44 @@ public sealed class SceneRenderItemCollector
                 hasLocalBounds = true;
             }
 
+            Vec3 worldPosition;
             if (hasLocalBounds)
             {
                 Mat4 worldMatrix = world.GetWorldMatrix3D(entity);
                 worldBounds = SceneBounds.TransformSphere(in worldMatrix, in localBounds);
                 hasWorldBounds = true;
+                if (cull && !frustum.IntersectsSphere(in worldBounds))
+                {
+                    CulledCount++;
+                    continue;
+                }
+                worldPosition = worldMatrix.Translation;
             }
-
-            if (cull && hasWorldBounds && !frustum.IntersectsSphere(in worldBounds))
+            else
             {
-                CulledCount++;
-                continue;
+                worldPosition = world.GetWorldPosition3D(entity);
             }
 
-            Vec3 worldPosition = world.GetWorldPosition3D(entity);
             float dx = worldPosition.X - cameraPosition.X;
             float dy = worldPosition.Y - cameraPosition.Y;
             float dz = worldPosition.Z - cameraPosition.Z;
+            float distanceSquared = (dx * dx) + (dy * dy) + (dz * dz);
+
+            if (_count > 0 && !needsSort)
+            {
+                if (renderer.RenderOrder < prevOrder ||
+                    (renderer.RenderOrder == prevOrder &&
+                     ((!renderer.Transparent && prevTransparent) ||
+                      (renderer.Transparent == prevTransparent &&
+                       ((renderer.Transparent && distanceSquared > prevDistance) ||
+                        (!renderer.Transparent && distanceSquared < prevDistance))))))
+                {
+                    needsSort = true;
+                }
+            }
+            prevOrder = renderer.RenderOrder;
+            prevTransparent = renderer.Transparent;
+            prevDistance = distanceSquared;
 
             if (_count == _items.Length)
             {
@@ -118,7 +143,7 @@ public sealed class SceneRenderItemCollector
             item.MeshId = renderer.MeshId;
             item.MaterialId = renderer.MaterialId;
             item.RenderOrder = renderer.RenderOrder;
-            item.DistanceSquared = (dx * dx) + (dy * dy) + (dz * dz);
+            item.DistanceSquared = distanceSquared;
             item.Transparent = renderer.Transparent;
             item.ReceiveLighting = renderer.ReceiveLighting;
             item.HasBounds = hasWorldBounds;
@@ -126,7 +151,10 @@ public sealed class SceneRenderItemCollector
             _count++;
         }
 
-        SortPlannedItems();
+        if (needsSort && _count > 1)
+        {
+            SortPlannedItems();
+        }
         return _count;
     }
 
