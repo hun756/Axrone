@@ -21,6 +21,22 @@ const NULL_NODE = -1;
  */
 const REBALANCE_INTERVAL = 256;
 
+type MutableVec2 = { x: number; y: number };
+const setAabbBounds = (
+    aabb: AABB2D,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+): void => {
+    const min = aabb.min as MutableVec2;
+    const max = aabb.max as MutableVec2;
+    min.x = minX;
+    min.y = minY;
+    max.x = maxX;
+    max.y = maxY;
+};
+
 export class DynamicAABBTree2D<TUserData = ShapeId> {
     private _nodes: TreeNode<TUserData>[];
     private _minX: Float64Array;
@@ -81,11 +97,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
         this._minY[proxyId] = minY;
         this._maxX[proxyId] = maxX;
         this._maxY[proxyId] = maxY;
-        const nodeAabb = this._nodes[proxyId].aabb;
-        nodeAabb.min.x = minX;
-        nodeAabb.min.y = minY;
-        nodeAabb.max.x = maxX;
-        nodeAabb.max.y = maxY;
+        setAabbBounds(this._nodes[proxyId].aabb, minX, minY, maxX, maxY);
         this._nodes[proxyId].userData = userData;
         this._nodes[proxyId].height = 0;
 
@@ -134,11 +146,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
         this._minY[proxyId] = minY;
         this._maxX[proxyId] = maxX;
         this._maxY[proxyId] = maxY;
-        const nodeAabb = this._nodes[proxyId].aabb;
-        nodeAabb.min.x = minX;
-        nodeAabb.min.y = minY;
-        nodeAabb.max.x = maxX;
-        nodeAabb.max.y = maxY;
+        setAabbBounds(this._nodes[proxyId].aabb, minX, minY, maxX, maxY);
 
         this._insertLeaf(proxyId);
         return true;
@@ -379,8 +387,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
         this._minY[internalId] = uMinY;
         this._maxX[internalId] = uMaxX;
         this._maxY[internalId] = uMaxY;
-        const ia = this._nodes[internalId].aabb;
-        ia.min.x = uMinX; ia.min.y = uMinY; ia.max.x = uMaxX; ia.max.y = uMaxY;
+        setAabbBounds(this._nodes[internalId].aabb, uMinX, uMinY, uMaxX, uMaxY);
 
         return internalId;
     }
@@ -531,8 +538,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
         cMinY[newParent] = npMinY;
         cMaxX[newParent] = npMaxX;
         cMaxY[newParent] = npMaxY;
-        const npAabb = curNodes[newParent].aabb;
-        npAabb.min.x = npMinX; npAabb.min.y = npMinY; npAabb.max.x = npMaxX; npAabb.max.y = npMaxY;
+        setAabbBounds(curNodes[newParent].aabb, npMinX, npMinY, npMaxX, npMaxY);
         curNodes[newParent].height = curNodes[sibling].height + 1;
 
         if (oldParent !== NULL_NODE) {
@@ -569,8 +575,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
             cMinY[walkIndex] = wMinY;
             cMaxX[walkIndex] = wMaxX;
             cMaxY[walkIndex] = wMaxY;
-            const wa = walkNode.aabb;
-            wa.min.x = wMinX; wa.min.y = wMinY; wa.max.x = wMaxX; wa.max.y = wMaxY;
+            setAabbBounds(walkNode.aabb, wMinX, wMinY, wMaxX, wMaxY);
 
             walkIndex = walkNode.parent;
         }
@@ -617,8 +622,7 @@ export class DynamicAABBTree2D<TUserData = ShapeId> {
                 minY[index] = wMinY;
                 maxX[index] = wMaxX;
                 maxY[index] = wMaxY;
-                const na = node.aabb;
-                na.min.x = wMinX; na.min.y = wMinY; na.max.x = wMaxX; na.max.y = wMaxY;
+                setAabbBounds(node.aabb, wMinX, wMinY, wMaxX, wMaxY);
                 node.height = 1 + Math.max(nodes[child1].height, nodes[child2].height);
 
                 index = node.parent;
