@@ -34,7 +34,7 @@ void main() {
         a_Affine.x * local.x + a_Affine.y * local.y + a_Translation.x,
         a_Affine.z * local.x + a_Affine.w * local.y + a_Translation.y
     );
-    v_UV = a_UvRect.xy + a_Corner * a_UvRect.zw;
+    v_UV = a_UvRect.xy + vec2(a_Corner.x, 1.0 - a_Corner.y) * a_UvRect.zw;
     v_Color = a_Color;
     gl_Position = u_ViewProjection * vec4(world, 0.0, 1.0);
 }
@@ -74,7 +74,7 @@ void main() {
         a_Affine.x * local.x + a_Affine.y * local.y + a_Translation.x,
         a_Affine.z * local.x + a_Affine.w * local.y + a_Translation.y
     );
-    v_UV = a_UvRect.xy + a_Corner * a_UvRect.zw;
+    v_UV = a_UvRect.xy + vec2(a_Corner.x, 1.0 - a_Corner.y) * a_UvRect.zw;
     v_Color = a_Color;
     v_WorldPos = world;
     gl_Position = u_ViewProjection * vec4(world, 0.0, 1.0);
@@ -235,7 +235,7 @@ void main() {
         a_Affine.x * local.x + a_Affine.y * local.y + a_Translation.x,
         a_Affine.z * local.x + a_Affine.w * local.y + a_Translation.y
     );
-    v_UV = a_UvRect.xy + a_Corner * a_UvRect.zw;
+    v_UV = a_UvRect.xy + vec2(a_Corner.x, 1.0 - a_Corner.y) * a_UvRect.zw;
     v_Color = a_Color;
     v_TextureSlot = int(a_TextureSlot + 0.5);
     gl_Position = u_ViewProjection * vec4(world, 0.0, 1.0);
