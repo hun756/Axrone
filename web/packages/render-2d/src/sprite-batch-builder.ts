@@ -234,6 +234,21 @@ const validateSubmission = (submission: Render2DSpriteSubmission): void => {
         }
     }
 
+    if (submission.tile) {
+        assertFinite('Sprite tile.tileSize.width', submission.tile.tileSize.width);
+        assertFinite('Sprite tile.tileSize.height', submission.tile.tileSize.height);
+        if (submission.tile.tileSize.width <= 0 || submission.tile.tileSize.height <= 0) {
+            throw new Render2DValidationError('Sprite tileSize must be greater than zero');
+        }
+    }
+
+    if (submission.fill) {
+        assertFinite('Sprite fill.amount', submission.fill.amount);
+        if (submission.fill.method !== 'horizontal' && submission.fill.method !== 'vertical') {
+            throw new Render2DValidationError('Sprite fill.method must be horizontal or vertical');
+        }
+    }
+
     if (submission.mask) {
         assertFinite('Sprite mask size.width', submission.mask.size.width);
         assertFinite('Sprite mask size.height', submission.mask.size.height);
@@ -264,6 +279,10 @@ const isRenderableSubmission = (submission: Render2DSpriteSubmission): boolean =
     }
 
     if (submission.size.width === 0 || submission.size.height === 0) {
+        return false;
+    }
+
+    if (submission.fill && submission.fill.amount <= 0) {
         return false;
     }
 
@@ -489,6 +508,14 @@ export class Render2DSpriteBatchBuilder {
     }
 
     private _measureQuadCount(submission: Render2DSpriteSubmission): number {
+        if (submission.tile) {
+            const tileW = submission.tile.tileSize.width;
+            const tileH = submission.tile.tileSize.height;
+            const cols = Math.max(1, Math.ceil(Math.abs(submission.size.width) / tileW));
+            const rows = Math.max(1, Math.ceil(Math.abs(submission.size.height) / tileH));
+            return cols * rows;
+        }
+
         if (!submission.slice) {
             return 1;
         }
@@ -523,6 +550,123 @@ export class Render2DSpriteBatchBuilder {
         const minY = -submission.anchor.y * submission.size.height;
         const maxX = minX + submission.size.width;
         const maxY = minY + submission.size.height;
+
+        if (submission.tile) {
+            const tileW = submission.tile.tileSize.width;
+            const tileH = submission.tile.tileSize.height;
+            const totalW = Math.abs(submission.size.width);
+            const totalH = Math.abs(submission.size.height);
+            const cols = Math.max(1, Math.ceil(totalW / tileW));
+            const rows = Math.max(1, Math.ceil(totalH / tileH));
+            const baseU0 = submission.uvRect.x;
+            const baseV0 = submission.uvRect.y;
+            const baseUW = submission.uvRect.width;
+            const baseVH = submission.uvRect.height;
+
+            let written = 0;
+            for (let row = 0; row < rows; row += 1) {
+                const startY = row * tileH;
+                const extentY = Math.min(tileH, totalH - startY);
+                if (extentY <= MIN_QUAD_EXTENT) continue;
+                const fracY = extentY / tileH;
+                const localMinY = minY + startY;
+                const localMaxY = localMinY + extentY;
+
+                let v0 = baseV0;
+                let v1 = baseV0 + baseVH * fracY;
+                if (submission.flipY) {
+                    v0 = baseV0 + baseVH;
+                    v1 = baseV0 + baseVH * (1 - fracY);
+                }
+
+                for (let col = 0; col < cols; col += 1) {
+                    const startX = col * tileW;
+                    const extentX = Math.min(tileW, totalW - startX);
+                    if (extentX <= MIN_QUAD_EXTENT) continue;
+                    const fracX = extentX / tileW;
+                    const localMinX = minX + startX;
+                    const localMaxX = localMinX + extentX;
+
+                    let u0 = baseU0;
+                    let u1 = baseU0 + baseUW * fracX;
+                    if (submission.flipX) {
+                        u0 = baseU0 + baseUW;
+                        u1 = baseU0 + baseUW * (1 - fracX);
+                    }
+
+                    this._writeTransformedQuad(
+                        submission,
+                        quadIndex + written,
+                        indexTarget,
+                        localMinX,
+                        localMinY,
+                        localMaxX,
+                        localMaxY,
+                        u0,
+                        v0,
+                        u1,
+                        v1,
+                        color
+                    );
+                    written += 1;
+                }
+            }
+            return written;
+        }
+
+        if (submission.fill) {
+            const amount = Math.max(0, Math.min(1, submission.fill.amount));
+            const fromEnd = submission.fill.origin === 1;
+            let qMinX = minX;
+            let qMaxX = maxX;
+            let qMinY = minY;
+            let qMaxY = maxY;
+            let u0 = submission.uvRect.x;
+            let v0 = submission.uvRect.y;
+            let u1 = submission.uvRect.x + submission.uvRect.width;
+            let v1 = submission.uvRect.y + submission.uvRect.height;
+
+            if (submission.flipX) {
+                [u0, u1] = [u1, u0];
+            }
+            if (submission.flipY) {
+                [v0, v1] = [v1, v0];
+            }
+
+            if (submission.fill.method === 'horizontal') {
+                if (fromEnd) {
+                    qMinX = maxX - submission.size.width * amount;
+                    u0 = u1 - (u1 - u0) * amount;
+                } else {
+                    qMaxX = minX + submission.size.width * amount;
+                    u1 = u0 + (u1 - u0) * amount;
+                }
+            } else {
+                if (fromEnd) {
+                    qMinY = maxY - submission.size.height * amount;
+                    v0 = v1 - (v1 - v0) * amount;
+                } else {
+                    qMaxY = minY + submission.size.height * amount;
+                    v1 = v0 + (v1 - v0) * amount;
+                }
+            }
+
+            this._writeTransformedQuad(
+                submission,
+                quadIndex,
+                indexTarget,
+                qMinX,
+                qMinY,
+                qMaxX,
+                qMaxY,
+                u0,
+                v0,
+                u1,
+                v1,
+                color
+            );
+            return 1;
+        }
 
         if (!submission.slice) {
             let u0 = submission.uvRect.x;
