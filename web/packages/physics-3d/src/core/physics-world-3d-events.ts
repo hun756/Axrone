@@ -39,15 +39,17 @@ export class PhysicsWorld3DEvents {
                     };
                     listener.onSensorEnter?.(event);
                 } else {
+                    const manifold = this._host.toContactManifold(m);
                     const event: ICollisionEvent3D = {
                         type: CollisionEventType.Begin,
                         bodyIdA: m.bodyIdA,
                         bodyIdB: m.bodyIdB,
                         shapeIdA: m.shapeIdA,
                         shapeIdB: m.shapeIdB,
-                        manifold: this._host.toContactManifold(m),
+                        manifold,
                         timestamp: now,
                     };
+                    listener.onPreSolve?.(event, manifold);
                     listener.onCollisionBegin?.(event);
                 }
             }
@@ -99,6 +101,7 @@ export class PhysicsWorld3DEvents {
                             timestamp: now,
                         };
                     }
+                    listener.onPreSolve?.(this._stayCollisionEvent, manifold);
                     listener.onCollisionStay?.(this._stayCollisionEvent);
                 }
             }
