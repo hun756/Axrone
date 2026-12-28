@@ -5,6 +5,7 @@ import {
     buildTerrainMesh,
     createTerrainFoliageCardMesh,
     createTerrainFoliageDensityBuffer,
+    createTerrainHeightfieldSource,
     createTerrainSplatBuffer,
     decodeTerrainFoliageDensity,
     decodeTerrainHeights,
@@ -14,9 +15,11 @@ import {
     isTerrainHeightDataPayload,
     isTerrainSplatDataPayload,
     scatterTerrainFoliage,
+    type TerrainDataDocument,
     type TerrainDescriptor,
     type TerrainFoliageInstance,
     type TerrainFoliageSourceMesh,
+    type TerrainHeightfieldSource,
     type TerrainMeshData,
     type TerrainResolution,
     type TerrainSplatResolution,
@@ -118,6 +121,22 @@ export interface ResolveTerrainHeightmapOptions {
         assetPath: string,
         resolution: TerrainResolution
     ) => TerrainHeightmap | null;
+    /**
+     * Optional synchronous provider for external `TerrainData` asset documents
+     * referenced by `terrain.terrainAsset`.
+     */
+    readonly resolveTerrainDataAsset?: (
+        assetPath: string
+    ) => TerrainDataDocument | null;
+    /**
+     * Optional hook notified whenever a terrain entity's heightfield collider
+     * source should be created, updated, or removed (`source === null`).
+     */
+    readonly onHeightfieldChanged?: (
+        entityId: string,
+        entity: Entity,
+        source: TerrainHeightfieldSource | null
+    ) => void;
     readonly onWarning?: (message: string) => void;
 }
 
@@ -301,6 +320,22 @@ export interface SceneTerrainRuntimeHost {
         resolution: TerrainResolution
     ) => TerrainHeightmap | null;
     /**
+     * Optional synchronous provider for external `TerrainData` asset documents
+     * referenced by `terrain.terrainAsset`.
+     */
+    readonly resolveTerrainDataAsset?: (
+        assetPath: string
+    ) => TerrainDataDocument | null;
+    /**
+     * Optional hook notified whenever a terrain entity's heightfield collider
+     * source should be created, updated, or removed (`source === null`).
+     */
+    readonly onHeightfieldChanged?: (
+        entityId: string,
+        entity: Entity,
+        source: TerrainHeightfieldSource | null
+    ) => void;
+    /**
      * Optional synchronous provider for real layer albedo textures (preloaded
      * `data` / `color` / `checker` sources). Returning null keeps the
      * deterministic placeholder colour for that layer.
@@ -320,6 +355,7 @@ export interface SceneTerrainRuntimeStats {
     readonly materialsResolved: number;
     readonly foliageRebuilds: number;
     readonly foliageEntities: number;
+    readonly collidersSynced: number;
 }
 
 export interface SceneTerrainRuntimeLike {
@@ -363,10 +399,14 @@ interface TerrainEntityState {
     readonly entityId: string;
     geometryKey: string;
     materialKey: string;
+    colliderKey: string;
+    appliedTerrainAsset: string;
+    lastHeightmap: TerrainHeightmap | null;
     meshId: string;
     materialId: string | null;
     rendersSurface: boolean;
     createdRenderer: boolean;
+    hasCollider: boolean;
     foliageEntities: Entity[];
 }
 
@@ -381,6 +421,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
         materialsResolved: 0,
         foliageRebuilds: 0,
         foliageEntities: 0,
+        collidersSynced: 0,
     });
 
     constructor(private readonly _host: SceneTerrainRuntimeHost) {}
@@ -397,6 +438,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
         let materialsResolved = 0;
         let foliageRebuilds = 0;
         let foliageEntities = 0;
+        let collidersSynced = 0;
 
         for (const entity of entities) {
             if (entity.isDestroyed) {
@@ -419,12 +461,30 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                             child.active = false;
                         }
                     }
+                    if (state.hasCollider) {
+                        this._releaseHeightfieldCollider(state);
+                        collidersSynced += 1;
+                    }
                     foliageEntities += state.foliageEntities.length;
                 }
                 continue;
             }
 
             try {
+                if (
+                    terrain.terrainAsset &&
+                    this._host.resolveTerrainDataAsset &&
+                    (!state || state.appliedTerrainAsset !== terrain.terrainAsset)
+                ) {
+                    const terrainData = this._host.resolveTerrainDataAsset(terrain.terrainAsset);
+                    if (terrainData) {
+                        terrain.applyTerrainData(terrainData);
+                        if (state) {
+                            state.appliedTerrainAsset = terrain.terrainAsset;
+                        }
+                    }
+                }
+
                 const assetHeightmap = this._resolveHeightmapAsset(terrain);
                 const pending =
                     terrain.source === 'heightmap' &&
@@ -470,15 +530,20 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                             entityId,
                             geometryKey,
                             materialKey: '',
+                            colliderKey: '',
+                            appliedTerrainAsset: terrain.terrainAsset,
+                            lastHeightmap: null,
                             meshId,
                             materialId: null,
                             rendersSurface: false,
                             createdRenderer: false,
+                            hasCollider: false,
                             foliageEntities: [],
                         };
                         this._states.set(entityId, state);
                     }
                     state.meshId = meshId;
+                    state.lastHeightmap = heightmap;
 
                     // Foliage derives from the same heightmap + density data;
                     // rebuild only when the geometry/foliage inputs changed.
@@ -501,6 +566,10 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                     this._syncFoliageActivity(entity, state);
                 }
 
+                if (this._syncHeightfieldCollider(state, terrain)) {
+                    collidersSynced += 1;
+                }
+
                 if (state) {
                     foliageEntities += state.foliageEntities.length;
                 }
@@ -518,6 +587,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                 continue;
             }
             this._destroyFoliageEntities(state);
+            this._releaseHeightfieldCollider(state);
             this._detachSurfaceRenderer(state);
             this._states.delete(entityId);
         }
@@ -528,6 +598,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
             materialsResolved,
             foliageRebuilds,
             foliageEntities,
+            collidersSynced,
         });
         return this._lastStats;
     }
@@ -536,6 +607,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
     dispose(): void {
         for (const [, state] of this._states) {
             this._destroyFoliageEntities(state);
+            this._releaseHeightfieldCollider(state);
             this._detachSurfaceRenderer(state);
         }
         this._states.clear();
@@ -673,6 +745,42 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
         if (renderer && renderer.meshId === state.meshId) {
             state.entity.removeComponent(MeshRenderer);
         }
+    }
+
+    private _syncHeightfieldCollider(state: TerrainEntityState, terrain: Terrain): boolean {
+        if (!this._host.onHeightfieldChanged) {
+            return false;
+        }
+
+        const nextKey = terrain.generateCollider ? state.geometryKey : 'disabled';
+        if (state.colliderKey === nextKey && state.hasCollider === terrain.generateCollider) {
+            return false;
+        }
+
+        if (!terrain.generateCollider) {
+            this._releaseHeightfieldCollider(state);
+            state.colliderKey = nextKey;
+            return true;
+        }
+
+        if (!state.lastHeightmap) {
+            return false;
+        }
+
+        const source = createTerrainHeightfieldSource(state.lastHeightmap, terrain.descriptor);
+        this._host.onHeightfieldChanged(state.entityId, state.entity, source);
+        state.colliderKey = nextKey;
+        state.hasCollider = true;
+        return true;
+    }
+
+    private _releaseHeightfieldCollider(state: TerrainEntityState): void {
+        if (!this._host.onHeightfieldChanged || !state.hasCollider) {
+            return;
+        }
+        this._host.onHeightfieldChanged(state.entityId, state.entity, null);
+        state.hasCollider = false;
+        state.colliderKey = 'disabled';
     }
 
     private _destroyFoliageEntities(state: TerrainEntityState): void {

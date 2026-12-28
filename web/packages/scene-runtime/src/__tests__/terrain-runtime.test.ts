@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Entity, Transform, World } from '@axrone/ecs-runtime';
 import {
+    createTerrainDataDocument,
     encodeTerrainFoliageDensity,
     encodeTerrainHeights,
     TerrainHeightmap,
     buildTerrainMesh,
+    type TerrainHeightfieldSource,
 } from '@axrone/terrain';
 import { MeshRenderer } from '../components/mesh-renderer';
 import { Terrain } from '../components/terrain';
@@ -96,6 +98,7 @@ describe('SceneTerrainRuntime', () => {
             materialsResolved: 1,
             foliageRebuilds: 0,
             foliageEntities: 0,
+            collidersSynced: 0,
         });
         expect(harness.warnings).toEqual([]);
 
@@ -158,6 +161,7 @@ describe('SceneTerrainRuntime', () => {
             materialsResolved: 0,
             foliageRebuilds: 0,
             foliageEntities: 0,
+            collidersSynced: 0,
         });
         expect(harness.meshes.get(meshId)).toBe(firstMesh);
 
@@ -327,5 +331,66 @@ describe('SceneTerrainRuntime', () => {
             expect(vertices[index * 8 + 6]).toBeCloseTo(expected.uvs[index * 2]!);
             expect(vertices[index * 8 + 7]).toBeCloseTo(expected.uvs[index * 2 + 1]!);
         }
+    });
+
+    it('hydrates from external TerrainData assets and syncs heightfield collider lifecycle', () => {
+        const world = new World({ Transform, Terrain, MeshRenderer } as any);
+        const terrainData = createTerrainDataDocument({
+            source: 'flat',
+            width: 64,
+            length: 48,
+            maxHeight: 12,
+            resolution: 33,
+        });
+        const colliderEvents: Array<TerrainHeightfieldSource | null> = [];
+        const runtime = new SceneTerrainRuntime({
+            getEntitys: () => world.getAllEntities() as readonly Entity[],
+            createEntity: (name) => new Entity(world, { name }),
+            hasShader: () => true,
+            registerShader: () => {},
+            hasMaterial: () => true,
+            createMaterial: () => {},
+            hasMesh: () => true,
+            registerMesh: () => {},
+            registerTexture: () => {},
+            resolveTerrainDataAsset: (path) =>
+                path === 'Terrains/main.terrain.json' ? terrainData : null,
+            onHeightfieldChanged: (_entityId, _entity, source) => {
+                colliderEvents.push(source);
+            },
+        });
+
+        const entity = new Entity(world, { name: 'asset-terrain' });
+        const terrain = entity.addComponent(Terrain, {
+            terrainAsset: 'Terrains/main.terrain.json',
+            generateCollider: true,
+        });
+
+        const first = runtime.sync();
+        expect(first.collidersSynced).toBe(1);
+        expect(terrain.width).toBe(64);
+        expect(terrain.length).toBe(48);
+        expect(terrain.maxHeight).toBe(12);
+        expect(terrain.resolution).toBe(33);
+        expect(colliderEvents).toHaveLength(1);
+        expect(colliderEvents[0]).not.toBeNull();
+        expect(colliderEvents[0]!.width).toBe(33);
+
+        // Second sync without changes should not churn collider
+        const second = runtime.sync();
+        expect(second.collidersSynced).toBe(0);
+
+        // Disabling generateCollider releases collider
+        terrain.generateCollider = false;
+        const disabled = runtime.sync();
+        expect(disabled.collidersSynced).toBe(1);
+        expect(colliderEvents[colliderEvents.length - 1]).toBeNull();
+
+        // Re-enabling and disposing releases collider cleanly
+        terrain.generateCollider = true;
+        runtime.sync();
+        expect(colliderEvents[colliderEvents.length - 1]).not.toBeNull();
+        runtime.dispose();
+        expect(colliderEvents[colliderEvents.length - 1]).toBeNull();
     });
 });

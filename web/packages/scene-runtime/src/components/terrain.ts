@@ -7,6 +7,7 @@ import {
     isTerrainResolution,
     isTerrainSplatResolution,
     type ResolvedTerrainNoiseOptions,
+    type TerrainDataDocument,
     type TerrainDescriptor,
     type TerrainFoliageLayer,
     type TerrainLayer,
@@ -17,6 +18,8 @@ import {
 } from '@axrone/terrain';
 
 export interface TerrainConfig {
+    /** Optional project-relative TerrainData asset path (e.g. `Terrains/main.terrain.json`). */
+    readonly terrainAsset?: string;
     readonly source?: TerrainSourceKind;
     readonly heightmapAsset?: string;
     readonly heightData?: string;
@@ -253,6 +256,7 @@ const areEqualStringLists = (left: readonly string[], right: readonly string[]):
     trackInstances: false,
 })
 export class Terrain extends Component {
+    private _terrainAsset: string;
     private _source: TerrainSourceKind;
     private _heightmapAsset: string;
     private _heightData: string;
@@ -274,6 +278,7 @@ export class Terrain extends Component {
 
     constructor(config: TerrainConfig = {}) {
         super();
+        this._terrainAsset = typeof config.terrainAsset === 'string' ? config.terrainAsset : '';
         this._source = normalizeSource(config.source, 'noise');
         this._heightmapAsset = typeof config.heightmapAsset === 'string' ? config.heightmapAsset : '';
         this._heightData = typeof config.heightData === 'string' ? config.heightData : '';
@@ -301,6 +306,38 @@ export class Terrain extends Component {
     /** Monotonic counter bumped whenever terrain geometry inputs change. */
     get dataVersion(): number {
         return this._dataVersion;
+    }
+
+    get terrainAsset(): string {
+        return this._terrainAsset;
+    }
+
+    set terrainAsset(value: string) {
+        const normalized = typeof value === 'string' ? value : '';
+        if (normalized === this._terrainAsset) {
+            return;
+        }
+
+        this._terrainAsset = normalized;
+        this._dataVersion += 1;
+    }
+
+    /** Hydrates runtime terrain state from a parsed {@link TerrainDataDocument}. */
+    applyTerrainData(document: TerrainDataDocument): void {
+        this.source = document.source;
+        this.heightmapAsset = document.heightmapAsset;
+        this.heightData = document.heightData;
+        this.width = document.descriptor.width;
+        this.length = document.descriptor.length;
+        this.maxHeight = document.descriptor.maxHeight;
+        this.resolution = document.descriptor.resolution;
+        this.noise = document.noise;
+        this.layers = document.layers;
+        this.splatResolution = document.splatResolution;
+        this.splatData = document.splatData;
+        this.foliageLayers = document.foliageLayers;
+        this.foliageData = document.foliageData;
+        this.foliageSeed = document.foliageSeed;
     }
 
     get source(): TerrainSourceKind {
@@ -539,6 +576,7 @@ export class Terrain extends Component {
 
     override serialize(): Record<string, unknown> {
         return {
+            terrainAsset: this._terrainAsset,
             source: this._source,
             heightmapAsset: this._heightmapAsset,
             heightData: this._heightData,
@@ -560,6 +598,9 @@ export class Terrain extends Component {
     }
 
     override deserialize(data: Record<string, any>): void {
+        if (typeof data.terrainAsset === 'string') {
+            this.terrainAsset = data.terrainAsset;
+        }
         if (typeof data.source === 'string') {
             this.source = data.source as TerrainSourceKind;
         }
