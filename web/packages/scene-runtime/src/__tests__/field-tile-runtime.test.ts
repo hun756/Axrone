@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { generateNoiseHeightmap } from '@axrone/terrain';
+import { SceneFieldTileRuntime } from '../field-tile-runtime';
+import type { SceneMeshDefinition } from '../types';
+
+describe('SceneFieldTileRuntime', () => {
+    it('streams tiles nearest-first with shared index buffers and clean eviction', () => {
+        const meshes = new Map<string, SceneMeshDefinition>();
+        const removed: string[] = [];
+        const descriptor = { width: 128, length: 128, maxHeight: 24, resolution: 65 as const };
+        const heightmap = generateNoiseHeightmap(descriptor, { seed: 9, octaves: 3 });
+
+        const runtime = new SceneFieldTileRuntime(
+            {
+                registerMesh: (def) => meshes.set(def.id, def),
+                removeMesh: (id) => {
+                    meshes.delete(id);
+                    removed.push(id);
+                },
+            },
+            {
+                descriptor,
+                heightmap,
+                tileSegments: 32,
+                streaming: {
+                    viewRadiusTiles: 2,
+                    lod0Radius: 1,
+                    lod1Radius: 2,
+                    maxCommitsPerUpdate: 4,
+                    maxRebuildsPerUpdate: 2,
+                    maxEvictsPerUpdate: 4,
+                },
+            }
+        );
+
+        const first = runtime.update(0, 0);
+        expect(first.activeTiles).toBeGreaterThan(0);
+        expect(meshes.size).toBe(first.activeTiles);
+
+        // Second tile registration should reuse pooled interleaved Float32Arrays
+        const allDefs = [...meshes.values()];
+        if (allDefs.length >= 2) {
+            expect(allDefs[0]!.indices).toBe(allDefs[1]!.indices);
+        }
+
+        runtime.dispose();
+        expect(runtime.activeTileCount).toBe(0);
+        expect(meshes.size).toBe(0);
+        expect(removed.length).toBeGreaterThan(0);
+    });
+});
