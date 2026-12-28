@@ -126,6 +126,36 @@ public sealed class SceneGlShader : IDisposable
     public void SetMatrix4(string name, in Mat4 value) =>
         Uniforms.SetMatrix4(GetUniformLocation(name), in value);
 
+    /// <summary>Sets a float uniform using a pre-resolved location.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetFloat(int location, float value) =>
+        Uniforms.SetFloat(location, value);
+
+    /// <summary>Sets an integer uniform using a pre-resolved location.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetInt(int location, int value) =>
+        Uniforms.SetInt(location, value);
+
+    /// <summary>Sets a boolean uniform using a pre-resolved location.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetBool(int location, bool value) =>
+        Uniforms.SetInt(location, value ? 1 : 0);
+
+    /// <summary>Sets a three-component uniform using a pre-resolved location.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetVec3(int location, in Vec3 value)
+    {
+        if (location >= 0)
+        {
+            _context.GL.Uniform3(location, value.X, value.Y, value.Z);
+        }
+    }
+
+    /// <summary>Sets a matrix uniform using a pre-resolved location.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetMatrix4(int location, in Mat4 value) =>
+        Uniforms.SetMatrix4(location, in value);
+
     /// <inheritdoc/>
     public void Dispose() => Program.Dispose();
 }

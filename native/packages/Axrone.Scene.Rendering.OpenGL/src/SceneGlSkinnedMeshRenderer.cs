@@ -118,6 +118,21 @@ public sealed class SceneGlSkinnedMeshRenderer : IDisposable
     /// <summary>Custom uniforms bound by the last submitted material.</summary>
     public int LastCustomUniformCount { get; private set; }
 
+    private readonly Dictionary<SceneGlShader, SkinnedShaderState> _shaderPassStates = new();
+    private int _passSerial;
+
+    private sealed class SkinnedShaderState
+    {
+        public int PassSerial = -1;
+        public bool FrameUniformsWritten;
+        public bool LightingWritten;
+        public bool FogWritten;
+        public int ModelLocation;
+        public int ReceiveLightingLocation;
+        public int BoneTextureLocation;
+        public int BoneCountLocation;
+    }
+
     /// <summary>Whether the last render call bound a resolved lighting selection.</summary>
     public bool LastLightingBound { get; private set; }
 
@@ -155,11 +170,18 @@ public sealed class SceneGlSkinnedMeshRenderer : IDisposable
 
         _context.State.SetViewport(0, 0, camera.ViewportWidth, camera.ViewportHeight);
         SceneGlDrawExecutor.ExtractLighting(lighting, out SceneGlDrawExecutor.LightingValues lights);
+        int passSerial = unchecked(++_passSerial);
 
         Mat4 view = camera.ViewMatrix;
         Mat4 projection = camera.ProjectionMatrix;
         Mat4 viewProjection = camera.ViewProjectionMatrix;
         Vec3 cameraPosition = camera.Position;
+
+        SceneGlShader? lastShader = null;
+        SceneGlMaterial? lastMaterial = null;
+        bool lastTransparent = false;
+        bool lastStateValid = false;
+        SkinnedShaderState? currentShaderState = null;
 
         for (int i = 0; i < items.Length; i++)
         {
@@ -232,26 +254,54 @@ public sealed class SceneGlSkinnedMeshRenderer : IDisposable
                 palette.Length * SkinningShaderInjector.BoneTexelsPerBone,
                 1);
 
-            shader.Bind();
+            if (!ReferenceEquals(shader, lastShader))
+            {
+                shader.Bind();
+                lastShader = shader;
+                currentShaderState = GetOrCreateShaderState(shader, passSerial);
+            }
+
+            SkinnedShaderState shaderState = currentShaderState!;
+            if (!shaderState.FrameUniformsWritten)
+            {
+                shader.SetMatrix4(SceneGlDrawExecutor.ViewUniform, in view);
+                shader.SetMatrix4(SceneGlDrawExecutor.ProjectionUniform, in projection);
+                shader.SetMatrix4(SceneGlDrawExecutor.ViewProjectionUniform, in viewProjection);
+                shader.SetVec3(SceneGlDrawExecutor.CameraPositionUniform, in cameraPosition);
+                shader.SetFloat(SceneGlDrawExecutor.ElapsedUniform, elapsedSeconds);
+                shader.SetFloat("u_OutputGamma", outputGamma);
+                shader.SetInt("u_EditorPreview", editorPreview ? 1 : 0);
+                shaderState.FrameUniformsWritten = true;
+            }
+
+            if (!shaderState.LightingWritten)
+            {
+                SceneGlDrawExecutor.ApplyLighting(shader, in lights);
+                shaderState.LightingWritten = true;
+            }
+
+            if (!shaderState.FogWritten)
+            {
+                SceneGlDrawExecutor.ApplyFog(shader, in fog);
+                shaderState.FogWritten = true;
+            }
 
             Mat4 model = world.GetWorldMatrix3D(item.Entity);
-            shader.SetMatrix4(SceneGlDrawExecutor.ModelUniform, in model);
-            shader.SetMatrix4(SceneGlDrawExecutor.ViewUniform, in view);
-            shader.SetMatrix4(SceneGlDrawExecutor.ProjectionUniform, in projection);
-            shader.SetMatrix4(SceneGlDrawExecutor.ViewProjectionUniform, in viewProjection);
-            shader.SetVec3(SceneGlDrawExecutor.CameraPositionUniform, in cameraPosition);
-            shader.SetFloat(SceneGlDrawExecutor.ElapsedUniform, elapsedSeconds);
-            shader.SetBool(SceneGlDrawExecutor.ReceiveLightingUniform, item.ReceiveLighting);
+            shader.SetMatrix4(shaderState.ModelLocation, in model);
+            shader.SetBool(shaderState.ReceiveLightingLocation, item.ReceiveLighting);
 
-            SceneGlDrawExecutor.ApplySurface(shader, material.Surface);
-            SceneGlMaterialExtensionBinder.Bind(shader, material.Surface);
-            SceneGlDrawExecutor.ApplyLighting(shader, in lights);
-            SceneGlDrawExecutor.ApplyFog(shader, in fog);
-            shader.SetFloat("u_OutputGamma", outputGamma);
-            shader.SetInt("u_EditorPreview", editorPreview ? 1 : 0);
-            SceneGlDrawExecutor.ApplyCustomUniforms(shader, material.UniformEntries.Span);
-            SceneGlDrawExecutor.BindTextures(_context, shader, material.TextureSlots.Span);
-            SceneGlAreaLightBinder.Bind(shader, areaLights is null ? default : areaLights.AreaLights);
+            if (!ReferenceEquals(material, lastMaterial))
+            {
+                SceneGlDrawExecutor.ApplySurface(shader, material.Surface);
+                SceneGlMaterialExtensionBinder.Bind(shader, material.Surface);
+                SceneGlDrawExecutor.ApplyCustomUniforms(shader, material.UniformEntries.Span);
+                SceneGlDrawExecutor.BindTextures(_context, shader, material.TextureSlots.Span);
+            }
+
+            if (areaLights is not null && areaLights.AreaLights.Length > 0)
+            {
+                SceneGlAreaLightBinder.Bind(shader, areaLights.AreaLights);
+            }
             if (probeAtlas is not null && reflectionProbe is not null &&
                 reflectionProbe.TryGetSelectedProbe(out SceneReflectionProbeRenderItem probe))
             {
@@ -268,10 +318,17 @@ public sealed class SceneGlSkinnedMeshRenderer : IDisposable
 
             _context.State.BindTexture2D((uint)_boneTextureUnit, _boneTexture.Id);
             _context.State.BindSampler((uint)_boneTextureUnit, 0);
-            shader.SetInt(SkinningShaderInjector.BoneTextureUniform, _boneTextureUnit);
-            shader.SetInt(SkinningShaderInjector.BoneCountUniform, palette.Length);
+            shader.SetInt(shaderState.BoneTextureLocation, _boneTextureUnit);
+            shader.SetInt(shaderState.BoneCountLocation, palette.Length);
 
-            SceneGlDrawExecutor.ApplyState(_context, item.Transparent, material, pass);
+            if (!lastStateValid || !ReferenceEquals(material, lastMaterial) || lastTransparent != item.Transparent)
+            {
+                SceneGlDrawExecutor.ApplyState(_context, item.Transparent, material, pass);
+                lastStateValid = true;
+                lastTransparent = item.Transparent;
+            }
+
+            lastMaterial = material;
 
             mesh.Draw();
 
@@ -287,6 +344,29 @@ public sealed class SceneGlSkinnedMeshRenderer : IDisposable
         _context.State.UseProgram(0);
         LastDrawCalls = _drawn;
         return _drawn;
+    }
+
+    private SkinnedShaderState GetOrCreateShaderState(SceneGlShader shader, int passSerial)
+    {
+        if (!_shaderPassStates.TryGetValue(shader, out SkinnedShaderState? state))
+        {
+            state = new SkinnedShaderState
+            {
+                ModelLocation = shader.GetUniformLocation(SceneGlDrawExecutor.ModelUniform),
+                ReceiveLightingLocation = shader.GetUniformLocation(SceneGlDrawExecutor.ReceiveLightingUniform),
+                BoneTextureLocation = shader.GetUniformLocation(SkinningShaderInjector.BoneTextureUniform),
+                BoneCountLocation = shader.GetUniformLocation(SkinningShaderInjector.BoneCountUniform),
+            };
+            _shaderPassStates[shader] = state;
+        }
+        if (state.PassSerial != passSerial)
+        {
+            state.PassSerial = passSerial;
+            state.FrameUniformsWritten = false;
+            state.LightingWritten = false;
+            state.FogWritten = false;
+        }
+        return state;
     }
 
     /// <inheritdoc/>

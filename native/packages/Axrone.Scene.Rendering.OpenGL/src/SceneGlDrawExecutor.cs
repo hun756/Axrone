@@ -68,6 +68,10 @@ public sealed class SceneGlDrawExecutor
         public bool FrameUniformsWritten;
         public bool FogWritten;
         public bool LightingWritten;
+        public int ModelLocation;
+        public int ReceiveLightingLocation;
+        public int BoundsCenterLocation;
+        public int BoundsSizeLocation;
     }
 
     /// <summary>Creates a draw executor over a GPU asset cache.</summary>
@@ -195,14 +199,23 @@ public sealed class SceneGlDrawExecutor
             }
 
             Mat4 model = world.GetWorldMatrix3D(item.Entity);
-            shader.SetMatrix4(ModelUniform, in model);
-            shader.SetBool(ReceiveLightingUniform, item.ReceiveLighting);
+            shader.SetMatrix4(shaderState.ModelLocation, in model);
+            shader.SetBool(shaderState.ReceiveLightingLocation, item.ReceiveLighting);
 
-            Aabb3D worldBounds = ResolveWorldBounds(in item, mesh.Bounds, in model);
-            Vec3 boundsCenter = worldBounds.Center;
-            Vec3 boundsSize = worldBounds.Size;
-            shader.SetVec3(ObjectBoundsCenterUniform, in boundsCenter);
-            shader.SetVec3(ObjectBoundsSizeUniform, in boundsSize);
+            if (shaderState.BoundsCenterLocation >= 0 || shaderState.BoundsSizeLocation >= 0)
+            {
+                Aabb3D worldBounds = ResolveWorldBounds(in item, mesh.Bounds, in model);
+                if (shaderState.BoundsCenterLocation >= 0)
+                {
+                    Vec3 boundsCenter = worldBounds.Center;
+                    shader.SetVec3(shaderState.BoundsCenterLocation, in boundsCenter);
+                }
+                if (shaderState.BoundsSizeLocation >= 0)
+                {
+                    Vec3 boundsSize = worldBounds.Size;
+                    shader.SetVec3(shaderState.BoundsSizeLocation, in boundsSize);
+                }
+            }
 
             if (!ReferenceEquals(material, lastMaterial))
             {
@@ -258,7 +271,13 @@ public sealed class SceneGlDrawExecutor
     {
         if (!_shaderPassStates.TryGetValue(shader, out ShaderPassState? state))
         {
-            state = new ShaderPassState();
+            state = new ShaderPassState
+            {
+                ModelLocation = shader.GetUniformLocation(ModelUniform),
+                ReceiveLightingLocation = shader.GetUniformLocation(ReceiveLightingUniform),
+                BoundsCenterLocation = shader.GetUniformLocation(ObjectBoundsCenterUniform),
+                BoundsSizeLocation = shader.GetUniformLocation(ObjectBoundsSizeUniform),
+            };
             _shaderPassStates[shader] = state;
         }
         if (state.PassSerial != passSerial)
