@@ -278,3 +278,17 @@ export {
 	SCENE_RUNTIME_PROFILER_PHASES,
 	SceneRuntimeProfiler,
 } from './runtime-profiler';
+
+export type {
+	SceneFieldTileRuntimeHost,
+	SceneFieldTileRuntimeOptions,
+	SceneFieldTileSyncStats,
+} from './field-tile-runtime';
+export { SceneFieldTileRuntime } from './field-tile-runtime';
+
+export type {
+	BindableInputActionLike,
+	BindableInputDriverLike,
+	BindableInputFrameLike,
+} from './scripting/script-runtime-binder';
+export { ScriptRuntimeBinder } from './scripting/script-runtime-binder';
