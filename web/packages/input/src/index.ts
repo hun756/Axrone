@@ -172,3 +172,28 @@ export {
 } from './reference';
 
 export { createInputSystem, InputSystem, isInputSystemSnapshot } from './system';
+
+export type {
+    CompiledInputActionHandle,
+    CompiledInputMap,
+    InputDriverSource,
+    InputMapActionDef,
+    InputMapActionKind,
+    InputMapActions,
+    InputMapAxisDef,
+    InputMapButtonDef,
+    InputMapFrameValues,
+    InputMapSchema,
+    InputMapVector2Def,
+    SerializedInputFrame,
+    TypedInputMapFramePatch,
+} from './input-map';
+
+export {
+    createAIInputSource,
+    createReplayInputSource,
+    createSyntheticInputSource,
+    defineInputMap,
+    InputDriver,
+    InputFrame,
+} from './input-map';
