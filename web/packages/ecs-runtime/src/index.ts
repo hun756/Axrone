@@ -1,9 +1,19 @@
 export {
     Component,
 } from './component-system/core/component';
+export { Signal } from './component-system/core/signal';
+export type { SignalListener, SignalUnsubscribe } from './component-system/core/signal';
 export {
     script,
     property,
+    useInputMap,
+    input,
+    onInput,
+    scheduledTask,
+    getUseInputMaps,
+    getInputActionBindings,
+    getInputFieldBindings,
+    getScheduledTaskBindings,
     getComponentMetadata,
     getComponentPropertyMetadata,
     getComponentPropertyMetadataByKey,
@@ -34,6 +44,10 @@ export type {
     PropertyDecoratorOptions,
     PropertyTypeId,
     PropertyTypeReference,
+    InputActionBindingMetadata,
+    InputFieldBindingMetadata,
+    ScheduledTaskMetadata,
+    UseInputMapMetadata,
 } from './component-system/decorators';
 
 export { Entity, EntityLifecycleError } from './component-system/core/entity';

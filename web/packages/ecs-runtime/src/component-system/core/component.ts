@@ -6,6 +6,7 @@ import type { Transform } from '../components/transform';
 import { getComponentMetadata } from '../decorators/script';
 import { getCreationTimestamp } from './creation-clock';
 import type { RenderMutationClock } from './render-mutation-clock';
+import type { Signal, SignalListener, SignalUnsubscribe } from './signal';
 
 const getComponentTypeName = (componentType: ComponentType): string =>
     getComponentMetadata(componentType)?.scriptName ?? componentType.name;
@@ -426,6 +427,81 @@ export abstract class Component<
         }
 
         return component;
+    }
+
+    protected getComponents<T extends Component>(componentType: ComponentType<T>): T[] {
+        if (!this.entity) return [];
+        const result: T[] = [];
+        const all = this.entity.getAllComponents();
+        for (let i = 0; i < all.length; i++) {
+            const comp = all[i];
+            if (comp instanceof componentType) {
+                result.push(comp);
+            }
+        }
+        return result;
+    }
+
+    protected getComponentInChildren<T extends Component>(
+        componentType: ComponentType<T>,
+        includeInactive = false
+    ): T | undefined {
+        if (!this.entity) return undefined;
+        const stack: Entity[] = [this.entity];
+        while (stack.length > 0) {
+            const current = stack.pop()!;
+            if (!includeInactive && current !== this.entity && !current.active) continue;
+            const found = current.getComponent(componentType);
+            if (found) return found;
+            const children = current.children;
+            for (let i = children.length - 1; i >= 0; i--) {
+                stack.push(children[i]);
+            }
+        }
+        return undefined;
+    }
+
+    protected getComponentsInChildren<T extends Component>(
+        componentType: ComponentType<T>,
+        includeInactive = false
+    ): T[] {
+        if (!this.entity) return [];
+        const result: T[] = [];
+        const stack: Entity[] = [this.entity];
+        while (stack.length > 0) {
+            const current = stack.pop()!;
+            if (!includeInactive && current !== this.entity && !current.active) continue;
+            const all = current.getAllComponents();
+            for (let i = 0; i < all.length; i++) {
+                const comp = all[i];
+                if (comp instanceof componentType) {
+                    result.push(comp);
+                }
+            }
+            const children = current.children;
+            for (let i = children.length - 1; i >= 0; i--) {
+                stack.push(children[i]);
+            }
+        }
+        return result;
+    }
+
+    protected getComponentInParent<T extends Component>(
+        componentType: ComponentType<T>
+    ): T | undefined {
+        let current: Entity | undefined = this.entity;
+        while (current) {
+            const found = current.getComponent(componentType);
+            if (found) return found;
+            current = current.parent;
+        }
+        return undefined;
+    }
+
+    protected listen<T>(signal: Signal<T>, listener: SignalListener<T>): SignalUnsubscribe {
+        const unsubscribe = signal.subscribe(listener);
+        this._getEventSubscriptions().add(unsubscribe);
+        return unsubscribe;
     }
 
     protected requireComponent<T extends Component>(componentType: ComponentType<T>): T {
