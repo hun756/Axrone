@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21T12:19:40.713Z",
+  "generatedAt": "2026-12-28T12:20:03.203Z",
   "engineVersion": "0.0.1",
   "packages": [
     {
@@ -4382,6 +4382,8 @@
         "Render2DSpriteBatchBuilderOptions",
         "Render2DSpriteBatchKey",
         "Render2DSpriteBatchRange",
+        "Render2DSpriteFill",
+        "Render2DSpriteFillMethod",
         "Render2DSpriteMask",
         "Render2DSpriteMaskShape",
         "Render2DSpriteMaterialSource",
@@ -4390,6 +4392,7 @@
         "Render2DSpriteSourceKey",
         "Render2DSpriteSubmission",
         "Render2DSpriteTextureSource",
+        "Render2DSpriteTile",
         "Render2DTextureReference",
         "Render2DValidationError",
         "asRender2DMaterialReference",
@@ -4413,6 +4416,8 @@
         "Render2DSpriteBatchBuilderOptions",
         "Render2DSpriteBatchKey",
         "Render2DSpriteBatchRange",
+        "Render2DSpriteFill",
+        "Render2DSpriteFillMethod",
         "Render2DSpriteMask",
         "Render2DSpriteMaskShape",
         "Render2DSpriteMaterialSource",
@@ -4421,6 +4426,7 @@
         "Render2DSpriteSourceKey",
         "Render2DSpriteSubmission",
         "Render2DSpriteTextureSource",
+        "Render2DSpriteTile",
         "Render2DTextureReference"
       ],
       "hasDefaultExport": false,
@@ -4476,6 +4482,8 @@
             "Render2DSpriteBatchBuilderOptions",
             "Render2DSpriteBatchKey",
             "Render2DSpriteBatchRange",
+            "Render2DSpriteFill",
+            "Render2DSpriteFillMethod",
             "Render2DSpriteMask",
             "Render2DSpriteMaskShape",
             "Render2DSpriteMaterialSource",
@@ -4484,6 +4492,7 @@
             "Render2DSpriteSourceKey",
             "Render2DSpriteSubmission",
             "Render2DSpriteTextureSource",
+            "Render2DSpriteTile",
             "Render2DTextureReference"
           ]
         }
@@ -6085,6 +6094,7 @@
         "SceneEntityRuntime",
         "SceneEntitySnapshot",
         "SceneError",
+        "SceneFieldTileRuntime",
         "SceneInstancingMode",
         "SceneLifecycleError",
         "SceneLifecycleFacade",
@@ -6364,6 +6374,9 @@
         "SceneAnimationClipAsset",
         "SceneAssetRuntimeOptions",
         "SceneEntityRuntimeOptions",
+        "SceneFieldTileRuntimeHost",
+        "SceneFieldTileRuntimeOptions",
+        "SceneFieldTileSyncStats",
         "SceneFogMode",
         "SceneFogState",
         "SceneLifecycleRuntimeOptions",
@@ -6704,6 +6717,7 @@
         "SceneEntitySnapshot",
         "SceneError",
         "SceneExternalUniformBinder",
+        "SceneFieldTileRuntime",
         "SceneFogMode",
         "SceneFogState",
         "SceneFogUniformBinder",
@@ -7050,6 +7064,9 @@
         "SceneDrawExecutorContext",
         "SceneEntityLifecycleRunnerOptions",
         "SceneEntityRuntimeOptions",
+        "SceneFieldTileRuntimeHost",
+        "SceneFieldTileRuntimeOptions",
+        "SceneFieldTileSyncStats",
         "SceneFogMode",
         "SceneFogState",
         "SceneFrameUniformContext",
@@ -7636,6 +7653,7 @@
         "SceneEntitySnapshot",
         "SceneError",
         "SceneExternalUniformBinder",
+        "SceneFieldTileRuntime",
         "SceneFogUniformBinder",
         "SceneFrameUniformBinder",
         "SceneFramebufferPassRuntime",
@@ -7947,6 +7965,9 @@
         "SceneEntityFactory",
         "SceneEntityLifecycleRunnerOptions",
         "SceneEntityRuntimeOptions",
+        "SceneFieldTileRuntimeHost",
+        "SceneFieldTileRuntimeOptions",
+        "SceneFieldTileSyncStats",
         "SceneFogMode",
         "SceneFogState",
         "SceneFrameUniformContext",
@@ -8114,7 +8135,9 @@
         "SpriteRendererBorderState",
         "SpriteRendererColorInput",
         "SpriteRendererConfig",
+        "SpriteRendererFillMethod",
         "SpriteRendererFrameApplyOptions",
+        "SpriteRendererImageType",
         "SpriteRendererRectInput",
         "SpriteRendererRectState",
         "SpriteRendererSizeInput",
@@ -8887,7 +8910,9 @@
             "SpriteRendererBorderState",
             "SpriteRendererColorInput",
             "SpriteRendererConfig",
+            "SpriteRendererFillMethod",
             "SpriteRendererFrameApplyOptions",
+            "SpriteRendererImageType",
             "SpriteRendererRectInput",
             "SpriteRendererRectState",
             "SpriteRendererSizeInput",
@@ -9451,8 +9476,15 @@
       "exports": [
         "DEFAULT_TERRAIN_BRUSH_OPTIONS",
         "DEFAULT_TERRAIN_NOISE_OPTIONS",
+        "FieldBufferPool",
+        "FieldTileStreamingGovernor",
+        "MemoryFieldTileCache",
+        "OpfsFieldTileCache",
         "TERRAIN_BRUSH_HEIGHT_STAMP_SCALE",
         "TERRAIN_BRUSH_KINDS",
+        "TERRAIN_DATA_EXTENSION",
+        "TERRAIN_DATA_FORMAT",
+        "TERRAIN_DATA_VERSION",
         "TERRAIN_FOLIAGE_CANDIDATES_PER_TEXEL",
         "TERRAIN_FOLIAGE_DENSITY_STAMP_SCALE",
         "TERRAIN_MAX_FOLIAGE_INSTANCES",
@@ -9466,49 +9498,101 @@
         "TerrainError",
         "TerrainErrorCode",
         "TerrainHeightmap",
+        "WFZ_FLAG_COMPRESSED",
+        "WFZ_FLAG_UNIFORM",
+        "WFZ_HEADER_BYTES",
+        "WFZ_MAGIC",
+        "WFZ_VERSION",
+        "applyCorridorCarve",
+        "applyHydraulicErosion",
         "applyTerrainBrushStamp",
         "applyTerrainFoliageDensityStamp",
+        "applyTerrainHoleBrushStamp",
         "applyTerrainSplatBrushStamp",
+        "applyThermalErosion",
+        "buildFieldTileVertices",
         "buildTerrainFoliageBatchMesh",
         "buildTerrainFoliageInstanceChunks",
         "buildTerrainFoliageInstanceMatrices",
         "buildTerrainMesh",
+        "buildTerrainMeshWithHoles",
+        "collectTransferableBuffers",
+        "createFieldTileKey",
+        "createShaperStack",
+        "createTerrainDataDocument",
         "createTerrainFoliageCardMesh",
         "createTerrainFoliageDensityBuffer",
         "createTerrainHeightfieldSource",
+        "createTerrainHoleMask",
         "createTerrainSplatBuffer",
         "decodeHeightmapFromImageData",
         "decodeTerrainFoliageDensity",
         "decodeTerrainHeights",
+        "decodeTerrainHoleMask",
         "decodeTerrainSplat",
+        "decodeWfzHeights",
         "encodeTerrainFoliageDensity",
         "encodeTerrainHeights",
+        "encodeTerrainHoleMask",
         "encodeTerrainSplat",
+        "encodeWfzHeights",
+        "evaluateShaperStack",
         "generateNoiseHeightmap",
+        "getFieldTileLodStride",
+        "getSharedFieldTileIndices",
+        "isFieldTileLod",
+        "isTerrainDataDocument",
         "isTerrainFoliageDensityPayload",
         "isTerrainHeightDataPayload",
+        "isTerrainHoleDataPayload",
         "isTerrainResolution",
         "isTerrainSplatDataPayload",
         "isTerrainSplatResolution",
+        "isWfzPayload",
+        "parseTerrainDataDocument",
         "raycastTerrainHeightmap",
+        "readWfzHeader",
         "resolveTerrainBrushOptions",
         "resolveTerrainNoiseOptions",
         "sampleTerrainFoliageDensity",
         "sampleTerrainSplatWeights",
         "scatterTerrainFoliage",
+        "serializeTerrainDataDocument",
+        "validateFieldTileStreamingOptions",
         "validateTerrainBrushOptions",
+        "validateTerrainDataDocument",
         "validateTerrainDescriptor",
         "validateTerrainFoliageLayers",
         "validateTerrainLayers",
         "validateTerrainNoiseOptions"
       ],
       "typeExports": [
+        "CorridorCarveOptions",
+        "CorridorControlPoint",
+        "CreateTerrainDataDocumentInput",
+        "FieldBufferPoolOptions",
+        "FieldBufferPoolStats",
+        "FieldTileCacheStore",
+        "FieldTileCoord",
+        "FieldTileLod",
+        "FieldTileOperation",
+        "FieldTileStreamingOptions",
+        "FieldTileStreamingResult",
+        "FieldTileVertexData",
         "HeightmapImageSource",
+        "HydraulicErosionOptions",
         "ResolvedTerrainBrushOptions",
         "ResolvedTerrainNoiseOptions",
+        "ShaperBlendMode",
+        "ShaperFlattenPadOp",
+        "ShaperNoiseOp",
+        "ShaperOp",
+        "ShaperRadialStampOp",
+        "ShaperStackDocument",
         "TerrainBrushKind",
         "TerrainBrushOptions",
         "TerrainBrushStamp",
+        "TerrainDataDocument",
         "TerrainDescriptor",
         "TerrainFoliageBatchOptions",
         "TerrainFoliageChunk",
@@ -9528,7 +9612,10 @@
         "TerrainResolution",
         "TerrainSourceKind",
         "TerrainSplatBrushStamp",
-        "TerrainSplatResolution"
+        "TerrainSplatResolution",
+        "ThermalErosionOptions",
+        "WfzEncodeOptions",
+        "WfzHeader"
       ],
       "hasDefaultExport": false,
       "subpaths": [
@@ -13092,9 +13179,19 @@
       "kind": "unknown"
     },
     {
+      "name": "applyCorridorCarve",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "applyDirectionalLightPatch",
       "package": "@axrone/lighting",
       "kind": "unknown"
+    },
+    {
+      "name": "applyHydraulicErosion",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "applyOverridesToBaseDefinition",
@@ -13127,7 +13224,17 @@
       "kind": "const"
     },
     {
+      "name": "applyTerrainHoleBrushStamp",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "applyTerrainSplatBrushStamp",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "applyThermalErosion",
       "package": "@axrone/terrain",
       "kind": "const"
     },
@@ -16802,6 +16909,11 @@
       "kind": "class"
     },
     {
+      "name": "buildFieldTileVertices",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "buildFillMesh",
       "package": "@axrone/shapes-2d",
       "kind": "unknown"
@@ -16855,6 +16967,11 @@
       "name": "buildTerrainMeshDefinition",
       "package": "@axrone/scene-runtime",
       "kind": "unknown"
+    },
+    {
+      "name": "buildTerrainMeshWithHoles",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "buildTerrainSurfaceMeshDefinition",
@@ -17842,6 +17959,11 @@
       "kind": "unknown"
     },
     {
+      "name": "collectTransferableBuffers",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "Collider2D",
       "package": "@axrone/physics",
       "kind": "unknown"
@@ -18782,6 +18904,16 @@
       "kind": "unknown"
     },
     {
+      "name": "CorridorCarveOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "CorridorControlPoint",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
       "name": "Crc32",
       "package": "@axrone/hash",
       "kind": "class"
@@ -19254,6 +19386,11 @@
     {
       "name": "createFetchAnimationStreamingResolver",
       "package": "@axrone/scene-runtime",
+      "kind": "const"
+    },
+    {
+      "name": "createFieldTileKey",
+      "package": "@axrone/terrain",
       "kind": "const"
     },
     {
@@ -20232,6 +20369,11 @@
       "kind": "unknown"
     },
     {
+      "name": "createShaperStack",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "createSolidPaint",
       "package": "@axrone/shapes-2d",
       "kind": "unknown"
@@ -20332,6 +20474,16 @@
       "kind": "unknown"
     },
     {
+      "name": "createTerrainDataDocument",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "CreateTerrainDataDocumentInput",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
       "name": "createTerrainFoliageCardMesh",
       "package": "@axrone/terrain",
       "kind": "const"
@@ -20373,6 +20525,11 @@
     },
     {
       "name": "createTerrainHeightfieldSource",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "createTerrainHoleMask",
       "package": "@axrone/terrain",
       "kind": "const"
     },
@@ -20902,6 +21059,11 @@
       "kind": "const"
     },
     {
+      "name": "decodeTerrainHoleMask",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "decodeTerrainSplat",
       "package": "@axrone/terrain",
       "kind": "const"
@@ -20910,6 +21072,11 @@
       "name": "decodeToString",
       "package": "@axrone/utility",
       "kind": "function"
+    },
+    {
+      "name": "decodeWfzHeights",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "DecodingOptions",
@@ -21987,6 +22154,11 @@
       "kind": "const"
     },
     {
+      "name": "encodeTerrainHoleMask",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "encodeTerrainSplat",
       "package": "@axrone/terrain",
       "kind": "const"
@@ -21999,6 +22171,11 @@
     {
       "name": "encodeValue",
       "package": "@axrone/numeric",
+      "kind": "const"
+    },
+    {
+      "name": "encodeWfzHeights",
+      "package": "@axrone/terrain",
       "kind": "const"
     },
     {
@@ -22195,6 +22372,11 @@
       "name": "evaluateMotion",
       "package": "@axrone/animation",
       "kind": "unknown"
+    },
+    {
+      "name": "evaluateShaperStack",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "EVENT_TRIGGER_CONTROLLER_TYPE",
@@ -22517,6 +22699,21 @@
       "kind": "function"
     },
     {
+      "name": "FieldBufferPool",
+      "package": "@axrone/terrain",
+      "kind": "class"
+    },
+    {
+      "name": "FieldBufferPoolOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldBufferPoolStats",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
       "name": "fieldF32",
       "package": "@axrone/hash",
       "kind": "function"
@@ -22550,6 +22747,46 @@
       "name": "fieldStruct",
       "package": "@axrone/hash",
       "kind": "function"
+    },
+    {
+      "name": "FieldTileCacheStore",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldTileCoord",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldTileLod",
+      "package": "@axrone/terrain",
+      "kind": "type"
+    },
+    {
+      "name": "FieldTileOperation",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldTileStreamingGovernor",
+      "package": "@axrone/terrain",
+      "kind": "class"
+    },
+    {
+      "name": "FieldTileStreamingOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldTileStreamingResult",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "FieldTileVertexData",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "fieldU32",
@@ -23652,6 +23889,11 @@
       "kind": "function"
     },
     {
+      "name": "getFieldTileLodStride",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "getFramebufferStatusString",
       "package": "@axrone/render-webgl2",
       "kind": "unknown"
@@ -23875,6 +24117,11 @@
       "name": "getShapePerimeter",
       "package": "@axrone/shapes-2d",
       "kind": "unknown"
+    },
+    {
+      "name": "getSharedFieldTileIndices",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "getSliderValue",
@@ -25399,6 +25646,11 @@
     {
       "name": "HullShape",
       "package": "@axrone/physics-3d-wasm",
+      "kind": "interface"
+    },
+    {
+      "name": "HydraulicErosionOptions",
+      "package": "@axrone/terrain",
       "kind": "interface"
     },
     {
@@ -28327,6 +28579,11 @@
       "kind": "unknown"
     },
     {
+      "name": "isFieldTileLod",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "IsFiniteNumber",
       "package": "@axrone/numeric",
       "kind": "type"
@@ -28997,12 +29254,22 @@
       "kind": "interface"
     },
     {
+      "name": "isTerrainDataDocument",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "isTerrainFoliageDensityPayload",
       "package": "@axrone/terrain",
       "kind": "const"
     },
     {
       "name": "isTerrainHeightDataPayload",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "isTerrainHoleDataPayload",
       "package": "@axrone/terrain",
       "kind": "const"
     },
@@ -29160,6 +29427,11 @@
       "name": "ISweepTestQuery",
       "package": "@axrone/raycast",
       "kind": "interface"
+    },
+    {
+      "name": "isWfzPayload",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "isWidgetDragging",
@@ -30787,6 +31059,11 @@
       "kind": "const"
     },
     {
+      "name": "MemoryFieldTileCache",
+      "package": "@axrone/terrain",
+      "kind": "class"
+    },
+    {
       "name": "MemoryManager",
       "package": "@axrone/observer",
       "kind": "class"
@@ -31742,6 +32019,11 @@
       "kind": "class"
     },
     {
+      "name": "OpfsFieldTileCache",
+      "package": "@axrone/terrain",
+      "kind": "class"
+    },
+    {
       "name": "optimizeAnimationClipDefinition",
       "package": "@axrone/animation",
       "kind": "const"
@@ -31999,6 +32281,11 @@
     {
       "name": "parseRichTextMarkup",
       "package": "@axrone/ui",
+      "kind": "const"
+    },
+    {
+      "name": "parseTerrainDataDocument",
+      "package": "@axrone/terrain",
       "kind": "const"
     },
     {
@@ -33717,6 +34004,11 @@
       "kind": "function"
     },
     {
+      "name": "readWfzHeader",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "RecoverableResource",
       "package": "@axrone/render-webgl2",
       "kind": "unknown"
@@ -34087,6 +34379,16 @@
       "kind": "unknown"
     },
     {
+      "name": "Render2DSpriteFill",
+      "package": "@axrone/render-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "Render2DSpriteFillMethod",
+      "package": "@axrone/render-2d",
+      "kind": "unknown"
+    },
+    {
       "name": "Render2DSpriteMask",
       "package": "@axrone/render-2d",
       "kind": "unknown"
@@ -34123,6 +34425,11 @@
     },
     {
       "name": "Render2DSpriteTextureSource",
+      "package": "@axrone/render-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "Render2DSpriteTile",
       "package": "@axrone/render-2d",
       "kind": "unknown"
     },
@@ -36720,6 +37027,66 @@
       "name": "SceneExternalUniformBinder",
       "package": "@axrone/scene-runtime",
       "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntime",
+      "package": "@axrone/scene-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntime",
+      "package": "@axrone/scene-3d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntime",
+      "package": "@axrone/scene-runtime",
+      "kind": "class"
+    },
+    {
+      "name": "SceneFieldTileRuntimeHost",
+      "package": "@axrone/scene-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntimeHost",
+      "package": "@axrone/scene-3d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntimeHost",
+      "package": "@axrone/scene-runtime",
+      "kind": "interface"
+    },
+    {
+      "name": "SceneFieldTileRuntimeOptions",
+      "package": "@axrone/scene-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntimeOptions",
+      "package": "@axrone/scene-3d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileRuntimeOptions",
+      "package": "@axrone/scene-runtime",
+      "kind": "interface"
+    },
+    {
+      "name": "SceneFieldTileSyncStats",
+      "package": "@axrone/scene-2d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileSyncStats",
+      "package": "@axrone/scene-3d",
+      "kind": "unknown"
+    },
+    {
+      "name": "SceneFieldTileSyncStats",
+      "package": "@axrone/scene-runtime",
+      "kind": "interface"
     },
     {
       "name": "SceneFogMode",
@@ -40182,6 +40549,11 @@
       "kind": "unknown"
     },
     {
+      "name": "serializeTerrainDataDocument",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "serializeTilemapAssetDefinition",
       "package": "@axrone/asset-tilemap",
       "kind": "const"
@@ -40677,6 +41049,11 @@
       "kind": "unknown"
     },
     {
+      "name": "ShaperBlendMode",
+      "package": "@axrone/terrain",
+      "kind": "type"
+    },
+    {
       "name": "ShapeRegistry",
       "package": "@axrone/shapes-2d",
       "kind": "unknown"
@@ -40695,6 +41072,31 @@
       "name": "ShapeRegistryStats",
       "package": "@axrone/shapes-2d",
       "kind": "unknown"
+    },
+    {
+      "name": "ShaperFlattenPadOp",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "ShaperNoiseOp",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "ShaperOp",
+      "package": "@axrone/terrain",
+      "kind": "type"
+    },
+    {
+      "name": "ShaperRadialStampOp",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "ShaperStackDocument",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "SHAPES_2D_ERROR_CODE",
@@ -41467,12 +41869,22 @@
       "kind": "unknown"
     },
     {
+      "name": "SpriteRendererFillMethod",
+      "package": "@axrone/scene-runtime",
+      "kind": "unknown"
+    },
+    {
       "name": "SpriteRendererFrameApplyOptions",
       "package": "@axrone/scene-2d",
       "kind": "unknown"
     },
     {
       "name": "SpriteRendererFrameApplyOptions",
+      "package": "@axrone/scene-runtime",
+      "kind": "unknown"
+    },
+    {
+      "name": "SpriteRendererImageType",
       "package": "@axrone/scene-runtime",
       "kind": "unknown"
     },
@@ -41977,6 +42389,21 @@
       "kind": "unknown"
     },
     {
+      "name": "TERRAIN_DATA_EXTENSION",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "TERRAIN_DATA_FORMAT",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "TERRAIN_DATA_VERSION",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "TERRAIN_FOLIAGE_CANDIDATES_PER_TEXEL",
       "package": "@axrone/terrain",
       "kind": "unknown"
@@ -42050,6 +42477,11 @@
       "name": "TerrainConfig",
       "package": "@axrone/scene-runtime",
       "kind": "unknown"
+    },
+    {
+      "name": "TerrainDataDocument",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "TerrainDescriptor",
@@ -42340,6 +42772,11 @@
       "name": "TextWrapMode",
       "package": "@axrone/ui",
       "kind": "type"
+    },
+    {
+      "name": "ThermalErosionOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "throttle",
@@ -44267,6 +44704,11 @@
       "kind": "unknown"
     },
     {
+      "name": "validateFieldTileStreamingOptions",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
       "name": "validateInteger",
       "package": "@axrone/random",
       "kind": "const"
@@ -44305,6 +44747,11 @@
       "name": "validateTerrainBrushOptions",
       "package": "@axrone/terrain",
       "kind": "unknown"
+    },
+    {
+      "name": "validateTerrainDataDocument",
+      "package": "@axrone/terrain",
+      "kind": "const"
     },
     {
       "name": "validateTerrainDescriptor",
@@ -44880,6 +45327,41 @@
       "name": "WebGLTextureSampler",
       "package": "@axrone/render-webgl2",
       "kind": "class"
+    },
+    {
+      "name": "WFZ_FLAG_COMPRESSED",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "WFZ_FLAG_UNIFORM",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "WFZ_HEADER_BYTES",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "WFZ_MAGIC",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "WFZ_VERSION",
+      "package": "@axrone/terrain",
+      "kind": "const"
+    },
+    {
+      "name": "WfzEncodeOptions",
+      "package": "@axrone/terrain",
+      "kind": "interface"
+    },
+    {
+      "name": "WfzHeader",
+      "package": "@axrone/terrain",
+      "kind": "interface"
     },
     {
       "name": "WheelJoint2D",
@@ -45769,10 +46251,22 @@
       "package": "@axrone/tilemap"
     },
     {
+      "name": "applyCorridorCarve",
+      "kind": "const",
+      "code": "declare const applyCorridorCarve: (heights: Float32Array, descriptor: TerrainDescriptor, options: CorridorCarveOptions) => number;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "applyDirectionalLightPatch",
       "kind": "const",
       "code": "declare const applyDirectionalLightPatch: (definition: DirectionalLightDefinition, patch: DirectionalLightPatch) => DirectionalLightDefinition;",
       "package": "@axrone/lighting"
+    },
+    {
+      "name": "applyHydraulicErosion",
+      "kind": "const",
+      "code": "declare const applyHydraulicErosion: (heights: Float32Array, descriptor: TerrainDescriptor, options?: HydraulicErosionOptions) => void;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "applyOverridesToBaseDefinition",
@@ -45811,9 +46305,21 @@
       "package": "@axrone/terrain"
     },
     {
+      "name": "applyTerrainHoleBrushStamp",
+      "kind": "const",
+      "code": "declare const applyTerrainHoleBrushStamp: (params: { readonly holes: Uint8Array; readonly descriptor: TerrainDescriptor; readonly brush: ResolvedTerrainBrushOptions; readonly localX: number; readonly localZ: number; readonly erase?: boolean; }",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "applyTerrainSplatBrushStamp",
       "kind": "const",
       "code": "declare const applyTerrainSplatBrushStamp: ({ splat, resolution, descriptor, brush, layerIndex, localX, localZ, }",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "applyThermalErosion",
+      "kind": "const",
+      "code": "declare const applyThermalErosion: (heights: Float32Array, descriptor: TerrainDescriptor, options?: ThermalErosionOptions) => void;",
       "package": "@axrone/terrain"
     },
     {
@@ -46903,6 +47409,12 @@
       "package": "@axrone/utility"
     },
     {
+      "name": "buildFieldTileVertices",
+      "kind": "const",
+      "code": "declare const buildFieldTileVertices: (heightmap: TerrainHeightmap, descriptor: TerrainDescriptor, options: { readonly originCellX: number; readonly originCellZ: number; readonly tileSegments: number; readonly lod: FieldTileLod; }",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "buildFillMesh",
       "kind": "const",
       "code": "declare const buildFillMesh: (shape: Shape2D, options?: ShapeCompileOptions) => ShapeMesh2D | null;",
@@ -46955,6 +47467,12 @@
       "kind": "const",
       "code": "declare const buildTerrainMeshDefinition: (meshId: string, meshData: TerrainMeshData) => SceneMeshDefinition;",
       "package": "@axrone/scene-runtime"
+    },
+    {
+      "name": "buildTerrainMeshWithHoles",
+      "kind": "const",
+      "code": "declare const buildTerrainMeshWithHoles: (heightmap: TerrainHeightmap, descriptor: TerrainDescriptor, holes: Uint8Array | null | undefined) => TerrainMeshData;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "buildTerrainSurfaceMeshDefinition",
@@ -47543,6 +48061,12 @@
       "kind": "const",
       "code": "declare const collectMotionEvents: (motion: AnimationCompiledMotion, previousNormalizedTime: number, currentNormalizedTime: number, loop: boolean, parameters: AnimationParameterStore, layerId: string, stateId: string, layerWeight: number, motionWeight: number, out?: AnimationControllerEvent[], dept…",
       "package": "@axrone/animation"
+    },
+    {
+      "name": "collectTransferableBuffers",
+      "kind": "const",
+      "code": "declare const collectTransferableBuffers: (views: readonly ArrayBufferView[]) => ArrayBuffer[];",
+      "package": "@axrone/terrain"
     },
     {
       "name": "Collider2D",
@@ -48365,6 +48889,12 @@
       "kind": "const",
       "code": "declare const createFetchAnimationStreamingResolver: (options?: FetchAnimationStreamingResolverOptions) => AnimationStreamingChunkResolver;",
       "package": "@axrone/scene-runtime"
+    },
+    {
+      "name": "createFieldTileKey",
+      "kind": "const",
+      "code": "declare const createFieldTileKey: (coord: FieldTileCoord) => string;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "createFramebufferFactory",
@@ -49249,6 +49779,12 @@
       "package": "@axrone/shapes-2d"
     },
     {
+      "name": "createShaperStack",
+      "kind": "const",
+      "code": "declare const createShaperStack: (ops?: readonly ShaperOp[], baseHeight?: number) => ShaperStackDocument;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "createSolidPaint",
       "kind": "const",
       "code": "declare const createSolidPaint: (color: ShapeColorInput) => SolidPaint;",
@@ -49339,6 +49875,12 @@
       "package": "@axrone/ui"
     },
     {
+      "name": "createTerrainDataDocument",
+      "kind": "const",
+      "code": "declare const createTerrainDataDocument: (input?: CreateTerrainDataDocumentInput) => TerrainDataDocument;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "createTerrainFoliageCardMesh",
       "kind": "const",
       "code": "declare const createTerrainFoliageCardMesh: () => TerrainFoliageSourceMesh;",
@@ -49372,6 +49914,12 @@
       "name": "createTerrainHeightfieldSource",
       "kind": "const",
       "code": "declare const createTerrainHeightfieldSource: (heightmap: TerrainHeightmap, descriptor: TerrainDescriptor) => TerrainHeightfieldSource;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "createTerrainHoleMask",
+      "kind": "const",
+      "code": "declare const createTerrainHoleMask: (resolution: TerrainResolution) => Uint8Array;",
       "package": "@axrone/terrain"
     },
     {
@@ -49843,6 +50391,12 @@
       "package": "@axrone/terrain"
     },
     {
+      "name": "decodeTerrainHoleMask",
+      "kind": "const",
+      "code": "declare const decodeTerrainHoleMask: (value: string, resolution: TerrainResolution) => Uint8Array;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "decodeTerrainSplat",
       "kind": "const",
       "code": "declare const decodeTerrainSplat: (value: string, resolution: TerrainSplatResolution) => Uint8Array;",
@@ -49853,6 +50407,12 @@
       "kind": "function",
       "code": "declare function decodeToString<A extends Base64Alphabet = Base64Alphabet>(input: string, options?: DecodingOptions<A>): string;",
       "package": "@axrone/utility"
+    },
+    {
+      "name": "decodeWfzHeights",
+      "kind": "const",
+      "code": "declare const decodeWfzHeights: (bytes: Uint8Array) => Promise<{ resolution: TerrainResolution; heights: Float32Array; header: WfzHeader; }",
+      "package": "@axrone/terrain"
     },
     {
       "name": "deduplicateVertices",
@@ -50515,6 +51075,12 @@
       "package": "@axrone/terrain"
     },
     {
+      "name": "encodeTerrainHoleMask",
+      "kind": "const",
+      "code": "declare const encodeTerrainHoleMask: (holes: Readonly<Uint8Array>) => string;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "encodeTerrainSplat",
       "kind": "const",
       "code": "declare const encodeTerrainSplat: (splat: Readonly<Uint8Array>) => string;",
@@ -50531,6 +51097,12 @@
       "kind": "const",
       "code": "declare const encodeValue: (value: unknown, seen?: WeakSet<object>, depth?: number) => SerializedValue;",
       "package": "@axrone/numeric"
+    },
+    {
+      "name": "encodeWfzHeights",
+      "kind": "const",
+      "code": "declare const encodeWfzHeights: (heights: Readonly<Float32Array>, resolution: TerrainResolution, options?: WfzEncodeOptions) => Promise<Uint8Array>;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "ensureDefaultUIFont",
@@ -50657,6 +51229,12 @@
       "kind": "const",
       "code": "declare const evaluateMotion: (motion: AnimationCompiledMotion, normalizedTime: number, context: AnimationMotionEvaluationContext, out: AnimationFrame, loop?: boolean, depth?: number) => AnimationFrame;",
       "package": "@axrone/animation"
+    },
+    {
+      "name": "evaluateShaperStack",
+      "kind": "const",
+      "code": "declare const evaluateShaperStack: (stack: ShaperStackDocument, descriptor: TerrainDescriptor) => TerrainHeightmap;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "EVENT_TRIGGER_CONTROLLER_TYPE",
@@ -50803,6 +51381,12 @@
       "package": "@axrone/hash"
     },
     {
+      "name": "FieldBufferPool",
+      "kind": "class",
+      "code": "declare class FieldBufferPool { constructor(options?: FieldBufferPoolOptions); acquireFloat32(length: number): Float32Array; releaseFloat32(buffer: Float32Array): void; acquireUint8(length: number): Uint8Array; releaseUint8(buffer: Uint8Array): void; clear(): void; stats(): FieldBufferPoolStats; … }",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "fieldF32",
       "kind": "function",
       "code": "declare function fieldF32(): StructFieldWriter<number>;",
@@ -50843,6 +51427,12 @@
       "kind": "function",
       "code": "declare function fieldStruct(): StructFieldWriter<unknown>;",
       "package": "@axrone/hash"
+    },
+    {
+      "name": "FieldTileStreamingGovernor",
+      "kind": "class",
+      "code": "declare class FieldTileStreamingGovernor { constructor(options: FieldTileStreamingOptions); get activeCount(): number; update(focusX: number, focusZ: number): FieldTileStreamingResult; reset(): void; … }",
+      "package": "@axrone/terrain"
     },
     {
       "name": "fieldU32",
@@ -51481,6 +52071,12 @@
       "package": "@axrone/hash"
     },
     {
+      "name": "getFieldTileLodStride",
+      "kind": "const",
+      "code": "declare const getFieldTileLodStride: (lod: FieldTileLod) => number;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "getFramebufferStatusString",
       "kind": "const",
       "code": "declare const getFramebufferStatusString: (gl: WebGL2RenderingContext, status: FramebufferStatus) => string;",
@@ -51701,6 +52297,12 @@
       "kind": "const",
       "code": "declare const getShapePerimeter: (shape: Shape2D) => number;",
       "package": "@axrone/shapes-2d"
+    },
+    {
+      "name": "getSharedFieldTileIndices",
+      "kind": "const",
+      "code": "declare const getSharedFieldTileIndices: (tileSegments: number, lod: FieldTileLod) => Uint16Array | Uint32Array;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "getSliderValue",
@@ -52987,6 +53589,12 @@
       "package": "@axrone/ui"
     },
     {
+      "name": "isFieldTileLod",
+      "kind": "const",
+      "code": "declare const isFieldTileLod: (value: number) => value is FieldTileLod;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "isGameLoopScheduler",
       "kind": "const",
       "code": "declare const isGameLoopScheduler: (value: unknown) => value is GameLoopScheduler;",
@@ -53395,6 +54003,12 @@
       "package": "@axrone/render-webgl2"
     },
     {
+      "name": "isTerrainDataDocument",
+      "kind": "const",
+      "code": "declare const isTerrainDataDocument: (value: unknown) => value is TerrainDataDocument;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "isTerrainFoliageDensityPayload",
       "kind": "const",
       "code": "declare const isTerrainFoliageDensityPayload: (value: unknown) => value is string;",
@@ -53404,6 +54018,12 @@
       "name": "isTerrainHeightDataPayload",
       "kind": "const",
       "code": "declare const isTerrainHeightDataPayload: (value: unknown) => value is string;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "isTerrainHoleDataPayload",
+      "kind": "const",
+      "code": "declare const isTerrainHoleDataPayload: (value: unknown) => value is string;",
       "package": "@axrone/terrain"
     },
     {
@@ -53539,6 +54159,12 @@
       "package": "@axrone/render-webgl2"
     },
     {
+      "name": "isWfzPayload",
+      "kind": "const",
+      "code": "declare const isWfzPayload: (bytes: Uint8Array | null | undefined) => boolean;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "isWidgetDragging",
       "kind": "const",
       "code": "declare const isWidgetDragging: (runtime: UIRuntime, widget: WidgetId) => boolean | null;",
@@ -53553,7 +54179,7 @@
     {
       "name": "JOINT_CAPABILITY_2D",
       "kind": "const",
-      "code": "declare const JOINT_CAPABILITY_2D: { readonly DISTANCE: 'full'; readonly SPRING: 'full'; readonly REVOLUTE: 'full'; readonly PRISMATIC: 'full'; readonly WELD: 'full'; readonly WHEEL: 'full'; readonly MOTOR: 'full'; readonly MOUSE: 'full'; readonly GEAR: 'full'; readonly ROPE: 'full'; }",
+      "code": "declare const JOINT_CAPABILITY_2D: { readonly DISTANCE: \"full\"; readonly SPRING: \"full\"; readonly REVOLUTE: \"full\"; readonly PRISMATIC: \"full\"; readonly WELD: \"full\"; readonly WHEEL: \"full\"; readonly MOTOR: \"full\"; readonly MOUSE: \"full\"; readonly GEAR: \"full\"; readonly ROPE: \"full\"; }",
       "package": "@axrone/physics-2d"
     },
     {
@@ -54199,6 +54825,12 @@
       "package": "@axrone/memory"
     },
     {
+      "name": "MemoryFieldTileCache",
+      "kind": "class",
+      "code": "declare class MemoryFieldTileCache implements FieldTileCacheStore { constructor(maxBytes?: number); get currentBytes(): number; get size(): number; get(key: string): Promise<Uint8Array | null>; set(key: string, bytes: Uint8Array): Promise<void>; delete(key: string): Promise<void>; clear(): Promise<…",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "MemoryManager",
       "kind": "class",
       "code": "declare class MemoryManager implements IMemoryManager { constructor(options?: {; trackSubject(subject: IObservableSubject<any>): void; untrackSubject(subjectId: SubjectId): void; trackObserver(observer: IObserverSubscription): void; untrackObserver(observerId: ObserverId): void; getMemoryUsage(): {…",
@@ -54781,6 +55413,12 @@
       "package": "@axrone/tilemap"
     },
     {
+      "name": "OpfsFieldTileCache",
+      "kind": "class",
+      "code": "declare class OpfsFieldTileCache implements FieldTileCacheStore { constructor(directoryName?: string); get(key: string): Promise<Uint8Array | null>; set(key: string, bytes: Uint8Array): Promise<void>; delete(key: string): Promise<void>; clear(): Promise<void>; … }",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "optimizeAnimationClipDefinition",
       "kind": "const",
       "code": "declare const optimizeAnimationClipDefinition: (clip: AnimationClipDefinition, compression?: AnimationClipCompressionDefinition) => AnimationClipDefinition;",
@@ -54905,6 +55543,12 @@
       "kind": "const",
       "code": "declare const parseRichTextMarkup: (markup: string) => RichTextSpan[];",
       "package": "@axrone/ui"
+    },
+    {
+      "name": "parseTerrainDataDocument",
+      "kind": "const",
+      "code": "declare const parseTerrainDataDocument: (source: string | unknown) => TerrainDataDocument;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "parseTsxElement",
@@ -55657,6 +56301,12 @@
       "package": "@axrone/hash"
     },
     {
+      "name": "readWfzHeader",
+      "kind": "const",
+      "code": "declare const readWfzHeader: (bytes: Uint8Array) => WfzHeader;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "Rect",
       "kind": "class",
       "code": "declare class Rect implements IRectLike, ICloneable<Rect>, Equatable, IHashable { x: number; y: number; width: number; height: number; constructor(x?: number, y?: number, width?: number, height?: number); get right(): number; get bottom(): number; get centerX(): number; get centerY(): number; … }",
@@ -55749,13 +56399,13 @@
     {
       "name": "RENDER_2D_SPRITE_ATTRIBUTE_NAMES",
       "kind": "const",
-      "code": "declare const RENDER_2D_SPRITE_ATTRIBUTE_NAMES: Readonly<{ readonly position: 'a_Position'; readonly uv0: 'a_UV0'; readonly color0: 'a_Color0'; }",
+      "code": "declare const RENDER_2D_SPRITE_ATTRIBUTE_NAMES: Readonly<{ readonly position: \"a_Position\"; readonly uv0: \"a_UV0\"; readonly color0: \"a_Color0\"; }",
       "package": "@axrone/render-2d"
     },
     {
       "name": "RENDER_2D_SPRITE_EFFECT",
       "kind": "const",
-      "code": "declare const RENDER_2D_SPRITE_EFFECT: { readonly format: 'axrone.shader/effect'; readonly version: 1; readonly id: \"Render2D/Sprite\"; readonly attributes: readonly [{ readonly name: \"a_Position\"; readonly type: 'vec3'; readonly location: 0; }, { r",
+      "code": "declare const RENDER_2D_SPRITE_EFFECT: { readonly format: \"axrone.shader/effect\"; readonly version: 1; readonly id: \"Render2D/Sprite\"; readonly attributes: readonly [{ readonly name: \"a_Position\"; readonly type: \"vec3\"; readonly location: 0; }, { r",
       "package": "@axrone/render-2d"
     },
     {
@@ -55917,7 +56567,7 @@
     {
       "name": "Render2DError",
       "kind": "class",
-      "code": "declare class Render2DError extends Error { constructor(message: string, code: string, cause?: unknown); … }",
+      "code": "declare class Render2DError extends Error { constructor(message: string, code: string, cause?: unknown | undefined); … }",
       "package": "@axrone/render-2d"
     },
     {
@@ -56307,7 +56957,7 @@
     {
       "name": "resolveSceneRegistryFromProfile",
       "kind": "const",
-      "code": "declare const resolveSceneRegistryFromProfile: <R extends ComponentRegistry = Record<string, never>>(profile: SceneRuntimeProfile<R> | undefined, context?: SceneRuntimeProfileContext<R>) => ReturnType<SceneRuntimeProfile<R>['resolveRegistry']>;",
+      "code": "declare const resolveSceneRegistryFromProfile: <R extends ComponentRegistry = Record<string, never>>(profile: SceneRuntimeProfile<R> | undefined, context?: SceneRuntimeProfileContext<R>) => ReturnType<SceneRuntimeProfile<R>[\"resolveRegistry\"]>;",
       "package": "@axrone/scene-2d"
     },
     {
@@ -56319,7 +56969,7 @@
     {
       "name": "resolveSceneRegistryFromProfile",
       "kind": "const",
-      "code": "declare const resolveSceneRegistryFromProfile: <R extends ComponentRegistry = Record<string, never>>(profile: SceneRuntimeProfile<R> | undefined, context?: SceneRuntimeProfileContext<R>) => ReturnType<SceneRuntimeProfile<R>['resolveRegistry']>;",
+      "code": "declare const resolveSceneRegistryFromProfile: <R extends ComponentRegistry = Record<string, never>>(profile: SceneRuntimeProfile<R> | undefined, context?: SceneRuntimeProfileContext<R>) => ReturnType<SceneRuntimeProfile<R>[\"resolveRegistry\"]>;",
       "package": "@axrone/scene-runtime"
     },
     {
@@ -56793,7 +57443,7 @@
     {
       "name": "SCENE_RUNTIME_PROFILER_PHASES",
       "kind": "const",
-      "code": "declare const SCENE_RUNTIME_PROFILER_PHASES: readonly ['preUpdate', 'fixedUpdate', 'update', 'postUpdate', 'render'];",
+      "code": "declare const SCENE_RUNTIME_PROFILER_PHASES: readonly [\"preUpdate\", \"fixedUpdate\", \"update\", \"postUpdate\", \"render\"];",
       "package": "@axrone/scene-runtime"
     },
     {
@@ -56913,13 +57563,19 @@
     {
       "name": "SceneError",
       "kind": "class",
-      "code": "declare class SceneError extends Error { constructor(message: string, code: string, cause?: unknown); … }",
+      "code": "declare class SceneError extends Error { constructor(message: string, code: string, cause?: unknown | undefined); … }",
       "package": "@axrone/scene-runtime"
     },
     {
       "name": "SceneExternalUniformBinder",
       "kind": "class",
       "code": "declare class SceneExternalUniformBinder { constructor(_writer: SceneUniformWriteTarget); applyFrame(shader: SceneShaderResource, renderTargetWidth: number, renderTargetHeight: number, lighting: SceneLightingState): void; applyObjectBounds(shader: SceneShaderResource, bounds: SceneMeshObjectBounds …",
+      "package": "@axrone/scene-runtime"
+    },
+    {
+      "name": "SceneFieldTileRuntime",
+      "kind": "class",
+      "code": "declare class SceneFieldTileRuntime { constructor(_host: SceneFieldTileRuntimeHost, options: SceneFieldTileRuntimeOptions); get activeTileCount(): number; update(focusX: number, focusZ: number): SceneFieldTileSyncStats; dispose(): void; … }",
       "package": "@axrone/scene-runtime"
     },
     {
@@ -56955,7 +57611,7 @@
     {
       "name": "SceneLifecycleFacade",
       "kind": "class",
-      "code": "declare class SceneLifecycleFacade<R extends ComponentRegistry = Record<string, never>> extends SceneSnapshotFacade<R> { constructor(options?: SceneOptions<R>); get status(): _axrone_game_loop.GameLoopStatus; get isDisposed(): boolean; get renderStats(): _axrone_scene_2d.SceneRenderStats; start(now…",
+      "code": "declare class SceneLifecycleFacade<R extends ComponentRegistry = Record<string, never>> extends SceneSnapshotFacade<R> { constructor(options?: SceneOptions<R>); get status(): _axrone_game_loop.GameLoopStatus; get isDisposed(): boolean; get renderStats(): __types.SceneRenderStats; start(now?: number…",
       "package": "@axrone/scene-runtime"
     },
     {
@@ -57371,6 +58027,12 @@
       "kind": "const",
       "code": "declare const serializeStroke: (stroke: ShapeStroke) => SerializedStroke;",
       "package": "@axrone/shapes-2d"
+    },
+    {
+      "name": "serializeTerrainDataDocument",
+      "kind": "const",
+      "code": "declare const serializeTerrainDataDocument: (document: TerrainDataDocument, space?: number) => string;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "serializeTilemapAssetDefinition",
@@ -58179,7 +58841,7 @@
     {
       "name": "Terrain",
       "kind": "class",
-      "code": "declare class Terrain extends Component { constructor(config?: TerrainConfig); get dataVersion(): number; get source(): TerrainSourceKind; set source(value: TerrainSourceKind); get heightmapAsset(): string; set heightmapAsset(value: string); get heightData(): string; set heightData(value: string); …",
+      "code": "declare class Terrain extends Component { constructor(config?: TerrainConfig); get dataVersion(): number; get terrainAsset(): string; set terrainAsset(value: string); applyTerrainData(document: TerrainDataDocument): void; get source(): TerrainSourceKind; set source(value: TerrainSourceKind); get he…",
       "package": "@axrone/scene-runtime"
     },
     {
@@ -58192,6 +58854,24 @@
       "name": "TERRAIN_BRUSH_KINDS",
       "kind": "const",
       "code": "declare const TERRAIN_BRUSH_KINDS: readonly TerrainBrushKind[];",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "TERRAIN_DATA_EXTENSION",
+      "kind": "const",
+      "code": "declare const TERRAIN_DATA_EXTENSION: \".terrain.json\";",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "TERRAIN_DATA_FORMAT",
+      "kind": "const",
+      "code": "declare const TERRAIN_DATA_FORMAT: \"axrone.terrain/data\";",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "TERRAIN_DATA_VERSION",
+      "kind": "const",
+      "code": "declare const TERRAIN_DATA_VERSION: 1;",
       "package": "@axrone/terrain"
     },
     {
@@ -58263,7 +58943,7 @@
     {
       "name": "TerrainErrorCode",
       "kind": "const",
-      "code": "declare const TerrainErrorCode: { readonly INVALID_RESOLUTION: 'INVALID_RESOLUTION'; readonly INVALID_DIMENSIONS: 'INVALID_DIMENSIONS'; readonly HEIGHTMAP_SIZE_MISMATCH: 'HEIGHTMAP_SIZE_MISMATCH'; readonly SPLAT_SIZE_MISMATCH: 'SPLAT_SIZE_MISMATCH'; readonly SOURCE_DECODE_FAILED: 'SOURCE_DECODE_FAI…",
+      "code": "declare const TerrainErrorCode: { readonly INVALID_RESOLUTION: \"INVALID_RESOLUTION\"; readonly INVALID_DIMENSIONS: \"INVALID_DIMENSIONS\"; readonly HEIGHTMAP_SIZE_MISMATCH: \"HEIGHTMAP_SIZE_MISMATCH\"; readonly SPLAT_SIZE_MISMATCH: \"SPLAT_SIZE_MISMATCH\"; readonly SOURCE_DECODE_FAILED: \"SOURCE_DECODE_FAI…",
       "package": "@axrone/terrain"
     },
     {
@@ -59019,7 +59699,7 @@
     {
       "name": "UILayoutEngine",
       "kind": "class",
-      "code": "declare class UILayoutEngine<TNode> { compute(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>): void; computeSubtree(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>, node: TNode, x: number, y: number, availableWidth: number, availableHeight: number): void; getLayoutP…",
+      "code": "declare class UILayoutEngine<TNode> { compute(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>): void; invalidateMeasure(node: TNode, getParent: (node: TNode) => TNode | null): void; computeSubtree(adapter: LayoutTreeAdapter<TNode>, viewport: Readonly<SizeLike>, node: TNode, x: numbe…",
       "package": "@axrone/ui"
     },
     {
@@ -59251,6 +59931,12 @@
       "package": "@axrone/tilemap"
     },
     {
+      "name": "validateFieldTileStreamingOptions",
+      "kind": "const",
+      "code": "declare const validateFieldTileStreamingOptions: (options: FieldTileStreamingOptions) => void;",
+      "package": "@axrone/terrain"
+    },
+    {
       "name": "validateInteger",
       "kind": "const",
       "code": "declare const validateInteger: (value: number, name?: string) => void;",
@@ -59296,6 +59982,12 @@
       "name": "validateTerrainBrushOptions",
       "kind": "const",
       "code": "declare const validateTerrainBrushOptions: (options: ResolvedTerrainBrushOptions) => void;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "validateTerrainDataDocument",
+      "kind": "const",
+      "code": "declare const validateTerrainDataDocument: (document: TerrainDataDocument) => void;",
       "package": "@axrone/terrain"
     },
     {
@@ -59573,6 +60265,36 @@
       "kind": "class",
       "code": "declare class WebGLTextureSampler implements ITextureSampler { constructor(source: ContextSource, options: ITextureSamplerOptions); get isDisposed(): boolean; bind(unit?: number): void; unbind(): void; dispose(): void; … }",
       "package": "@axrone/render-webgl2"
+    },
+    {
+      "name": "WFZ_FLAG_COMPRESSED",
+      "kind": "const",
+      "code": "declare const WFZ_FLAG_COMPRESSED: number;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "WFZ_FLAG_UNIFORM",
+      "kind": "const",
+      "code": "declare const WFZ_FLAG_UNIFORM: number;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "WFZ_HEADER_BYTES",
+      "kind": "const",
+      "code": "declare const WFZ_HEADER_BYTES = 16;",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "WFZ_MAGIC",
+      "kind": "const",
+      "code": "declare const WFZ_MAGIC: readonly [87, 70, 90, 49];",
+      "package": "@axrone/terrain"
+    },
+    {
+      "name": "WFZ_VERSION",
+      "kind": "const",
+      "code": "declare const WFZ_VERSION = 1;",
+      "package": "@axrone/terrain"
     },
     {
       "name": "WheelJoint2D",
