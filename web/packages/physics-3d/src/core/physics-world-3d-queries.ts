@@ -276,6 +276,197 @@ export function queryPointAll(
 }
 
 /**
+ * Returns all shape IDs overlapping a world-space sphere (BVH broadphase + AABB distance test).
+ */
+export function overlapSphere(
+    center: Readonly<IVec3Like>,
+    radius: number,
+    filter: IQueryFilter3D | undefined,
+    shapeDescriptors: ReadonlyMap<ShapeId3D, IShapeDescriptor3D>,
+    broadphase: DynamicAABBTree3D<ShapeId3D>,
+    bodyManager: BodyManager3D
+): readonly ShapeId3D[] {
+    const r = Math.max(0, radius);
+    const rSq = r * r;
+    const min = { x: center.x - r, y: center.y - r, z: center.z - r };
+    const max = { x: center.x + r, y: center.y + r, z: center.z + r };
+    const candidates = queryAABBAll(min, max, filter, shapeDescriptors, broadphase, bodyManager);
+    const results: ShapeId3D[] = [];
+
+    for (let i = 0; i < candidates.length; i++) {
+        const shapeId = candidates[i];
+        const descriptor = shapeDescriptors.get(shapeId);
+        if (!descriptor) continue;
+        const pos = bodyManager.getPosition(descriptor.bodyId);
+        const rot = bodyManager.getRotation(descriptor.bodyId);
+        const aabb = computeShapeAabb(descriptor, pos, rot);
+
+        const cx = Math.max(aabb.min.x, Math.min(center.x, aabb.max.x));
+        const cy = Math.max(aabb.min.y, Math.min(center.y, aabb.max.y));
+        const cz = Math.max(aabb.min.z, Math.min(center.z, aabb.max.z));
+        const dx = center.x - cx;
+        const dy = center.y - cy;
+        const dz = center.z - cz;
+        if (dx * dx + dy * dy + dz * dz <= rSq) {
+            results.push(shapeId);
+        }
+    }
+
+    return results;
+}
+
+/**
+ * Returns all shape IDs overlapping an axis-aligned box defined by center and halfExtents.
+ */
+export function overlapBox(
+    center: Readonly<IVec3Like>,
+    halfExtents: Readonly<IVec3Like>,
+    filter: IQueryFilter3D | undefined,
+    shapeDescriptors: ReadonlyMap<ShapeId3D, IShapeDescriptor3D>,
+    broadphase: DynamicAABBTree3D<ShapeId3D>,
+    bodyManager: BodyManager3D
+): readonly ShapeId3D[] {
+    const hx = Math.max(0, halfExtents.x);
+    const hy = Math.max(0, halfExtents.y);
+    const hz = Math.max(0, halfExtents.z);
+    const min = { x: center.x - hx, y: center.y - hy, z: center.z - hz };
+    const max = { x: center.x + hx, y: center.y + hy, z: center.z + hz };
+    return queryAABBAll(min, max, filter, shapeDescriptors, broadphase, bodyManager);
+}
+
+/**
+ * Sweeps a sphere along a ray against all shape AABBs (Minkowski-expanded slab test)
+ * and returns the closest hit or null.
+ */
+export function sphereCast(
+    origin: Readonly<IVec3Like>,
+    direction: Readonly<IVec3Like>,
+    radius: number,
+    maxDistance: number,
+    filter: IQueryFilter3D | undefined,
+    shapeDescriptors: ReadonlyMap<ShapeId3D, IShapeDescriptor3D>,
+    broadphase: DynamicAABBTree3D<ShapeId3D>,
+    bodyManager: BodyManager3D
+): ISingleRaycastResult3D | null {
+    const dirLen = Math.hypot(direction.x, direction.y, direction.z);
+    if (dirLen < 1e-8 || maxDistance <= 0) return null;
+    const dx = direction.x / dirLen;
+    const dy = direction.y / dirLen;
+    const dz = direction.z / dirLen;
+    const r = Math.max(0, radius);
+
+    // Broadphase bounding box covering the entire swept capsule volume
+    const endX = origin.x + dx * maxDistance;
+    const endY = origin.y + dy * maxDistance;
+    const endZ = origin.z + dz * maxDistance;
+    const sweepMin = {
+        x: Math.min(origin.x, endX) - r,
+        y: Math.min(origin.y, endY) - r,
+        z: Math.min(origin.z, endZ) - r,
+    };
+    const sweepMax = {
+        x: Math.max(origin.x, endX) + r,
+        y: Math.max(origin.y, endY) + r,
+        z: Math.max(origin.z, endZ) + r,
+    };
+
+    const candidates = queryAABBAll(sweepMin, sweepMax, filter, shapeDescriptors, broadphase, bodyManager);
+    let bestT = maxDistance;
+    let bestHit: ISingleRaycastResult3D | null = null;
+
+    for (let i = 0; i < candidates.length; i++) {
+        const shapeId = candidates[i];
+        const descriptor = shapeDescriptors.get(shapeId);
+        if (!descriptor) continue;
+        const pos = bodyManager.getPosition(descriptor.bodyId);
+        const rot = bodyManager.getRotation(descriptor.bodyId);
+        const aabb = computeShapeAabb(descriptor, pos, rot);
+
+        const minX = aabb.min.x - r;
+        const minY = aabb.min.y - r;
+        const minZ = aabb.min.z - r;
+        const maxX = aabb.max.x + r;
+        const maxY = aabb.max.y + r;
+        const maxZ = aabb.max.z + r;
+
+        let tMin = 0;
+        let tMax = bestT;
+        let nx = 0;
+        let ny = 0;
+        let nz = 0;
+
+        // Slab X
+        if (Math.abs(dx) < 1e-8) {
+            if (origin.x < minX || origin.x > maxX) continue;
+        } else {
+            const inv = 1 / dx;
+            let t1 = (minX - origin.x) * inv;
+            let t2 = (maxX - origin.x) * inv;
+            let sign = -1;
+            if (t1 > t2) {
+                const tmp = t1; t1 = t2; t2 = tmp;
+                sign = 1;
+            }
+            if (t1 > tMin) { tMin = t1; nx = sign; ny = 0; nz = 0; }
+            if (t2 < tMax) tMax = t2;
+            if (tMin > tMax) continue;
+        }
+
+        // Slab Y
+        if (Math.abs(dy) < 1e-8) {
+            if (origin.y < minY || origin.y > maxY) continue;
+        } else {
+            const inv = 1 / dy;
+            let t1 = (minY - origin.y) * inv;
+            let t2 = (maxY - origin.y) * inv;
+            let sign = -1;
+            if (t1 > t2) {
+                const tmp = t1; t1 = t2; t2 = tmp;
+                sign = 1;
+            }
+            if (t1 > tMin) { tMin = t1; nx = 0; ny = sign; nz = 0; }
+            if (t2 < tMax) tMax = t2;
+            if (tMin > tMax) continue;
+        }
+
+        // Slab Z
+        if (Math.abs(dz) < 1e-8) {
+            if (origin.z < minZ || origin.z > maxZ) continue;
+        } else {
+            const inv = 1 / dz;
+            let t1 = (minZ - origin.z) * inv;
+            let t2 = (maxZ - origin.z) * inv;
+            let sign = -1;
+            if (t1 > t2) {
+                const tmp = t1; t1 = t2; t2 = tmp;
+                sign = 1;
+            }
+            if (t1 > tMin) { tMin = t1; nx = 0; ny = 0; nz = sign; }
+            if (t2 < tMax) tMax = t2;
+            if (tMin > tMax) continue;
+        }
+
+        if (tMin >= 0 && tMin < bestT) {
+            bestT = tMin;
+            bestHit = {
+                hit: true,
+                bodyId: descriptor.bodyId,
+                shapeId: descriptor.id,
+                point: {
+                    x: origin.x + dx * tMin,
+                    y: origin.y + dy * tMin,
+                    z: origin.z + dz * tMin,
+                },
+                normal: { x: nx, y: ny, z: nz },
+                fraction: tMin / maxDistance,
+            };
+        }
+    }
+
+    return bestHit;
+}
+
+/**
  * Shifts the world origin, adjusting all body positions accordingly.
  */
 export function shiftOrigin(

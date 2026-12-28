@@ -82,6 +82,8 @@ import {
     integrateVelocities as integrateVelocitiesImpl,
 } from './physics-world-3d-integration';
 import {
+    overlapBox as overlapBoxImpl,
+    overlapSphere as overlapSphereImpl,
     queryAABB as queryAABBImpl,
     queryAABBAll as queryAABBAllImpl,
     queryPoint as queryPointImpl,
@@ -90,6 +92,7 @@ import {
     rayCastAll as rayCastAllImpl,
     rayCastClosest as rayCastClosestImpl,
     shiftOrigin as shiftOriginImpl,
+    sphereCast as sphereCastImpl,
 } from './physics-world-3d-queries';
 import {
     createBoxShape as createBoxShapeImpl,
@@ -608,6 +611,32 @@ export class PhysicsWorld3D implements Disposable {
 
     queryPointAll(point: Readonly<IVec3Like>, filter?: IQueryFilter3D): readonly ShapeId3D[] {
         return queryPointAllImpl(point, filter, this._shapeDescriptors, this._contactRuntime.broadphase, this._bodyManager);
+    }
+
+    overlapSphere(
+        center: Readonly<IVec3Like>,
+        radius: number,
+        filter?: IQueryFilter3D
+    ): readonly ShapeId3D[] {
+        return overlapSphereImpl(center, radius, filter, this._shapeDescriptors, this._contactRuntime.broadphase, this._bodyManager);
+    }
+
+    overlapBox(
+        center: Readonly<IVec3Like>,
+        halfExtents: Readonly<IVec3Like>,
+        filter?: IQueryFilter3D
+    ): readonly ShapeId3D[] {
+        return overlapBoxImpl(center, halfExtents, filter, this._shapeDescriptors, this._contactRuntime.broadphase, this._bodyManager);
+    }
+
+    sphereCast(
+        origin: Readonly<IVec3Like>,
+        direction: Readonly<IVec3Like>,
+        radius: number,
+        maxDistance: number,
+        filter?: IQueryFilter3D
+    ): ISingleRaycastResult3D | null {
+        return sphereCastImpl(origin, direction, radius, maxDistance, filter, this._shapeDescriptors, this._contactRuntime.broadphase, this._bodyManager);
     }
 
     shiftOrigin(newOrigin: Readonly<IVec3Like>): void {
