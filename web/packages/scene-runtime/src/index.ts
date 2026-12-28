@@ -292,3 +292,6 @@ export type {
 	BindableInputFrameLike,
 } from './scripting/script-runtime-binder';
 export { ScriptRuntimeBinder } from './scripting/script-runtime-binder';
+
+export type { GizmoCommand } from './scripting/script-runtime-system';
+export { GizmoRecorder, ScriptRuntimeSystem } from './scripting/script-runtime-system';
