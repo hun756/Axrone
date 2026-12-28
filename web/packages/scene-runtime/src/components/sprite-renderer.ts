@@ -41,6 +41,9 @@ export interface SpriteRendererFrameApplyOptions {
     readonly preserveSliceBorder?: boolean;
 }
 
+export type SpriteRendererImageType = 'simple' | 'sliced' | 'tiled' | 'filled';
+export type SpriteRendererFillMethod = 'horizontal' | 'vertical';
+
 export interface SpriteRendererConfig {
     readonly textureId?: string | null;
     readonly materialId?: string | null;
@@ -53,6 +56,10 @@ export interface SpriteRendererConfig {
     readonly anchor?: SpriteRendererVec2Input;
     readonly uvRect?: SpriteRendererRectInput;
     readonly color?: SpriteRendererColorInput;
+    readonly imageType?: SpriteRendererImageType;
+    readonly fillMethod?: SpriteRendererFillMethod;
+    readonly fillAmount?: number;
+    readonly fillOrigin?: 0 | 1;
     readonly sliceBorder?: SpriteRendererBorderInput;
     readonly frame?: SpriteAtlasFrame | null;
     readonly flipX?: boolean;
@@ -204,6 +211,10 @@ export class SpriteRenderer extends Component {
     private _sliceBorderView: SpriteRendererBorderState | null = null;
     private _flipX: boolean;
     private _flipY: boolean;
+    private _imageType: SpriteRendererImageType;
+    private _fillMethod: SpriteRendererFillMethod;
+    private _fillAmount: number;
+    private _fillOrigin: 0 | 1;
 
     constructor(config: SpriteRendererConfig = {}) {
         super();
@@ -226,6 +237,14 @@ export class SpriteRenderer extends Component {
 
         this._flipX = config.flipX ?? false;
         this._flipY = config.flipY ?? false;
+        this._imageType =
+            config.imageType ?? (this._rawSliceBorder !== null ? 'sliced' : 'simple');
+        this._fillMethod = config.fillMethod ?? 'horizontal';
+        this._fillAmount =
+            typeof config.fillAmount === 'number' && Number.isFinite(config.fillAmount)
+                ? Math.max(0, Math.min(1, config.fillAmount))
+                : 1;
+        this._fillOrigin = config.fillOrigin === 1 ? 1 : 0;
 
         if (config.frame) {
             this.applyFrame(config.frame, {
@@ -497,6 +516,68 @@ export class SpriteRenderer extends Component {
         return this._rawSliceBorder;
     }
 
+    get imageType(): SpriteRendererImageType {
+        return this._imageType;
+    }
+
+    set imageType(value: SpriteRendererImageType) {
+        if (this._imageType === value) return;
+        this._imageType = value;
+        this.touch();
+    }
+
+    get fillMethod(): SpriteRendererFillMethod {
+        return this._fillMethod;
+    }
+
+    set fillMethod(value: SpriteRendererFillMethod) {
+        if (this._fillMethod === value) return;
+        this._fillMethod = value;
+        this.touch();
+    }
+
+    get fillAmount(): number {
+        return this._fillAmount;
+    }
+
+    set fillAmount(value: number) {
+        const clamped = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
+        if (this._fillAmount === clamped) return;
+        this._fillAmount = clamped;
+        this.touch();
+    }
+
+    get fillOrigin(): 0 | 1 {
+        return this._fillOrigin;
+    }
+
+    set fillOrigin(value: 0 | 1) {
+        const normalized: 0 | 1 = value === 1 ? 1 : 0;
+        if (this._fillOrigin === normalized) return;
+        this._fillOrigin = normalized;
+        this.touch();
+    }
+
+    /** @internal Proxy-free backing values for render hot paths. */
+    getRenderImageType(): SpriteRendererImageType {
+        return this._imageType;
+    }
+
+    /** @internal Proxy-free backing values for render hot paths. */
+    getRenderFillMethod(): SpriteRendererFillMethod {
+        return this._fillMethod;
+    }
+
+    /** @internal Proxy-free backing values for render hot paths. */
+    getRenderFillAmount(): number {
+        return this._fillAmount;
+    }
+
+    /** @internal Proxy-free backing values for render hot paths. */
+    getRenderFillOrigin(): 0 | 1 {
+        return this._fillOrigin;
+    }
+
     setSize(width: number, height: number): this {
         if (this._rawSize.x === width && this._rawSize.y === height) {
             return this;
@@ -677,6 +758,10 @@ export class SpriteRenderer extends Component {
                 : null,
             flipX: this._flipX,
             flipY: this._flipY,
+            imageType: this._imageType,
+            fillMethod: this._fillMethod,
+            fillAmount: this._fillAmount,
+            fillOrigin: this._fillOrigin,
         };
     }
 
@@ -736,6 +821,23 @@ export class SpriteRenderer extends Component {
         }
         if (typeof data.flipY === 'boolean') {
             this._flipY = data.flipY;
+        }
+        if (
+            data.imageType === 'simple' ||
+            data.imageType === 'sliced' ||
+            data.imageType === 'tiled' ||
+            data.imageType === 'filled'
+        ) {
+            this._imageType = data.imageType;
+        }
+        if (data.fillMethod === 'horizontal' || data.fillMethod === 'vertical') {
+            this._fillMethod = data.fillMethod;
+        }
+        if (typeof data.fillAmount === 'number' && Number.isFinite(data.fillAmount)) {
+            this._fillAmount = Math.max(0, Math.min(1, data.fillAmount));
+        }
+        if (data.fillOrigin === 0 || data.fillOrigin === 1) {
+            this._fillOrigin = data.fillOrigin;
         }
 
         // Direct field writes above bypass the setters; one touch covers them all.
