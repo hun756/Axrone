@@ -397,7 +397,9 @@ export class SceneSpriteBatchRuntime {
 
             params.frameState.markActiveRenderer(renderer.id);
             const renderSize = renderer.getRenderSize();
-            const sliceBorder = renderer.getRenderSliceBorder();
+            const imageType = renderer.getRenderImageType();
+            const sliceBorder = imageType === 'sliced' ? renderer.getRenderSliceBorder() : null;
+            const sourceSize = renderer.getRenderSourceSize();
 
             let size = this._submissionSizePool[submissionCount];
             if (!size) {
@@ -408,15 +410,71 @@ export class SceneSpriteBatchRuntime {
                 size.height = renderSize.y;
             }
 
-            const slice = sliceBorder
-                ? {
-                      sourceSize: {
-                          width: renderer.getRenderSourceSize().x,
-                          height: renderer.getRenderSourceSize().y,
-                      },
-                      border: sliceBorder,
-                  }
-                : undefined;
+            let slice: Render2DSpriteSubmission['slice'];
+            if (sliceBorder) {
+                const invalidSlice =
+                    !Number.isFinite(sourceSize.x) ||
+                    !Number.isFinite(sourceSize.y) ||
+                    sourceSize.x <= 0 ||
+                    sourceSize.y <= 0 ||
+                    !Number.isFinite(sliceBorder.left) ||
+                    !Number.isFinite(sliceBorder.right) ||
+                    !Number.isFinite(sliceBorder.top) ||
+                    !Number.isFinite(sliceBorder.bottom) ||
+                    sliceBorder.left < 0 ||
+                    sliceBorder.right < 0 ||
+                    sliceBorder.top < 0 ||
+                    sliceBorder.bottom < 0 ||
+                    sliceBorder.left + sliceBorder.right > sourceSize.x ||
+                    sliceBorder.top + sliceBorder.bottom > sourceSize.y;
+                if (invalidSlice) {
+                    maskCacheSafe = false;
+                    skippedSpriteCount += 1;
+                    warnings.push(
+                        `sprite '${renderer.id}' skipped: slice borders (${sliceBorder.left}/${sliceBorder.right}/${sliceBorder.top}/${sliceBorder.bottom}) must fit inside sourceSize (${sourceSize.x}x${sourceSize.y})`
+                    );
+                    continue;
+                }
+                slice = {
+                    sourceSize: {
+                        width: sourceSize.x,
+                        height: sourceSize.y,
+                    },
+                    border: sliceBorder,
+                };
+            }
+
+            let tile: Render2DSpriteSubmission['tile'];
+            if (imageType === 'tiled') {
+                if (
+                    !Number.isFinite(sourceSize.x) ||
+                    !Number.isFinite(sourceSize.y) ||
+                    sourceSize.x <= 0 ||
+                    sourceSize.y <= 0
+                ) {
+                    maskCacheSafe = false;
+                    skippedSpriteCount += 1;
+                    warnings.push(
+                        `sprite '${renderer.id}' skipped: tiled sourceSize (${sourceSize.x}x${sourceSize.y}) must be greater than zero`
+                    );
+                    continue;
+                }
+                tile = {
+                    tileSize: {
+                        width: sourceSize.x,
+                        height: sourceSize.y,
+                    },
+                };
+            }
+
+            const fill: Render2DSpriteSubmission['fill'] =
+                imageType === 'filled'
+                    ? {
+                          method: renderer.getRenderFillMethod(),
+                          amount: renderer.getRenderFillAmount(),
+                          origin: renderer.getRenderFillOrigin(),
+                      }
+                    : undefined;
 
             let submission = this._submissionPool[submissionCount] as
                 | {
@@ -429,6 +487,8 @@ export class SceneSpriteBatchRuntime {
                       clipRect: Render2DSpriteSubmission['clipRect'];
                       mask: Render2DSpriteSubmission['mask'];
                       slice: Render2DSpriteSubmission['slice'];
+                      tile: Render2DSpriteSubmission['tile'];
+                      fill: Render2DSpriteSubmission['fill'];
                       visible: boolean;
                       flipX: boolean;
                       flipY: boolean;
@@ -445,6 +505,8 @@ export class SceneSpriteBatchRuntime {
                     clipRect: maskState.clipRect ?? undefined,
                     mask: maskState.mask ?? undefined,
                     slice,
+                    tile,
+                    fill,
                     visible: renderer.visible,
                     flipX: renderer.flipX,
                     flipY: renderer.flipY,
@@ -460,6 +522,8 @@ export class SceneSpriteBatchRuntime {
                 submission.clipRect = maskState.clipRect ?? undefined;
                 submission.mask = maskState.mask ?? undefined;
                 submission.slice = slice;
+                submission.tile = tile;
+                submission.fill = fill;
                 submission.visible = renderer.visible;
                 submission.flipX = renderer.flipX;
                 submission.flipY = renderer.flipY;
@@ -1129,6 +1193,7 @@ export class SceneSpriteBatchRuntime {
                     renderer.textureId === null ||
                     renderer.isNineSlice ||
                     renderer.getRenderSliceBorder() !== null ||
+                    renderer.getRenderImageType() !== 'simple' ||
                     (renderer.getRenderColor().a ?? 1) < 1
                 ) {
                     return null;
@@ -1559,7 +1624,12 @@ export class SceneSpriteBatchRuntime {
 
         for (let index = 0; index < count; index += 1) {
             const submission = submissions[index]!;
-            if (submission.source.kind !== 'texture' || submission.slice !== undefined) {
+            if (
+                submission.source.kind !== 'texture' ||
+                submission.slice !== undefined ||
+                submission.tile !== undefined ||
+                submission.fill !== undefined
+            ) {
                 return null;
             }
             if (submission.mask !== undefined || submission.clipRect !== undefined) {
