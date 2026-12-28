@@ -35,9 +35,21 @@ export type Render2DSpriteMaskShape = 'circle' | 'rounded-rect';
 export type Render2DColorLike = Readonly<IColorLike>;
 export type Render2DReadonlyMat4Like = ArrayLike<number>;
 
+export type Render2DSpriteFillMethod = 'horizontal' | 'vertical';
+
 export interface Render2DSpriteSlice {
     readonly sourceSize: Render2DSizeLike;
     readonly border: Render2DBorderLike;
+}
+
+export interface Render2DSpriteTile {
+    readonly tileSize: Render2DSizeLike;
+}
+
+export interface Render2DSpriteFill {
+    readonly method: Render2DSpriteFillMethod;
+    readonly amount: number;
+    readonly origin?: 0 | 1;
 }
 
 export interface Render2DSpriteMask {
@@ -84,6 +96,8 @@ export interface Render2DSpriteSubmission<
     readonly color: Render2DColorLike;
     readonly clipRect?: Render2DRectLike | null;
     readonly slice?: Render2DSpriteSlice | null;
+    readonly tile?: Render2DSpriteTile | null;
+    readonly fill?: Render2DSpriteFill | null;
     readonly mask?: Render2DSpriteMask | null;
     readonly visible?: boolean;
     readonly flipX?: boolean;
