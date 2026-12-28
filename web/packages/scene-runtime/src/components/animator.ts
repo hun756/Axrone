@@ -30,6 +30,7 @@ import { Quat, Vec3 } from '@axrone/numeric';
 import { cloneSerializable, isRecord } from '@axrone/utility';
 import { Transform } from '@axrone/ecs-runtime';
 import { Component } from '@axrone/ecs-runtime';
+import type { Entity } from '@axrone/ecs-runtime';
 import { script } from '@axrone/ecs-runtime';
 import { MeshRenderer } from './mesh-renderer';
 import { PrefabNodeBinding } from '@axrone/scene-prefab';

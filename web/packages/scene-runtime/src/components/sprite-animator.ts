@@ -52,10 +52,10 @@ export class SpriteAnimator extends Component {
     private _speed: number;
     private _frameIndex: number;
     private _frameElapsedMs: number;
-    private readonly _preserveSize: boolean;
-    private readonly _preserveAnchor: boolean;
-    private readonly _preserveSourceSize: boolean;
-    private readonly _preserveSliceBorder: boolean;
+    private _preserveSize: boolean;
+    private _preserveAnchor: boolean;
+    private _preserveSourceSize: boolean;
+    private _preserveSliceBorder: boolean;
     private _renderer: SpriteRenderer | null = null;
 
     constructor(config: SpriteAnimatorConfig = {}) {
@@ -280,6 +280,19 @@ export class SpriteAnimator extends Component {
             this._frameElapsedMs = Math.max(0, data.frameElapsedMs);
         }
 
+        if (typeof data.preserveSize === 'boolean') {
+            this._preserveSize = data.preserveSize;
+        }
+        if (typeof data.preserveAnchor === 'boolean') {
+            this._preserveAnchor = data.preserveAnchor;
+        }
+        if (typeof data.preserveSourceSize === 'boolean') {
+            this._preserveSourceSize = data.preserveSourceSize;
+        }
+        if (typeof data.preserveSliceBorder === 'boolean') {
+            this._preserveSliceBorder = data.preserveSliceBorder;
+        }
+
         this._applyCurrentFrame();
     }
 
@@ -289,15 +302,11 @@ export class SpriteAnimator extends Component {
             return;
         }
 
-        if (this._preserveSize && this._preserveAnchor && this._preserveSourceSize && this._preserveSliceBorder) {
-            this._renderer.applyFrame(frame);
-        } else {
-            this._renderer.applyFrame(frame, {
-                preserveSize: this._preserveSize,
-                preserveAnchor: this._preserveAnchor,
-                preserveSourceSize: this._preserveSourceSize,
-                preserveSliceBorder: this._preserveSliceBorder,
-            });
-        }
+        this._renderer.applyFrame(frame, {
+            preserveSize: this._preserveSize,
+            preserveAnchor: this._preserveAnchor,
+            preserveSourceSize: this._preserveSourceSize,
+            preserveSliceBorder: this._preserveSliceBorder,
+        });
     }
 }
