@@ -519,6 +519,9 @@ export class SceneRenderRuntime {
     }
 
     private _scanOptionalMaterialPasses(): ReadonlySet<string> {
+        if (!this._capabilities.meshRenderers) {
+            return EMPTY_OPTIONAL_MATERIAL_PASSES;
+        }
         const entities = this._options.getEntitys();
         const materials = this._options.resources.materials;
         const declared = new Set<string>();
