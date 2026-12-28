@@ -106,7 +106,6 @@ describe('Scene2D bulk sprite creation', () => {
                 },
             ]);
 
-            const entities = entities.map((entity) => entity.entity);
             expect(created).toEqual(entities);
             expect(rendererAdded).toEqual(entities);
             expect(transformAdded).toEqual(entities);

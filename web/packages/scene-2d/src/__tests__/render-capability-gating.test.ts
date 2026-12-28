@@ -32,7 +32,7 @@ const registerTexture = (
 
 const countComponentLookups = (scene: InstanceType<typeof Scene2D>): Map<string, number> => {
     const counts = new Map<string, number>();
-    const spy = vi.spyOn(EntityId.prototype as any, 'getComponent');
+    const spy = vi.spyOn(Entity.prototype as any, 'getComponent');
 
     try {
         scene.renderNow();
