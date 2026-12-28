@@ -346,10 +346,14 @@ export class SceneLodEvaluator {
                     hasSharedSlot: false,
                 });
             }
+        }
 
-            const meshRenderer = entity.getComponent(MeshRenderer);
-            if (meshRenderer) {
-                rendererById.set(meshRenderer.id as string, meshRenderer);
+        if (groups.length > 0) {
+            for (let i = 0, len = entities.length; i < len; i += 1) {
+                const meshRenderer = entities[i]!.getComponent(MeshRenderer);
+                if (meshRenderer) {
+                    rendererById.set(meshRenderer.id as string, meshRenderer);
+                }
             }
         }
 
