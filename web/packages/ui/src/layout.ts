@@ -51,12 +51,12 @@ interface MutableBox {
 
 interface MeasuredChild<TNode> {
     readonly node: TNode;
-    readonly layout: ResolvedLayout;
+    layout: ResolvedLayout;
     width: number;
     height: number;
-    readonly margin: EdgeInsets;
-    readonly grow: number;
-    readonly shrink: number;
+    margin: EdgeInsets;
+    grow: number;
+    shrink: number;
 }
 
 const isFixedLength = (length: { readonly kind: LengthKind }): boolean =>
