@@ -31,6 +31,33 @@ public static class PropertyTypes
 
     /// <summary>Component reference.</summary>
     public const string Component = "component";
+
+    /// <summary>RGBA / hex color.</summary>
+    public const string Color = "color";
+
+    /// <summary>Named enum dropdown.</summary>
+    public const string Enum = "enum";
+
+    /// <summary>Animation or falloff curve.</summary>
+    public const string Curve = "curve";
+
+    /// <summary>Typed asset reference.</summary>
+    public const string Asset = "asset";
+
+    /// <summary>Dynamic list/array.</summary>
+    public const string Array = "array";
+}
+
+/// <summary>Well-known asset reference kinds for inspector pickers.</summary>
+public enum PropertyAssetKind : byte
+{
+    Generic = 0,
+    Prefab = 1,
+    Material = 2,
+    Texture = 3,
+    Audio = 4,
+    Animation = 5,
+    Shader = 6,
 }
 
 /// <summary>
@@ -69,6 +96,30 @@ public sealed class PropertyAttribute : Attribute
 
     /// <summary>Step; NaN when unset.</summary>
     public double Step { get; set; } = double.NaN;
+
+    /// <summary>Optional inspector tooltip.</summary>
+    public string? Tooltip { get; set; }
+
+    /// <summary>Optional inspector group/foldout name.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Optional inspector section header.</summary>
+    public string? Header { get; set; }
+
+    /// <summary>Optional display unit (e.g. m/s, ms, deg).</summary>
+    public string? Unit { get; set; }
+
+    /// <summary>Displays the field as read-only in inspectors.</summary>
+    public bool ReadOnly { get; set; }
+
+    /// <summary>Displays string fields as multiline text areas.</summary>
+    public bool Multiline { get; set; }
+
+    /// <summary>Optional dropdown values for enum/select fields.</summary>
+    public object[]? Options { get; set; }
+
+    /// <summary>Asset kind when <see cref="Type"/> is <see cref="PropertyTypes.Asset"/>.</summary>
+    public PropertyAssetKind AssetKind { get; set; } = PropertyAssetKind.Generic;
 }
 
 /// <summary>
@@ -85,7 +136,15 @@ public sealed record PropertyMetadata(
     bool Visible,
     double Min,
     double Max,
-    double Step)
+    double Step,
+    string? Tooltip = null,
+    string? Group = null,
+    string? Header = null,
+    string? Unit = null,
+    bool ReadOnly = false,
+    bool Multiline = false,
+    object[]? Options = null,
+    PropertyAssetKind AssetKind = PropertyAssetKind.Generic)
 {
     /// <summary>Whether a minimum is set.</summary>
     public bool HasMin => !double.IsNaN(Min);
