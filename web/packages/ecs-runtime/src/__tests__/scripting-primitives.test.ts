@@ -70,7 +70,7 @@ class TestPlayer extends Component {
     }
 }
 
-describe('ECS Scripting v2 (Signal, decorators, hierarchy helpers)', () => {
+describe('ECS scripting primitives (Signal, decorators, hierarchy helpers)', () => {
     it('supports Signal single-listener fast path, multi-listener, and deferred emit', () => {
         const sig = new Signal<number>();
         const received: number[] = [];
