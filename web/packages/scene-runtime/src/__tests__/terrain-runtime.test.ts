@@ -121,6 +121,8 @@ describe('SceneTerrainRuntime', () => {
         expect(material!.uniforms).toEqual({
             u_LayerTiling: [8, 8, 8, 8],
             u_LayerCount: 1,
+            u_MixContrast: 0.22,
+            u_LayerRoughness: [0.85, 0.85, 0.85, 0.85],
         });
         expect(material!.textures).toEqual({
             u_SplatMap: createTerrainSplatTextureId(entityId),
@@ -238,7 +240,12 @@ describe('SceneTerrainRuntime', () => {
         expect(stats.foliageEntities).toBeGreaterThan(0);
         expect(harness.warnings).toEqual([]);
         expect(harness.shaders.has(DEFAULT_TERRAIN_FOLIAGE_SHADER_ID)).toBe(true);
-        expect(harness.materials.has(createTerrainFoliageMaterialId(0))).toBe(true);
+        const foliageMatId = `axrone/terrain/foliage/material/${entityId}/0`;
+        expect(harness.materials.has(foliageMatId)).toBe(true);
+        expect(harness.materials.get(foliageMatId)?.uniforms).toMatchObject({
+            u_WindStrength: 0.08,
+            u_FoliageLodRange: [45, 110, 220],
+        });
 
         const foliageEntities = harness.world
             .getAllEntities()
@@ -249,7 +256,7 @@ describe('SceneTerrainRuntime', () => {
             expect(child.active).toBe(true);
             const renderer = child.getComponent(MeshRenderer);
             expect(renderer).toBeDefined();
-            expect(renderer!.materialId).toBe(createTerrainFoliageMaterialId(0));
+            expect(renderer!.materialId).toBe(foliageMatId);
             expect(renderer!.meshId).toBe('axrone/terrain/foliage/card');
             expect(renderer!.instanceMatrices).toBeInstanceOf(Float32Array);
             expect(renderer!.instanceMatrices!.length % 16).toBe(0);

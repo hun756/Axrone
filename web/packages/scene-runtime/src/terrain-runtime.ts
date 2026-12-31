@@ -3,16 +3,19 @@ import {
     TerrainHeightmap,
     buildTerrainFoliageInstanceChunks,
     buildTerrainMesh,
+    buildTerrainMeshWithHoles,
     createTerrainFoliageCardMesh,
     createTerrainFoliageDensityBuffer,
     createTerrainHeightfieldSource,
     createTerrainSplatBuffer,
     decodeTerrainFoliageDensity,
     decodeTerrainHeights,
+    decodeTerrainHoleMask,
     decodeTerrainSplat,
     generateNoiseHeightmap,
     isTerrainFoliageDensityPayload,
     isTerrainHeightDataPayload,
+    isTerrainHoleDataPayload,
     isTerrainSplatDataPayload,
     scatterTerrainFoliage,
     type TerrainDataDocument,
@@ -223,9 +226,30 @@ export const buildTerrainMeshDefinition = (
 export const buildTerrainSurfaceMeshDefinition = (
     meshId: string,
     heightmap: TerrainHeightmap,
-    descriptor: TerrainDescriptor
+    descriptor: TerrainDescriptor,
+    holes?: Uint8Array | null
 ): SceneMeshDefinition =>
-    buildTerrainMeshDefinition(meshId, buildTerrainMesh(heightmap, descriptor));
+    buildTerrainMeshDefinition(
+        meshId,
+        holes
+            ? buildTerrainMeshWithHoles(heightmap, descriptor, holes)
+            : buildTerrainMesh(heightmap, descriptor)
+    );
+
+export const resolveTerrainHoleMask = (
+    terrain: Terrain,
+    onWarning?: (message: string) => void
+): Uint8Array | null => {
+    if (!terrain.holeData || !isTerrainHoleDataPayload(terrain.holeData)) {
+        return null;
+    }
+    try {
+        return decodeTerrainHoleMask(terrain.holeData, terrain.resolution);
+    } catch (error) {
+        onWarning?.(`Failed to decode terrain holeData, ignoring holes: ${String(error)}`);
+        return null;
+    }
+};
 
 export const resolveTerrainSplatBuffer = (
     terrain: Terrain,
@@ -402,6 +426,7 @@ interface TerrainEntityState {
     colliderKey: string;
     appliedTerrainAsset: string;
     lastHeightmap: TerrainHeightmap | null;
+    lastHoleMask: Uint8Array | null;
     meshId: string;
     materialId: string | null;
     rendersSurface: boolean;
@@ -499,6 +524,8 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                     terrain.maxHeight,
                     terrain.resolution,
                     terrain.splatResolution,
+                    terrain.holeData.length,
+                    terrain.foliageWindStrength,
                     pending ? 'pending' : 'ready',
                     assetHeightmap ? 'asset' : 'none',
                 ]);
@@ -518,9 +545,10 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                             ? assetHeightmap ??
                               TerrainHeightmap.createFlat(terrain.resolution, 0)
                             : resolveTerrainHeightmap(terrain).heightmap;
+                    const holeMask = resolveTerrainHoleMask(terrain, this._host.onWarning);
                     const meshId = state?.meshId ?? createTerrainSurfaceMeshId(entityId);
                     this._host.registerMesh(
-                        buildTerrainSurfaceMeshDefinition(meshId, heightmap, terrain.descriptor)
+                        buildTerrainSurfaceMeshDefinition(meshId, heightmap, terrain.descriptor, holeMask)
                     );
                     surfacesBuilt += 1;
 
@@ -533,6 +561,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                             colliderKey: '',
                             appliedTerrainAsset: terrain.terrainAsset,
                             lastHeightmap: null,
+                            lastHoleMask: null,
                             meshId,
                             materialId: null,
                             rendersSurface: false,
@@ -544,6 +573,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                     }
                     state.meshId = meshId;
                     state.lastHeightmap = heightmap;
+                    state.lastHoleMask = holeMask;
 
                     // Foliage derives from the same heightmap + density data;
                     // rebuild only when the geometry/foliage inputs changed.
@@ -649,10 +679,20 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
         });
 
         const tiling: [number, number, number, number] = [8, 8, 8, 8];
+        const roughness: [number, number, number, number] = [0.85, 0.85, 0.85, 0.85];
+        let blendContrastSum = 0;
+        let blendContrastCount = 0;
         const layerTextureIds: string[] = [];
         for (let layerIndex = 0; layerIndex < 4; layerIndex += 1) {
             const layer = terrain.layers[layerIndex];
             tiling[layerIndex] = layer?.tiling ?? 8;
+            if (layer?.roughness !== undefined && Number.isFinite(layer.roughness)) {
+                roughness[layerIndex] = Math.max(0.04, Math.min(1, layer.roughness));
+            }
+            if (layer?.blendContrast !== undefined && Number.isFinite(layer.blendContrast)) {
+                blendContrastSum += layer.blendContrast;
+                blendContrastCount += 1;
+            }
             const textureId = createTerrainLayerTextureId(entityId, layerIndex);
             let source: SceneTextureDefinition['source'] = {
                 kind: 'color',
@@ -681,6 +721,10 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
             layerTextureIds.push(textureId);
         }
 
+        const mixContrast =
+            blendContrastCount > 0
+                ? Math.max(0.04, Math.min(0.8, blendContrastSum / blendContrastCount))
+                : 0.22;
         const materialId = createTerrainSurfaceMaterialId(entityId);
         this._host.createMaterial({
             id: materialId,
@@ -688,6 +732,8 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
             uniforms: {
                 u_LayerTiling: tiling,
                 u_LayerCount: Math.max(terrain.layers.length, 1),
+                u_MixContrast: mixContrast,
+                u_LayerRoughness: roughness,
             },
             textures: {
                 u_SplatMap: splatTextureId,
@@ -767,7 +813,11 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
             return false;
         }
 
-        const source = createTerrainHeightfieldSource(state.lastHeightmap, terrain.descriptor);
+        const source = createTerrainHeightfieldSource(
+            state.lastHeightmap,
+            terrain.descriptor,
+            state.lastHoleMask
+        );
         this._host.onHeightfieldChanged(state.entityId, state.entity, source);
         state.colliderKey = nextKey;
         state.hasCollider = true;
@@ -903,7 +953,23 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                 alignToNormal: layer.alignToNormal,
                 rowMajor: true,
             });
-            const materialId = createTerrainFoliageMaterialId(layerIndex);
+            const lod0 = Math.max(5, layer.lod0Distance ?? 45);
+            const lod1 = Math.max(lod0 + 5, layer.lod1Distance ?? 110);
+            const cullDist = Math.max(lod1 + 10, layer.cullDistance ?? 220);
+            const materialId = `${FOLIAGE_MATERIAL_PREFIX}/${entityId}/${layerIndex}`;
+            const defaultTint =
+                FOLIAGE_LAYER_TINTS[layerIndex % FOLIAGE_LAYER_TINTS.length]!;
+            this._host.createMaterial({
+                id: materialId,
+                shaderId: DEFAULT_TERRAIN_FOLIAGE_SHADER_ID,
+                uniforms: {
+                    u_TintColor: defaultTint,
+                    u_UseAlbedo: false,
+                    u_WindStrength: terrain.foliageWindStrength,
+                    u_FoliageLodRange: [lod0, lod1, cullDist],
+                },
+                textures: { u_Albedo: FOLIAGE_WHITE_TEXTURE_ID },
+            });
 
             for (const chunk of chunks) {
                 const child = this._host.createEntity(
