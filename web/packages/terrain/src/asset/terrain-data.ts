@@ -66,6 +66,8 @@ export interface TerrainDataDocument {
     readonly foliageLayers: readonly TerrainFoliageLayer[];
     readonly foliageData: readonly string[];
     readonly foliageSeed: number;
+    /** Optional foliage wind sway strength in `[0, 1]`. */
+    readonly foliageWindStrength?: number;
     /** Optional bit-packed `athl1:` cave/tunnel hole mask. */
     readonly holeData?: string;
     /** Optional non-destructive `ShaperStack` op-journal. */
@@ -88,6 +90,7 @@ export interface CreateTerrainDataDocumentInput {
     readonly foliageLayers?: readonly TerrainFoliageLayer[];
     readonly foliageData?: readonly string[];
     readonly foliageSeed?: number;
+    readonly foliageWindStrength?: number;
     readonly holeData?: string;
     readonly shaperStack?: ShaperStackDocument | null;
 }
@@ -98,16 +101,58 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isSourceKind = (value: unknown): value is TerrainSourceKind =>
     TERRAIN_SOURCE_KINDS.includes(value as TerrainSourceKind);
 
-const cloneFrozenLayer = (layer: TerrainLayer): TerrainLayer =>
-    Object.freeze({
+const cloneFrozenLayer = (layer: TerrainLayer): TerrainLayer => {
+    const out: {
+        id: string;
+        name: string;
+        textureAsset: string;
+        tiling: number;
+        normalTextureAsset?: string;
+        ormTextureAsset?: string;
+        heightTextureAsset?: string;
+        normalStrength?: number;
+        tintHex?: string;
+        roughness?: number;
+        blendContrast?: number;
+    } = {
         id: layer.id,
         name: layer.name,
         textureAsset: layer.textureAsset,
         tiling: layer.tiling,
-    });
+    };
+    if (layer.normalTextureAsset) out.normalTextureAsset = layer.normalTextureAsset;
+    if (layer.ormTextureAsset) out.ormTextureAsset = layer.ormTextureAsset;
+    if (layer.heightTextureAsset) out.heightTextureAsset = layer.heightTextureAsset;
+    if (layer.normalStrength !== undefined && Number.isFinite(layer.normalStrength)) {
+        out.normalStrength = layer.normalStrength;
+    }
+    if (typeof layer.tintHex === 'string' && layer.tintHex.length > 0) {
+        out.tintHex = layer.tintHex;
+    }
+    if (layer.roughness !== undefined && Number.isFinite(layer.roughness)) {
+        out.roughness = Math.max(0, Math.min(1, layer.roughness));
+    }
+    if (layer.blendContrast !== undefined && Number.isFinite(layer.blendContrast)) {
+        out.blendContrast = Math.max(0.01, Math.min(1, layer.blendContrast));
+    }
+    return Object.freeze(out);
+};
 
-const cloneFrozenFoliageLayer = (layer: TerrainFoliageLayer): TerrainFoliageLayer =>
-    Object.freeze({
+const cloneFrozenFoliageLayer = (layer: TerrainFoliageLayer): TerrainFoliageLayer => {
+    const out: {
+        id: string;
+        name: string;
+        meshAsset: string;
+        density: number;
+        minScale: number;
+        maxScale: number;
+        alignToNormal: boolean;
+        maxSlopeDeg: number;
+        tintHex?: string;
+        lod0Distance?: number;
+        lod1Distance?: number;
+        cullDistance?: number;
+    } = {
         id: layer.id,
         name: layer.name,
         meshAsset: layer.meshAsset,
@@ -116,7 +161,21 @@ const cloneFrozenFoliageLayer = (layer: TerrainFoliageLayer): TerrainFoliageLaye
         maxScale: layer.maxScale,
         alignToNormal: layer.alignToNormal,
         maxSlopeDeg: layer.maxSlopeDeg,
-    });
+    };
+    if (typeof layer.tintHex === 'string' && layer.tintHex.length > 0) {
+        out.tintHex = layer.tintHex;
+    }
+    if (layer.lod0Distance !== undefined && Number.isFinite(layer.lod0Distance)) {
+        out.lod0Distance = Math.max(5, layer.lod0Distance);
+    }
+    if (layer.lod1Distance !== undefined && Number.isFinite(layer.lod1Distance)) {
+        out.lod1Distance = Math.max(10, layer.lod1Distance);
+    }
+    if (layer.cullDistance !== undefined && Number.isFinite(layer.cullDistance)) {
+        out.cullDistance = Math.max(20, layer.cullDistance);
+    }
+    return Object.freeze(out);
+};
 
 /** Creates a validated, deeply frozen {@link TerrainDataDocument}. */
 export const createTerrainDataDocument = (
@@ -145,6 +204,9 @@ export const createTerrainDataDocument = (
         foliageLayers: Object.freeze((input.foliageLayers ?? []).map(cloneFrozenFoliageLayer)),
         foliageData: Object.freeze([...(input.foliageData ?? [])]),
         foliageSeed: Math.trunc(input.foliageSeed ?? DEFAULT_TERRAIN_FOLIAGE_SEED),
+        ...(input.foliageWindStrength !== undefined && Number.isFinite(input.foliageWindStrength)
+            ? { foliageWindStrength: Math.max(0, Math.min(1, input.foliageWindStrength)) }
+            : {}),
         ...(input.holeData ? { holeData: input.holeData } : {}),
         ...(input.shaperStack ? { shaperStack: input.shaperStack } : {}),
     });
@@ -282,12 +344,46 @@ const parseLayers = (value: unknown): TerrainLayer[] => {
             );
         }
 
-        result.push({
+        const parsedLayer: {
+            id: string;
+            name: string;
+            textureAsset: string;
+            tiling: number;
+            normalTextureAsset?: string;
+            ormTextureAsset?: string;
+            heightTextureAsset?: string;
+            normalStrength?: number;
+            tintHex?: string;
+            roughness?: number;
+            blendContrast?: number;
+        } = {
             id: typeof entry.id === 'string' ? entry.id : '',
             name: typeof entry.name === 'string' ? entry.name : `Layer ${index + 1}`,
             textureAsset: typeof entry.textureAsset === 'string' ? entry.textureAsset : '',
             tiling: Number(entry.tiling),
-        });
+        };
+        if (typeof entry.normalTextureAsset === 'string' && entry.normalTextureAsset.length > 0) {
+            parsedLayer.normalTextureAsset = entry.normalTextureAsset;
+        }
+        if (typeof entry.ormTextureAsset === 'string' && entry.ormTextureAsset.length > 0) {
+            parsedLayer.ormTextureAsset = entry.ormTextureAsset;
+        }
+        if (typeof entry.heightTextureAsset === 'string' && entry.heightTextureAsset.length > 0) {
+            parsedLayer.heightTextureAsset = entry.heightTextureAsset;
+        }
+        if (typeof entry.normalStrength === 'number' && Number.isFinite(entry.normalStrength)) {
+            parsedLayer.normalStrength = entry.normalStrength;
+        }
+        if (typeof entry.tintHex === 'string' && entry.tintHex.length > 0) {
+            parsedLayer.tintHex = entry.tintHex;
+        }
+        if (typeof entry.roughness === 'number' && Number.isFinite(entry.roughness)) {
+            parsedLayer.roughness = Math.max(0, Math.min(1, entry.roughness));
+        }
+        if (typeof entry.blendContrast === 'number' && Number.isFinite(entry.blendContrast)) {
+            parsedLayer.blendContrast = Math.max(0.01, Math.min(1, entry.blendContrast));
+        }
+        result.push(parsedLayer);
     }
 
     return result;
@@ -309,7 +405,20 @@ const parseFoliageLayers = (value: unknown): TerrainFoliageLayer[] => {
             );
         }
 
-        result.push({
+        const parsedFoliage: {
+            id: string;
+            name: string;
+            meshAsset: string;
+            density: number;
+            minScale: number;
+            maxScale: number;
+            alignToNormal: boolean;
+            maxSlopeDeg: number;
+            tintHex?: string;
+            lod0Distance?: number;
+            lod1Distance?: number;
+            cullDistance?: number;
+        } = {
             id: typeof entry.id === 'string' ? entry.id : '',
             name: typeof entry.name === 'string' ? entry.name : `Foliage ${index + 1}`,
             meshAsset: typeof entry.meshAsset === 'string' ? entry.meshAsset : '',
@@ -318,7 +427,20 @@ const parseFoliageLayers = (value: unknown): TerrainFoliageLayer[] => {
             maxScale: Number(entry.maxScale),
             alignToNormal: Boolean(entry.alignToNormal),
             maxSlopeDeg: Number(entry.maxSlopeDeg),
-        });
+        };
+        if (typeof entry.tintHex === 'string' && entry.tintHex.length > 0) {
+            parsedFoliage.tintHex = entry.tintHex;
+        }
+        if (typeof entry.lod0Distance === 'number' && Number.isFinite(entry.lod0Distance)) {
+            parsedFoliage.lod0Distance = Math.max(5, entry.lod0Distance);
+        }
+        if (typeof entry.lod1Distance === 'number' && Number.isFinite(entry.lod1Distance)) {
+            parsedFoliage.lod1Distance = Math.max(10, entry.lod1Distance);
+        }
+        if (typeof entry.cullDistance === 'number' && Number.isFinite(entry.cullDistance)) {
+            parsedFoliage.cullDistance = Math.max(20, entry.cullDistance);
+        }
+        result.push(parsedFoliage);
     }
 
     return result;
@@ -392,6 +514,9 @@ export const parseTerrainDataDocument = (source: string | unknown): TerrainDataD
         foliageLayers: parseFoliageLayers(raw.foliageLayers),
         foliageData: foliageDataRaw.map((entry) => (typeof entry === 'string' ? entry : '')),
         foliageSeed: Number(raw.foliageSeed ?? DEFAULT_TERRAIN_FOLIAGE_SEED),
+        ...(typeof raw.foliageWindStrength === 'number' && Number.isFinite(raw.foliageWindStrength)
+            ? { foliageWindStrength: raw.foliageWindStrength }
+            : {}),
         ...(typeof raw.holeData === 'string' && raw.holeData.length > 0
             ? { holeData: raw.holeData }
             : {}),

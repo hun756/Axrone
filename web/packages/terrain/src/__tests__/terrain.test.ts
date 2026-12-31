@@ -5,12 +5,15 @@ import {
     TerrainError,
     TerrainErrorCode,
     TerrainHeightmap,
+    applyTerrainBrushStamp,
     buildTerrainMesh,
     createTerrainHeightfieldSource,
     decodeHeightmapFromImageData,
     generateNoiseHeightmap,
     isTerrainResolution,
+    resolveTerrainBrushOptions,
     resolveTerrainNoiseOptions,
+    updateTerrainMeshRegion,
     validateTerrainDescriptor,
     validateTerrainFoliageLayers,
     type TerrainDescriptor,
@@ -477,6 +480,45 @@ describe('buildTerrainMesh', () => {
         const bx = mesh.positions[i2 * 3]! - mesh.positions[i0 * 3]!;
         const bz = mesh.positions[i2 * 3 + 2]! - mesh.positions[i0 * 3 + 2]!;
         expect(ax * bz - az * bx).toBeLessThan(0);
+    });
+
+    it('updateTerrainMeshRegion matches full buildTerrainMesh bit-for-bit across brush and box patches', () => {
+        const descriptor = createDescriptor({ width: 100, length: 80, maxHeight: 30, resolution: 65 });
+        const base = generateNoiseHeightmap(descriptor, { seed: 42 });
+        const heights = new Float32Array(base.heights);
+        const mesh = buildTerrainMesh(TerrainHeightmap.fromRawHeights(65, heights), descriptor);
+
+        const brush = resolveTerrainBrushOptions({ kind: 'raise', radius: 10, strength: 0.4 });
+        for (const [localX, localZ] of [
+            [0, 0],
+            [-49, -39],
+            [49, 39],
+        ] as const) {
+            applyTerrainBrushStamp({ heights, descriptor, brush, localX, localZ });
+            const range = updateTerrainMeshRegion(mesh, heights, descriptor, {
+                localX,
+                localZ,
+                radius: brush.radius,
+            });
+            expect(range.count).toBeGreaterThan(0);
+            expect(range.count).toBeLessThan(mesh.positions.length);
+
+            const full = buildTerrainMesh(TerrainHeightmap.fromRawHeights(65, heights), descriptor);
+            expect(mesh.positions).toEqual(full.positions);
+            expect(mesh.normals).toEqual(full.normals);
+        }
+
+        // Also test explicit grid-box patch
+        heights[10 * 65 + 12] = 0.95;
+        updateTerrainMeshRegion(mesh, heights, descriptor, {
+            minX: 12,
+            maxX: 12,
+            minZ: 10,
+            maxZ: 10,
+        });
+        const fullBox = buildTerrainMesh(TerrainHeightmap.fromRawHeights(65, heights), descriptor);
+        expect(mesh.positions).toEqual(fullBox.positions);
+        expect(mesh.normals).toEqual(fullBox.normals);
     });
 });
 
