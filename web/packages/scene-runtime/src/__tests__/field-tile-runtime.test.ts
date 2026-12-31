@@ -43,6 +43,11 @@ describe('SceneFieldTileRuntime', () => {
             expect(allDefs[0]!.indices).toBe(allDefs[1]!.indices);
         }
 
+        // Invalidate a small brush region — only overlapping resident tiles should rebuild
+        const rebuilt = runtime.invalidateRegion(-50, -50, 8);
+        expect(rebuilt).toBeGreaterThanOrEqual(1);
+        expect(rebuilt).toBeLessThanOrEqual(first.activeTiles);
+
         runtime.dispose();
         expect(runtime.activeTileCount).toBe(0);
         expect(meshes.size).toBe(0);

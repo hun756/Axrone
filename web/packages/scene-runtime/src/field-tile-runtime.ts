@@ -6,6 +6,7 @@ import {
     getSharedFieldTileIndices,
     type FieldTileCoord,
     type FieldTileLod,
+    type FieldTileNeighborLods,
     type FieldTileStreamingOptions,
     type TerrainDescriptor,
     type TerrainHeightmap,
@@ -51,13 +52,16 @@ const createTileMeshId = (prefix: string, coord: FieldTileCoord): string =>
 export class SceneFieldTileRuntime {
     private readonly _prefix: string;
     private readonly _descriptor: TerrainDescriptor;
-    private readonly _heightmap: TerrainHeightmap;
+    private _heightmap: TerrainHeightmap;
     private readonly _tileSegments: number;
     private readonly _tileSpan: number;
     private readonly _tilesPerSide: number;
     private readonly _governor: FieldTileStreamingGovernor;
     private readonly _pool = new FieldBufferPool({ maxPerBucket: 16 });
-    private readonly _activeMeshes = new Map<string, { meshId: string; lod: FieldTileLod }>();
+    private readonly _activeMeshes = new Map<
+        string,
+        { meshId: string; coord: FieldTileCoord; lod: FieldTileLod }
+    >();
 
     constructor(
         private readonly _host: SceneFieldTileRuntimeHost,
@@ -80,6 +84,46 @@ export class SceneFieldTileRuntime {
 
     get activeTileCount(): number {
         return this._activeMeshes.size;
+    }
+
+    /** Updates the backing heightmap reference (call `invalidateRegion` to rebuild touched tiles). */
+    setHeightmap(heightmap: TerrainHeightmap): void {
+        this._heightmap = heightmap;
+    }
+
+    /**
+     * Incrementally rebuilds only resident tiles whose footprint overlaps the
+     * terrain-local brush circle `(localX, localZ, radius)` plus a 1-cell normal halo.
+     * Returns the number of resident tiles rebuilt.
+     */
+    invalidateRegion(localX: number, localZ: number, radius: number): number {
+        const { width, length, resolution } = this._descriptor;
+        const haloX = (2 * width) / Math.max(resolution - 1, 1);
+        const haloZ = (2 * length) / Math.max(resolution - 1, 1);
+        const rx = Math.max(0, radius) + haloX;
+        const rz = Math.max(0, radius) + haloZ;
+
+        const uMin = Math.max(0, (localX - rx) / width + 0.5);
+        const uMax = Math.min(1, (localX + rx) / width + 0.5);
+        const vMin = Math.max(0, (localZ - rz) / length + 0.5);
+        const vMax = Math.min(1, (localZ + rz) / length + 0.5);
+
+        const tx0 = Math.max(0, Math.min(this._tilesPerSide - 1, Math.floor(uMin * this._tilesPerSide)));
+        const tx1 = Math.max(0, Math.min(this._tilesPerSide - 1, Math.floor(uMax * this._tilesPerSide)));
+        const tz0 = Math.max(0, Math.min(this._tilesPerSide - 1, Math.floor(vMin * this._tilesPerSide)));
+        const tz1 = Math.max(0, Math.min(this._tilesPerSide - 1, Math.floor(vMax * this._tilesPerSide)));
+
+        let rebuilt = 0;
+        for (let tz = tz0; tz <= tz1; tz += 1) {
+            for (let tx = tx0; tx <= tx1; tx += 1) {
+                const entry = this._activeMeshes.get(createFieldTileKey({ tileX: tx, tileZ: tz }));
+                if (!entry) continue;
+                if (this._registerTileMesh(entry.coord, entry.lod)) {
+                    rebuilt += 1;
+                }
+            }
+        }
+        return rebuilt;
     }
 
     /** Advances tile residency around world-space `(focusX, focusZ)`. */
@@ -142,11 +186,27 @@ export class SceneFieldTileRuntime {
             return false;
         }
 
+        const neighborLods: FieldTileNeighborLods = {
+            north: this._activeMeshes.get(
+                createFieldTileKey({ tileX: coord.tileX, tileZ: coord.tileZ - 1 })
+            )?.lod,
+            south: this._activeMeshes.get(
+                createFieldTileKey({ tileX: coord.tileX, tileZ: coord.tileZ + 1 })
+            )?.lod,
+            west: this._activeMeshes.get(
+                createFieldTileKey({ tileX: coord.tileX - 1, tileZ: coord.tileZ })
+            )?.lod,
+            east: this._activeMeshes.get(
+                createFieldTileKey({ tileX: coord.tileX + 1, tileZ: coord.tileZ })
+            )?.lod,
+        };
+
         const tileData = buildFieldTileVertices(this._heightmap, this._descriptor, {
             originCellX,
             originCellZ,
             tileSegments: this._tileSegments,
             lod,
+            neighborLods,
         });
         const indices = getSharedFieldTileIndices(this._tileSegments, lod);
 
@@ -180,7 +240,7 @@ export class SceneFieldTileRuntime {
         });
         this._pool.releaseFloat32(interleaved);
 
-        this._activeMeshes.set(createFieldTileKey(coord), { meshId, lod });
+        this._activeMeshes.set(createFieldTileKey(coord), { meshId, coord, lod });
         return true;
     }
 }
