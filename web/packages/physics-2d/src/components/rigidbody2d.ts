@@ -386,7 +386,8 @@ export class Rigidbody2D extends Component {
         const position = this._transform.position;
         const rotation = this.getTransformRotationRadians();
 
-        this._bodyId = (this._physicsWorld as any).getBodyManager().createBody({
+        const bodyManager = (this._physicsWorld as any).getBodyManager();
+        this._bodyId = bodyManager.createBody({
             type: this._bodyType as unknown as BodyType,
             position: { x: position.x, y: position.y },
             rotation,
@@ -401,6 +402,12 @@ export class Rigidbody2D extends Component {
             awake: this._awake,
             enabled: this.isSimulatable(),
         });
+
+        // Ensure dynamic bodies have finite inverse mass even before (or without)
+        // a collider attaching and recomputing shape-derived mass data.
+        if (this._bodyType === RigidbodyType2D.Dynamic && this._mass > 0) {
+            bodyManager.setMassData(this._bodyId, this._mass, this._mass, { x: 0, y: 0 });
+        }
     }
 
     private destroyPhysicsBody(): void {
