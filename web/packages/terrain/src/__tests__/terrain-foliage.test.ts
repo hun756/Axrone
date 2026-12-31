@@ -499,3 +499,31 @@ describe('buildTerrainFoliageBatchMesh', () => {
         expect(chunks.reduce((sum, c) => sum + c.instanceCount, 0)).toBe(2);
     });
 });
+
+describe('incremental foliage scatter', () => {
+    it('matches full scatter through local edits, cap changes and reseeding', () => {
+        const density = new Uint8Array(256 * 256).fill(255);
+        const heights = new Float32Array(33 * 33).fill(0.4);
+        const options = {
+            descriptor: createDescriptor(), layer: createLayer({ density: 1, alignToNormal: true }),
+            density, densityResolution: 256 as const, seed: 12,
+            heightmap: TerrainHeightmap.fromRawHeights(33, heights),
+        };
+        const cacheKey = {};
+        const cached = () => scatterTerrainFoliage({ ...options, cacheKey });
+        const initial = cached();
+        expect(initial.length).toBe(TERRAIN_MAX_FOLIAGE_INSTANCES);
+        expect(cached()).toBe(initial);
+        heights[16 * 33 + 16] = 1;
+        options.heightmap = TerrainHeightmap.fromRawHeights(33, heights);
+        const changed = cached();
+        const original = new Set(initial);
+        expect(changed.filter((item) => original.has(item)).length).toBeGreaterThan(initial.length * 0.9);
+        expect(changed).toEqual(scatterTerrainFoliage(options));
+        density.fill(0, 0, 256 * 180);
+        expect(cached()).toEqual(scatterTerrainFoliage(options));
+        density.fill(255);
+        options.seed++;
+        expect(cached()).toEqual(scatterTerrainFoliage(options));
+    });
+});
