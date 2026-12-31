@@ -140,10 +140,23 @@ export const getSharedFieldTileIndices = (
     return indices;
 };
 
+export interface FieldTileNeighborLods {
+    /** Neighbor at `tileZ - 1` (`localZ === 0` edge). */
+    readonly north?: FieldTileLod;
+    /** Neighbor at `tileZ + 1` (`localZ === cellsPerSide` edge). */
+    readonly south?: FieldTileLod;
+    /** Neighbor at `tileX - 1` (`localX === 0` edge). */
+    readonly west?: FieldTileLod;
+    /** Neighbor at `tileX + 1` (`localX === cellsPerSide` edge). */
+    readonly east?: FieldTileLod;
+}
+
 /**
  * Builds vertex attributes for one tile inside a global heightmap using
  * global-coordinate central differences so neighboring tiles share identical
- * boundary normals.
+ * boundary normals. When `neighborLods` specifies a coarser adjacent tile
+ * (`neighborLod > lod`), intermediate boundary vertices are linearly stitched
+ * onto the coarser neighbor's edge segment to eliminate T-junction cracks.
  */
 export const buildFieldTileVertices = (
     heightmap: TerrainHeightmap,
@@ -153,6 +166,7 @@ export const buildFieldTileVertices = (
         readonly originCellZ: number;
         readonly tileSegments: number;
         readonly lod: FieldTileLod;
+        readonly neighborLods?: FieldTileNeighborLods;
     }
 ): FieldTileVertexData => {
     validateTerrainDescriptor(descriptor);
@@ -174,6 +188,32 @@ export const buildFieldTileVertices = (
 
     const clampIndex = (idx: number): number =>
         idx < 0 ? 0 : idx > lastIndex ? lastIndex : idx;
+
+    const stitchEdge = (
+        pos: Float32Array,
+        norm: Float32Array,
+        ratio: number,
+        indexAt: (i: number) => number
+    ): void => {
+        if (ratio <= 1) return;
+        for (let i = 0; i < cellsPerSide; i += ratio) {
+            const next = Math.min(cellsPerSide, i + ratio);
+            const a = indexAt(i) * 3;
+            const b = indexAt(next) * 3;
+            for (let k = i + 1; k < next; k += 1) {
+                const t = (k - i) / (next - i);
+                const dst = indexAt(k) * 3;
+                pos[dst + 1] = pos[a + 1]! + (pos[b + 1]! - pos[a + 1]!) * t;
+                const nx = norm[a]! + (norm[b]! - norm[a]!) * t;
+                const ny = norm[a + 1]! + (norm[b + 1]! - norm[a + 1]!) * t;
+                const nz = norm[a + 2]! + (norm[b + 2]! - norm[a + 2]!) * t;
+                const inv = 1 / Math.max(Math.hypot(nx, ny, nz), EPSILON);
+                norm[dst] = nx * inv;
+                norm[dst + 1] = ny * inv;
+                norm[dst + 2] = nz * inv;
+            }
+        }
+    };
 
     let outIndex = 0;
     for (let localZ = 0; localZ <= cellsPerSide; localZ += 1) {
@@ -217,6 +257,28 @@ export const buildFieldTileVertices = (
             normals[posOffset + 2] = -slopeZ * invLen;
 
             outIndex += 1;
+        }
+    }
+
+    const neighbors = options.neighborLods;
+    if (neighbors) {
+        if (neighbors.north !== undefined && neighbors.north > lod) {
+            stitchEdge(positions, normals, 1 << (neighbors.north - lod), (x) => x);
+        }
+        if (neighbors.south !== undefined && neighbors.south > lod) {
+            const southRow = cellsPerSide * vertsPerSide;
+            stitchEdge(positions, normals, 1 << (neighbors.south - lod), (x) => southRow + x);
+        }
+        if (neighbors.west !== undefined && neighbors.west > lod) {
+            stitchEdge(positions, normals, 1 << (neighbors.west - lod), (z) => z * vertsPerSide);
+        }
+        if (neighbors.east !== undefined && neighbors.east > lod) {
+            stitchEdge(
+                positions,
+                normals,
+                1 << (neighbors.east - lod),
+                (z) => z * vertsPerSide + cellsPerSide
+            );
         }
     }
 

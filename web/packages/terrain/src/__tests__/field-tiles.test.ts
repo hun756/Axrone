@@ -45,6 +45,35 @@ describe('FieldTiles shared index buffers & seam-free normals', () => {
             expect(leftTile.normals[leftIdx + 2]).toBeCloseTo(rightTile.normals[rightIdx + 2]!, 6);
         }
     });
+
+    it('stitches LOD0 east border onto an adjacent LOD1 tile with zero T-junction crack', () => {
+        const descriptor = { width: 100, length: 100, maxHeight: 30, resolution: 33 as const };
+        const heightmap = generateNoiseHeightmap(descriptor, { seed: 123, octaves: 4 });
+
+        const fineTile = buildFieldTileVertices(heightmap, descriptor, {
+            originCellX: 0,
+            originCellZ: 0,
+            tileSegments: 16,
+            lod: 0,
+            neighborLods: { east: 1 },
+        });
+        const coarseTile = buildFieldTileVertices(heightmap, descriptor, {
+            originCellX: 16,
+            originCellZ: 0,
+            tileSegments: 16,
+            lod: 1,
+        });
+
+        const fineSide = fineTile.tileVerticesPerSide; // 17
+        const coarseSide = coarseTile.tileVerticesPerSide; // 9
+        for (let cz = 0; cz < coarseSide - 1; cz += 1) {
+            const coarseY0 = coarseTile.positions[(cz * coarseSide + 0) * 3 + 1]!;
+            const coarseY1 = coarseTile.positions[((cz + 1) * coarseSide + 0) * 3 + 1]!;
+            const midFineZ = cz * 2 + 1;
+            const stitchedY = fineTile.positions[(midFineZ * fineSide + (fineSide - 1)) * 3 + 1]!;
+            expect(stitchedY).toBeCloseTo((coarseY0 + coarseY1) * 0.5, 5);
+        }
+    });
 });
 
 describe('FieldTileStreamingGovernor', () => {
