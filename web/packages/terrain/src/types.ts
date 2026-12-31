@@ -28,6 +28,20 @@ export interface TerrainLayer {
     readonly textureAsset: string;
     /** World-space tiling repeat across the terrain footprint. */
     readonly tiling: number;
+    /** Optional project-relative tangent-space normal map path. */
+    readonly normalTextureAsset?: string;
+    /** Optional project-relative packed ORM (AO/Roughness/Metallic) texture path. */
+    readonly ormTextureAsset?: string;
+    /** Optional project-relative displacement/height texture path for height blending. */
+    readonly heightTextureAsset?: string;
+    /** Normal map intensity multiplier in `[0, 2]` (default: `1`). */
+    readonly normalStrength?: number;
+    /** Optional hex tint color (`#rrggbb`) for procedural/blended albedo tinting. */
+    readonly tintHex?: string;
+    /** Optional scalar surface roughness in `[0, 1]` when no ORM map overrides it. */
+    readonly roughness?: number;
+    /** Optional height-blend contrast in `[0.01, 1]` for splat layer transitions. */
+    readonly blendContrast?: number;
 }
 
 /** Maximum simultaneous foliage layers per terrain. */
@@ -46,6 +60,14 @@ export interface TerrainFoliageLayer {
     readonly alignToNormal: boolean;
     /** Instances are skipped on slopes steeper than this (degrees). */
     readonly maxSlopeDeg: number;
+    /** Optional hex tint color (`#rrggbb`) for instanced foliage shading. */
+    readonly tintHex?: string;
+    /** Optional LOD0 distance in meters (defaults to `45`). */
+    readonly lod0Distance?: number;
+    /** Optional LOD1 distance in meters (defaults to `110`). */
+    readonly lod1Distance?: number;
+    /** Optional cull distance in meters (defaults to `220`). */
+    readonly cullDistance?: number;
 }
 
 export interface TerrainFoliageInstance {
@@ -134,12 +156,36 @@ export interface TerrainHeightfieldSource {
     readonly scaleX: number;
     readonly scaleY: number;
     readonly scaleZ: number;
+    /** Optional per-cell hole mask (`(width - 1) × (depth - 1)`, non-zero = carved hole). */
+    readonly holes?: Uint8Array | null;
 }
 
 export type TerrainBrushKind = 'raise' | 'lower' | 'smooth' | 'flatten';
 
 /** All supported brush kinds as a runtime array (single source of truth). */
 export const TERRAIN_BRUSH_KINDS: readonly TerrainBrushKind[] = ['raise', 'lower', 'smooth', 'flatten'] as const;
+
+export type TerrainBrushShape =
+    | 'smooth'
+    | 'cone'
+    | 'plateau'
+    | 'ridged'
+    | 'crater'
+    | 'terrace'
+    | 'erosion'
+    | 'square';
+
+/** All supported 2D brush alpha stamp shapes (single source of truth for CPU & GPU). */
+export const TERRAIN_BRUSH_SHAPES: readonly TerrainBrushShape[] = [
+    'smooth',
+    'cone',
+    'plateau',
+    'ridged',
+    'crater',
+    'terrace',
+    'erosion',
+    'square',
+] as const;
 
 /** Height brush: strength 1 moves a sample by this fraction of full height range per stamp. */
 export const TERRAIN_BRUSH_HEIGHT_STAMP_SCALE = 0.04;
@@ -161,24 +207,41 @@ export const TERRAIN_RAYCAST_DEFAULT_MAX_DISTANCE = 10_000;
 
 export interface TerrainBrushOptions {
     readonly kind?: TerrainBrushKind;
+    /** 2D alpha stamp shape applied identically on CPU and GPU (default: `'smooth'`). */
+    readonly shape?: TerrainBrushShape;
     /** World-space brush radius. */
     readonly radius?: number;
     /** Normalized stamp intensity in (0, 1]. */
     readonly strength?: number;
     /** Falloff exponent shaping the brush edge; 1 = smoothstep. */
     readonly falloff?: number;
-    /** Normalized target height for the flatten brush. */
+    /** Normalized target height for the flatten brush. When omitted, samples the center height. */
     readonly flattenTarget?: number;
 }
 
-export type ResolvedTerrainBrushOptions = Required<TerrainBrushOptions>;
+export interface ResolvedTerrainBrushOptions {
+    readonly kind: TerrainBrushKind;
+    readonly shape?: TerrainBrushShape;
+    readonly radius: number;
+    readonly strength: number;
+    readonly falloff: number;
+    readonly flattenTarget: number;
+    /**
+     * When `false` (set automatically when `flattenTarget` is omitted in `resolveTerrainBrushOptions`),
+     * the flatten brush samples the terrain height under the brush center.
+     * When `true` (or omitted on manually constructed objects), `flattenTarget` is honored verbatim.
+     */
+    readonly explicitFlattenTarget?: boolean;
+}
 
 export const DEFAULT_TERRAIN_BRUSH_OPTIONS: ResolvedTerrainBrushOptions = Object.freeze({
     kind: 'raise',
+    shape: 'smooth',
     radius: 8,
     strength: 0.5,
     falloff: 1,
     flattenTarget: 0,
+    explicitFlattenTarget: false,
 });
 
 export interface TerrainRaycastHit {
@@ -297,6 +360,7 @@ export const resolveTerrainBrushOptions = (
     const resolved: ResolvedTerrainBrushOptions = {
         ...DEFAULT_TERRAIN_BRUSH_OPTIONS,
         ...options,
+        explicitFlattenTarget: options.flattenTarget !== undefined,
     };
 
     validateTerrainBrushOptions(resolved);
