@@ -23,6 +23,7 @@ export interface TerrainConfig {
     readonly source?: TerrainSourceKind;
     readonly heightmapAsset?: string;
     readonly heightData?: string;
+    readonly holeData?: string;
     readonly width?: number;
     readonly length?: number;
     readonly maxHeight?: number;
@@ -34,6 +35,7 @@ export interface TerrainConfig {
     readonly foliageLayers?: readonly Partial<TerrainFoliageLayer>[];
     readonly foliageData?: readonly string[];
     readonly foliageSeed?: number;
+    readonly foliageWindStrength?: number;
     readonly materialId?: string | null;
     readonly castShadows?: boolean;
     readonly generateCollider?: boolean;
@@ -133,17 +135,49 @@ const normalizeLayers = (
         }
 
         const tiling = Number(entry.tiling);
-        layers.push(
-            Object.freeze({
-                id:
-                    typeof entry.id === 'string' && entry.id.length > 0
-                        ? entry.id
-                        : createTerrainLayerId(),
-                name: typeof entry.name === 'string' ? entry.name : `Layer ${layers.length + 1}`,
-                textureAsset: typeof entry.textureAsset === 'string' ? entry.textureAsset : '',
-                tiling: Number.isFinite(tiling) && tiling > 0 ? tiling : 8,
-            })
-        );
+        const normalized: {
+            id: string;
+            name: string;
+            textureAsset: string;
+            tiling: number;
+            normalTextureAsset?: string;
+            ormTextureAsset?: string;
+            heightTextureAsset?: string;
+            normalStrength?: number;
+            tintHex?: string;
+            roughness?: number;
+            blendContrast?: number;
+        } = {
+            id:
+                typeof entry.id === 'string' && entry.id.length > 0
+                    ? entry.id
+                    : createTerrainLayerId(),
+            name: typeof entry.name === 'string' ? entry.name : `Layer ${layers.length + 1}`,
+            textureAsset: typeof entry.textureAsset === 'string' ? entry.textureAsset : '',
+            tiling: Number.isFinite(tiling) && tiling > 0 ? tiling : 8,
+        };
+        if (typeof entry.normalTextureAsset === 'string' && entry.normalTextureAsset.length > 0) {
+            normalized.normalTextureAsset = entry.normalTextureAsset;
+        }
+        if (typeof entry.ormTextureAsset === 'string' && entry.ormTextureAsset.length > 0) {
+            normalized.ormTextureAsset = entry.ormTextureAsset;
+        }
+        if (typeof entry.heightTextureAsset === 'string' && entry.heightTextureAsset.length > 0) {
+            normalized.heightTextureAsset = entry.heightTextureAsset;
+        }
+        if (typeof entry.normalStrength === 'number' && Number.isFinite(entry.normalStrength)) {
+            normalized.normalStrength = clamp(entry.normalStrength, 0, 2);
+        }
+        if (typeof entry.tintHex === 'string' && entry.tintHex.length > 0) {
+            normalized.tintHex = entry.tintHex;
+        }
+        if (typeof entry.roughness === 'number' && Number.isFinite(entry.roughness)) {
+            normalized.roughness = clamp(entry.roughness, 0, 1);
+        }
+        if (typeof entry.blendContrast === 'number' && Number.isFinite(entry.blendContrast)) {
+            normalized.blendContrast = clamp(entry.blendContrast, 0.01, 1);
+        }
+        layers.push(Object.freeze(normalized));
     }
 
     return Object.freeze(layers);
@@ -159,7 +193,14 @@ const areEqualLayers = (
             layer.id === right[index]!.id &&
             layer.name === right[index]!.name &&
             layer.textureAsset === right[index]!.textureAsset &&
-            layer.tiling === right[index]!.tiling
+            layer.tiling === right[index]!.tiling &&
+            layer.normalTextureAsset === right[index]!.normalTextureAsset &&
+            layer.ormTextureAsset === right[index]!.ormTextureAsset &&
+            layer.heightTextureAsset === right[index]!.heightTextureAsset &&
+            layer.normalStrength === right[index]!.normalStrength &&
+            layer.tintHex === right[index]!.tintHex &&
+            layer.roughness === right[index]!.roughness &&
+            layer.blendContrast === right[index]!.blendContrast
     );
 
 let terrainFoliageLayerIdCounter = 0;
@@ -190,24 +231,48 @@ const normalizeFoliageLayers = (
 
         const minScale = Math.max(normalizeFinite(entry.minScale, 0.8), 0.01);
         const maxScale = Math.max(normalizeFinite(entry.maxScale, 1.4), minScale);
-        layers.push(
-            Object.freeze({
-                id:
-                    typeof entry.id === 'string' && entry.id.length > 0
-                        ? entry.id
-                        : createTerrainFoliageLayerId(),
-                name:
-                    typeof entry.name === 'string'
-                        ? entry.name
-                        : `Foliage ${layers.length + 1}`,
-                meshAsset: typeof entry.meshAsset === 'string' ? entry.meshAsset : '',
-                density: normalizeUnit(entry.density, 0.5),
-                minScale,
-                maxScale,
-                alignToNormal: Boolean(entry.alignToNormal),
-                maxSlopeDeg: clamp(normalizeFinite(entry.maxSlopeDeg, 45), 0, 90),
-            })
-        );
+        const normalized: {
+            id: string;
+            name: string;
+            meshAsset: string;
+            density: number;
+            minScale: number;
+            maxScale: number;
+            alignToNormal: boolean;
+            maxSlopeDeg: number;
+            tintHex?: string;
+            lod0Distance?: number;
+            lod1Distance?: number;
+            cullDistance?: number;
+        } = {
+            id:
+                typeof entry.id === 'string' && entry.id.length > 0
+                    ? entry.id
+                    : createTerrainFoliageLayerId(),
+            name:
+                typeof entry.name === 'string'
+                    ? entry.name
+                    : `Foliage ${layers.length + 1}`,
+            meshAsset: typeof entry.meshAsset === 'string' ? entry.meshAsset : '',
+            density: normalizeUnit(entry.density, 0.5),
+            minScale,
+            maxScale,
+            alignToNormal: Boolean(entry.alignToNormal),
+            maxSlopeDeg: clamp(normalizeFinite(entry.maxSlopeDeg, 45), 0, 90),
+        };
+        if (typeof entry.tintHex === 'string' && entry.tintHex.length > 0) {
+            normalized.tintHex = entry.tintHex;
+        }
+        if (typeof entry.lod0Distance === 'number' && Number.isFinite(entry.lod0Distance)) {
+            normalized.lod0Distance = Math.max(5, entry.lod0Distance);
+        }
+        if (typeof entry.lod1Distance === 'number' && Number.isFinite(entry.lod1Distance)) {
+            normalized.lod1Distance = Math.max(10, entry.lod1Distance);
+        }
+        if (typeof entry.cullDistance === 'number' && Number.isFinite(entry.cullDistance)) {
+            normalized.cullDistance = Math.max(20, entry.cullDistance);
+        }
+        layers.push(Object.freeze(normalized));
     }
 
     return Object.freeze(layers);
@@ -227,7 +292,11 @@ const areEqualFoliageLayers = (
             layer.minScale === right[index]!.minScale &&
             layer.maxScale === right[index]!.maxScale &&
             layer.alignToNormal === right[index]!.alignToNormal &&
-            layer.maxSlopeDeg === right[index]!.maxSlopeDeg
+            layer.maxSlopeDeg === right[index]!.maxSlopeDeg &&
+            layer.tintHex === right[index]!.tintHex &&
+            layer.lod0Distance === right[index]!.lod0Distance &&
+            layer.lod1Distance === right[index]!.lod1Distance &&
+            layer.cullDistance === right[index]!.cullDistance
     );
 
 /** Per-layer density payload list, trimmed to the foliage layer cap. */
@@ -260,6 +329,7 @@ export class Terrain extends Component {
     private _source: TerrainSourceKind;
     private _heightmapAsset: string;
     private _heightData: string;
+    private _holeData: string;
     private _width: number;
     private _length: number;
     private _maxHeight: number;
@@ -271,6 +341,7 @@ export class Terrain extends Component {
     private _foliageLayers: readonly TerrainFoliageLayer[];
     private _foliageData: readonly string[];
     private _foliageSeed: number;
+    private _foliageWindStrength: number;
     private _materialId: string | null;
     private _castShadows: boolean;
     private _generateCollider: boolean;
@@ -282,6 +353,7 @@ export class Terrain extends Component {
         this._source = normalizeSource(config.source, 'noise');
         this._heightmapAsset = typeof config.heightmapAsset === 'string' ? config.heightmapAsset : '';
         this._heightData = typeof config.heightData === 'string' ? config.heightData : '';
+        this._holeData = typeof config.holeData === 'string' ? config.holeData : '';
         this._width = normalizeDimension(config.width, DEFAULT_TERRAIN_WIDTH);
         this._length = normalizeDimension(config.length, DEFAULT_TERRAIN_LENGTH);
         this._maxHeight = normalizeMaxHeight(config.maxHeight, DEFAULT_TERRAIN_MAX_HEIGHT);
@@ -298,6 +370,7 @@ export class Terrain extends Component {
         this._foliageSeed = Math.trunc(
             normalizeFinite(config.foliageSeed, DEFAULT_TERRAIN_FOLIAGE_SEED)
         );
+        this._foliageWindStrength = clamp(normalizeFinite(config.foliageWindStrength, 0.08), 0, 1);
         this._materialId = config.materialId ?? null;
         this._castShadows = config.castShadows ?? true;
         this._generateCollider = config.generateCollider ?? true;
@@ -327,6 +400,7 @@ export class Terrain extends Component {
         this.source = document.source;
         this.heightmapAsset = document.heightmapAsset;
         this.heightData = document.heightData;
+        this.holeData = document.holeData ?? '';
         this.width = document.descriptor.width;
         this.length = document.descriptor.length;
         this.maxHeight = document.descriptor.maxHeight;
@@ -338,6 +412,9 @@ export class Terrain extends Component {
         this.foliageLayers = document.foliageLayers;
         this.foliageData = document.foliageData;
         this.foliageSeed = document.foliageSeed;
+        if (document.foliageWindStrength !== undefined) {
+            this.foliageWindStrength = document.foliageWindStrength;
+        }
     }
 
     get source(): TerrainSourceKind {
@@ -564,6 +641,32 @@ export class Terrain extends Component {
         this._generateCollider = Boolean(value);
     }
 
+    get holeData(): string {
+        return this._holeData;
+    }
+
+    set holeData(value: string) {
+        const normalized = typeof value === 'string' ? value : '';
+        if (normalized === this._holeData) {
+            return;
+        }
+        this._holeData = normalized;
+        this._dataVersion += 1;
+    }
+
+    get foliageWindStrength(): number {
+        return this._foliageWindStrength;
+    }
+
+    set foliageWindStrength(value: number) {
+        const normalized = clamp(normalizeFinite(value, 0.08), 0, 1);
+        if (normalized === this._foliageWindStrength) {
+            return;
+        }
+        this._foliageWindStrength = normalized;
+        this._dataVersion += 1;
+    }
+
     /** Descriptor consumed by the @axrone/terrain builders. */
     get descriptor(): TerrainDescriptor {
         return {
@@ -580,6 +683,7 @@ export class Terrain extends Component {
             source: this._source,
             heightmapAsset: this._heightmapAsset,
             heightData: this._heightData,
+            ...(this._holeData ? { holeData: this._holeData } : {}),
             width: this._width,
             length: this._length,
             maxHeight: this._maxHeight,
@@ -591,6 +695,7 @@ export class Terrain extends Component {
             foliageLayers: this._foliageLayers.map((layer) => ({ ...layer })),
             foliageData: [...this._foliageData],
             foliageSeed: this._foliageSeed,
+            foliageWindStrength: this._foliageWindStrength,
             materialId: this._materialId,
             castShadows: this._castShadows,
             generateCollider: this._generateCollider,
@@ -609,6 +714,9 @@ export class Terrain extends Component {
         }
         if (typeof data.heightData === 'string') {
             this.heightData = data.heightData;
+        }
+        if (typeof data.holeData === 'string') {
+            this.holeData = data.holeData;
         }
         if (typeof data.width === 'number') {
             this.width = data.width;
@@ -642,6 +750,9 @@ export class Terrain extends Component {
         }
         if (typeof data.foliageSeed === 'number') {
             this.foliageSeed = data.foliageSeed;
+        }
+        if (typeof data.foliageWindStrength === 'number') {
+            this.foliageWindStrength = data.foliageWindStrength;
         }
         if (typeof data.materialId === 'string' || data.materialId === null) {
             this._materialId = data.materialId;
