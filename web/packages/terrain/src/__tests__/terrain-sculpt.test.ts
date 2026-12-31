@@ -131,6 +131,32 @@ describe('applyTerrainBrushStamp', () => {
         expect(Math.abs(right - centerBefore)).toBeLessThan(Math.abs(20 / 32 - centerBefore));
     });
 
+    it('flatten strictly honors explicit manual flattenTarget (0.1 vs 0.9)', () => {
+        const descriptor = createDescriptor();
+        const heightsLow = new Float32Array(33 * 33).fill(0.5);
+        const heightsHigh = new Float32Array(33 * 33).fill(0.5);
+
+        const brushLow = resolveTerrainBrushOptions({
+            kind: 'flatten',
+            radius: 16,
+            strength: 0.8,
+            flattenTarget: 0.1,
+        });
+        const brushHigh = resolveTerrainBrushOptions({
+            kind: 'flatten',
+            radius: 16,
+            strength: 0.8,
+            flattenTarget: 0.9,
+        });
+
+        applyTerrainBrushStamp({ heights: heightsLow, descriptor, brush: brushLow, localX: 0, localZ: 0 });
+        applyTerrainBrushStamp({ heights: heightsHigh, descriptor, brush: brushHigh, localX: 0, localZ: 0 });
+
+        expect(heightsLow[16 * 33 + 16]!).toBeLessThan(0.25);
+        expect(heightsHigh[16 * 33 + 16]!).toBeGreaterThan(0.75);
+        expect(heightsLow[16 * 33 + 16]!).not.toBeCloseTo(heightsHigh[16 * 33 + 16]!, 3);
+    });
+
     it('rejects mismatched working buffers with HEIGHTMAP_SIZE_MISMATCH', () => {
         try {
             applyTerrainBrushStamp({

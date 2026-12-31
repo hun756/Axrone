@@ -2,10 +2,59 @@ import { clamp01 } from '@axrone/numeric';
 import { TerrainError, TerrainErrorCode } from '../errors';
 import type {
     ResolvedTerrainBrushOptions,
+    TerrainBrushShape,
     TerrainDescriptor,
 } from '../types';
 import { validateTerrainDescriptor, TERRAIN_BRUSH_HEIGHT_STAMP_SCALE } from '../types';
 import { smoothstep } from '../internal/math';
+
+/**
+ * Evaluates a normalized 2D brush alpha stamp weight in `[0, 1]` at `(nx, nz)`
+ * (where `nx = worldDx / radius`, `nz = worldDz / radius`).
+ * Mirrored verbatim in the WebGL2 GPU sculpt shader for strict CPU/GPU parity.
+ */
+export const evaluateTerrainBrushShapeWeight = (
+    nx: number,
+    nz: number,
+    falloff: number,
+    shape: TerrainBrushShape = 'smooth'
+): number => {
+    const radial = Math.sqrt(nx * nx + nz * nz);
+    const box = Math.max(Math.abs(nx), Math.abs(nz));
+    if (shape === 'square') {
+        if (box > 1) return 0;
+        return Math.pow(smoothstep(1 - box), falloff);
+    }
+    if (radial > 1) return 0;
+
+    switch (shape) {
+        case 'cone':
+            return Math.pow(clamp01(1 - radial), Math.max(0.25, falloff));
+        case 'plateau':
+            return Math.pow(smoothstep(clamp01((1 - radial) * 3.0)), falloff);
+        case 'ridged': {
+            const base = Math.pow(smoothstep(1 - radial), falloff);
+            const lobe = 1 - Math.abs(Math.sin(Math.atan2(nz, nx) * 3.0)) * 0.45;
+            return clamp01(base * lobe);
+        }
+        case 'crater': {
+            const ring = Math.sin(clamp01(radial) * Math.PI);
+            return clamp01(ring * Math.pow(smoothstep(1 - radial * 0.92), Math.max(0.3, falloff * 0.6)));
+        }
+        case 'terrace': {
+            const base = Math.pow(smoothstep(1 - radial), falloff);
+            return Math.round(base * 4) / 4;
+        }
+        case 'erosion': {
+            const base = Math.pow(smoothstep(1 - radial), falloff);
+            const streak = 0.65 + 0.35 * Math.sin(nx * 14.0 + nz * 6.0);
+            return clamp01(base * streak);
+        }
+        case 'smooth':
+        default:
+            return Math.pow(smoothstep(1 - radial), falloff);
+    }
+};
 
 /**
  * Working-buffer brush stamp. Sculpt sessions hold a mutable copy of the
@@ -68,11 +117,11 @@ export const applyTerrainBrushStamp = ({
     const stampDelta = brush.strength * TERRAIN_BRUSH_HEIGHT_STAMP_SCALE;
     let changed = false;
 
-    // Flatten/smooth reference values are derived from the pre-stamp buffer.
+    // Honor an explicit flattenTarget when provided; otherwise sample the center height.
     let flattenTarget = brush.flattenTarget;
-    if (brush.kind === 'flatten') {
-        const sampleX = Math.round(Math.min(Math.max(gridCenterX, 0), lastIndex));
-        const sampleZ = Math.round(Math.min(Math.max(gridCenterZ, 0), lastIndex));
+    if (brush.kind === 'flatten' && brush.explicitFlattenTarget === false) {
+        const sampleX = Math.max(0, Math.min(lastIndex, Math.round(gridCenterX)));
+        const sampleZ = Math.max(0, Math.min(lastIndex, Math.round(gridCenterZ)));
         flattenTarget = heights[sampleZ * resolution + sampleX]!;
     }
 
@@ -104,19 +153,14 @@ export const applyTerrainBrushStamp = ({
         source = heights;
     }
 
+    const brushShape: TerrainBrushShape = brush.shape ?? 'smooth';
     for (let gridZ = minZ; gridZ <= maxZ; gridZ += 1) {
         for (let gridX = minX; gridX <= maxX; gridX += 1) {
             const worldDx = (gridX - gridCenterX) * stepX;
             const worldDz = (gridZ - gridCenterZ) * stepZ;
-            const distance = Math.sqrt(worldDx * worldDx + worldDz * worldDz);
-            if (distance > brush.radius) {
-                continue;
-            }
-
-            const weight = Math.pow(
-                smoothstep(1 - distance / brush.radius),
-                brush.falloff
-            );
+            const nx = worldDx / brush.radius;
+            const nz = worldDz / brush.radius;
+            const weight = evaluateTerrainBrushShapeWeight(nx, nz, brush.falloff, brushShape);
             if (weight <= 0) {
                 continue;
             }
