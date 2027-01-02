@@ -75,6 +75,8 @@ export const TERRAIN_SURFACE_MESH_PREFIX = 'axrone/terrain/surface';
 export const TERRAIN_SURFACE_MATERIAL_PREFIX = 'axrone/terrain/material';
 export const TERRAIN_SPLAT_TEXTURE_PREFIX = 'axrone/terrain/splat';
 export const TERRAIN_LAYER_TEXTURE_PREFIX = 'axrone/terrain/layer';
+export const TERRAIN_NORMAL_TEXTURE_PREFIX = 'axrone/terrain/normal';
+export const TERRAIN_ORM_TEXTURE_PREFIX = 'axrone/terrain/orm';
 export const TERRAIN_FOLIAGE_MESH_PREFIX = 'axrone/terrain/foliage/mesh';
 
 /** Placeholder albedo colours per layer until real textures are supplied. */
@@ -101,6 +103,10 @@ export const createTerrainSplatTextureId = (entityId: string): string =>
     `${TERRAIN_SPLAT_TEXTURE_PREFIX}/${entityId}`;
 export const createTerrainLayerTextureId = (entityId: string, layerIndex: number): string =>
     `${TERRAIN_LAYER_TEXTURE_PREFIX}/${entityId}/${layerIndex}`;
+export const createTerrainNormalTextureId = (entityId: string, layerIndex: number): string =>
+    `${TERRAIN_NORMAL_TEXTURE_PREFIX}/${entityId}/${layerIndex}`;
+export const createTerrainOrmTextureId = (entityId: string, layerIndex: number): string =>
+    `${TERRAIN_ORM_TEXTURE_PREFIX}/${entityId}/${layerIndex}`;
 export const createTerrainFoliageMeshId = (entityId: string, layerIndex: number): string =>
     `${TERRAIN_FOLIAGE_MESH_PREFIX}/${entityId}/${layerIndex}`;
 export const createTerrainFoliageMaterialId = (layerIndex: number): string =>
@@ -680,14 +686,20 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
 
         const tiling: [number, number, number, number] = [8, 8, 8, 8];
         const roughness: [number, number, number, number] = [0.85, 0.85, 0.85, 0.85];
+        const normalStrength: [number, number, number, number] = [1, 1, 1, 1];
         let blendContrastSum = 0;
         let blendContrastCount = 0;
         const layerTextureIds: string[] = [];
+        const normalTextureIds: string[] = [];
+        const ormTextureIds: string[] = [];
         for (let layerIndex = 0; layerIndex < 4; layerIndex += 1) {
             const layer = terrain.layers[layerIndex];
             tiling[layerIndex] = layer?.tiling ?? 8;
             if (layer?.roughness !== undefined && Number.isFinite(layer.roughness)) {
                 roughness[layerIndex] = Math.max(0.04, Math.min(1, layer.roughness));
+            }
+            if (layer?.normalStrength !== undefined && Number.isFinite(layer.normalStrength)) {
+                normalStrength[layerIndex] = Math.max(0, Math.min(2, layer.normalStrength));
             }
             if (layer?.blendContrast !== undefined && Number.isFinite(layer.blendContrast)) {
                 blendContrastSum += layer.blendContrast;
@@ -719,6 +731,49 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                 });
             }
             layerTextureIds.push(textureId);
+
+            const registerAuxTexture = (
+                textureId: string,
+                asset: string | undefined,
+                fallbackData: readonly number[],
+                label: string
+            ): void => {
+                const fallbackSource: SceneTextureDefinition['source'] = {
+                    kind: 'data',
+                    width: 1,
+                    height: 1,
+                    data: [...fallbackData],
+                    channels: 4,
+                };
+                let source: SceneTextureDefinition['source'] = fallbackSource;
+                if (asset && this._host.resolveLayerTextureSource) {
+                    const resolved = this._host.resolveLayerTextureSource(asset);
+                    if (resolved) {
+                        source = resolved;
+                    }
+                }
+                try {
+                    this._host.registerTexture({ id: textureId, source });
+                } catch (error) {
+                    this._host.onWarning?.(
+                        `${label} texture '${asset ?? textureId}' is not synchronously uploadable, using placeholder: ${String(error)}`
+                    );
+                    this._host.registerTexture({ id: textureId, source: fallbackSource, generateMipmaps: false });
+                }
+            };
+
+            const normalTextureId = createTerrainNormalTextureId(entityId, layerIndex);
+            registerAuxTexture(
+                normalTextureId,
+                layer?.normalTextureAsset,
+                [128, 128, 255, 255],
+                'Layer normal'
+            );
+            normalTextureIds.push(normalTextureId);
+
+            const ormTextureId = createTerrainOrmTextureId(entityId, layerIndex);
+            registerAuxTexture(ormTextureId, layer?.ormTextureAsset, [255, 255, 0, 255], 'Layer ORM');
+            ormTextureIds.push(ormTextureId);
         }
 
         const mixContrast =
@@ -734,6 +789,7 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                 u_LayerCount: Math.max(terrain.layers.length, 1),
                 u_MixContrast: mixContrast,
                 u_LayerRoughness: roughness,
+                u_LayerNormalStrength: normalStrength,
             },
             textures: {
                 u_SplatMap: splatTextureId,
@@ -741,6 +797,14 @@ export class SceneTerrainRuntime implements SceneTerrainRuntimeLike {
                 u_LayerMap1: layerTextureIds[1]!,
                 u_LayerMap2: layerTextureIds[2]!,
                 u_LayerMap3: layerTextureIds[3]!,
+                u_NormalMap0: normalTextureIds[0]!,
+                u_NormalMap1: normalTextureIds[1]!,
+                u_NormalMap2: normalTextureIds[2]!,
+                u_NormalMap3: normalTextureIds[3]!,
+                u_OrmMap0: ormTextureIds[0]!,
+                u_OrmMap1: ormTextureIds[1]!,
+                u_OrmMap2: ormTextureIds[2]!,
+                u_OrmMap3: ormTextureIds[3]!,
             },
         });
         return materialId;

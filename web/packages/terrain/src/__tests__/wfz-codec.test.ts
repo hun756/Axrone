@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     TerrainError,
@@ -69,5 +71,45 @@ describe('.wfz binary heightfield codec', () => {
             expect(error).toBeInstanceOf(TerrainError);
             expect((error as TerrainError).code).toBe(TerrainErrorCode.SOURCE_DECODE_FAILED);
         }
+    });
+
+    it('round-trips the shared WFZ golden fixture byte-for-byte', async () => {
+        const fixture = JSON.parse(
+            readFileSync(
+                resolve(process.cwd(), 'packages/terrain/src/__tests__/fixtures/web-wfz1-golden.json'),
+                'utf8'
+            )
+        ) as {
+            resolution: number;
+            gradientBase64: string;
+            gradientSamples: number[];
+            uniformBase64: string;
+        };
+        const gradient = Uint8Array.from(Buffer.from(fixture.gradientBase64, 'base64'));
+        const uniform = Uint8Array.from(Buffer.from(fixture.uniformBase64, 'base64'));
+        const resolution = fixture.resolution as 33;
+
+        const header = readWfzHeader(gradient);
+        expect(header.resolution).toBe(resolution);
+        expect(header.isCompressed).toBe(true);
+        expect(header.isUniform).toBe(false);
+
+        const decoded = await decodeWfzHeights(gradient);
+        expect(decoded.resolution).toBe(resolution);
+        const sampleIndices = [0, 1, 2, 33, 561, 1088];
+        sampleIndices.forEach((index, slot) => {
+            expect(decoded.heights[index]).toBeCloseTo(fixture.gradientSamples[slot]!, 6);
+        });
+
+        const reencoded = await encodeWfzHeights(decoded.heights, resolution);
+        expect(Buffer.from(reencoded).toString('base64')).toBe(fixture.gradientBase64);
+
+        const uniformHeader = readWfzHeader(uniform);
+        expect(uniformHeader.isUniform).toBe(true);
+        expect(uniformHeader.resolution).toBe(resolution);
+        const uniformDecoded = await decodeWfzHeights(uniform);
+        expect(uniformDecoded.heights[0]).toBeCloseTo(0.25, 4);
+        const uniformReencoded = await encodeWfzHeights(uniformDecoded.heights, resolution);
+        expect(Buffer.from(uniformReencoded).toString('base64')).toBe(fixture.uniformBase64);
     });
 });

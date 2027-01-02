@@ -51,17 +51,25 @@ const createTerrainLightingProperties = (): readonly RenderShaderPropertyDefinit
         }));
 
 const createTerrainLayerMapProperties = (): readonly RenderShaderPropertyDefinition[] =>
-    [0, 1, 2, 3].map((layerIndex) => ({
-        name: `u_LayerMap${layerIndex}`,
-        type: 'sampler2D' as const,
-        stages: ['fragment'] as const,
-        scope: 'material' as const,
-        inspector: {
-            label: `Layer ${layerIndex + 1} Albedo`,
-            group: 'Layers',
-            control: 'texture' as const,
-        },
-    }));
+    [0, 1, 2, 3].flatMap((layerIndex) =>
+        (
+            [
+                [`u_LayerMap${layerIndex}`, `Layer ${layerIndex + 1} Albedo`],
+                [`u_NormalMap${layerIndex}`, `Layer ${layerIndex + 1} Normal`],
+                [`u_OrmMap${layerIndex}`, `Layer ${layerIndex + 1} ORM`],
+            ] as const
+        ).map(([name, label]) => ({
+            name,
+            type: 'sampler2D' as const,
+            stages: ['fragment'] as const,
+            scope: 'material' as const,
+            inspector: {
+                label,
+                group: 'Layers',
+                control: 'texture' as const,
+            },
+        }))
+    );
 
 const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinition => ({
     format: 'axrone.shader/effect',
@@ -114,6 +122,14 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
             stages: ['fragment'],
             scope: 'material',
             defaultValue: [0.85, 0.85, 0.85, 0.85],
+            inspector: HIDDEN_INSPECTOR,
+        },
+        {
+            name: 'u_LayerNormalStrength',
+            type: 'vec4',
+            stages: ['fragment'],
+            scope: 'material',
+            defaultValue: [1, 1, 1, 1],
             inspector: HIDDEN_INSPECTOR,
         },
         {
@@ -180,6 +196,15 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
                 '    return dot(rgb, vec3(0.299, 0.587, 0.114));',
                 '}',
                 '',
+                'vec3 applyTerrainNormalMap(sampler2D normalMap, float strength, vec3 worldNormal, vec2 uv) {',
+                '    vec3 encoded = texture(normalMap, uv).xyz * 2.0 - 1.0;',
+                '    encoded.xy *= strength;',
+                '    vec3 up = abs(worldNormal.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);',
+                '    vec3 tangent = normalize(cross(up, worldNormal));',
+                '    vec3 bitangent = cross(worldNormal, tangent);',
+                '    return normalize(tangent * encoded.x + bitangent * encoded.y + worldNormal * max(encoded.z, 0.0));',
+                '}',
+                '',
                 'vec3 acesFilmTerrain(vec3 x) {',
                 '    const float a = 2.51;',
                 '    const float b = 0.03;',
@@ -221,16 +246,28 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
             'weights /= weightTotal;',
             '',
             'vec3 albedo = layer0 * weights.r + layer1 * weights.g + layer2 * weights.b + layer3 * weights.a;',
+            'vec4 orm0 = texture(u_OrmMap0, v_UV * u_LayerTiling.x);',
+            'vec4 orm1 = texture(u_OrmMap1, v_UV * u_LayerTiling.y);',
+            'vec4 orm2 = texture(u_OrmMap2, v_UV * u_LayerTiling.z);',
+            'vec4 orm3 = texture(u_OrmMap3, v_UV * u_LayerTiling.w);',
+            'float ormOcclusion = dot(weights, vec4(orm0.r, orm1.r, orm2.r, orm3.r));',
+            'float ormRoughness = dot(weights, vec4(orm0.g, orm1.g, orm2.g, orm3.g));',
             '// World-space macro variation breaks visible texture tiling across large vistas.',
             'float macroVar = terrainMacroNoise(v_WorldPos.xz);',
-            'albedo *= macroVar;',
+            'albedo *= macroVar * ormOcclusion;',
             '// Subtle slope/horizon AO darkening inspired by CryEngine.',
             'float slopeAo = mix(0.82, 1.0, clamp(surfaceNormal.y, 0.0, 1.0));',
             'albedo *= slopeAo;',
+            'vec3 mappedNormal = normalize(',
+            '    applyTerrainNormalMap(u_NormalMap0, u_LayerNormalStrength.x, surfaceNormal, v_UV * u_LayerTiling.x) * weights.r +',
+            '    applyTerrainNormalMap(u_NormalMap1, u_LayerNormalStrength.y, surfaceNormal, v_UV * u_LayerTiling.y) * weights.g +',
+            '    applyTerrainNormalMap(u_NormalMap2, u_LayerNormalStrength.z, surfaceNormal, v_UV * u_LayerTiling.z) * weights.b +',
+            '    applyTerrainNormalMap(u_NormalMap3, u_LayerNormalStrength.w, surfaceNormal, v_UV * u_LayerTiling.w) * weights.a',
+            ');',
             '',
             'vec3 color = albedo;',
             'if (u_ReceiveLighting) {',
-            '    vec3 n = surfaceNormal;',
+            '    vec3 n = mappedNormal;',
             '    float hemiFactor = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);',
             '    vec3 ambient = mix(u_GroundLight, u_SkyLight, hemiFactor) * 0.65 + u_AmbientLight * 0.35;',
             '    vec3 direct = vec3(0.0);',
@@ -244,7 +281,7 @@ const createTerrainSplatShaderEffect = (id: string): RenderShaderEffectDefinitio
             '        vec3 camPos = -(transpose(mat3(u_View)) * u_View[3].xyz);',
             '        vec3 viewDir = normalize(camPos - v_WorldPos);',
             '        vec3 halfVec = normalize(lightDirection + viewDir);',
-            '        float layerRough = clamp(dot(weights, u_LayerRoughness), 0.04, 1.0);',
+            '        float layerRough = clamp(dot(weights, u_LayerRoughness) * ormRoughness, 0.04, 1.0);',
             '        float shininess = mix(96.0, 6.0, layerRough);',
             '        float specGain = mix(0.22, 0.02, layerRough);',
             '        specular = lightRadiance * pow(max(dot(n, halfVec), 0.0), shininess) * specGain * incidence;',

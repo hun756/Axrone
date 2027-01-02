@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     TERRAIN_DATA_FORMAT,
@@ -90,5 +92,46 @@ describe('TerrainData asset codec', () => {
 
         expect(isTerrainDataDocument({ format: 'nope' })).toBe(false);
         expect(isTerrainDataDocument(null)).toBe(false);
+    });
+
+    it('parses the shared web terrain golden fixture without losing metadata', () => {
+        const raw = readFileSync(
+            resolve(process.cwd(), 'packages/terrain/src/__tests__/fixtures/web-terrain-v1.terrain.json'),
+            'utf8'
+        );
+        const parsed = parseTerrainDataDocument(raw);
+
+        expect(parsed.format).toBe(TERRAIN_DATA_FORMAT);
+        expect(parsed.version).toBe(TERRAIN_DATA_VERSION);
+        expect(parsed.descriptor).toEqual({
+            width: 100,
+            length: 80,
+            maxHeight: 24,
+            resolution: 33,
+        });
+        expect(parsed.layers).toHaveLength(2);
+        expect(parsed.layers[0]).toMatchObject({
+            id: 'grass',
+            heightTextureAsset: 'Assets/Textures/grass_height.png',
+            tintHex: '#6fa84b',
+            roughness: 0.62,
+            blendContrast: 0.34,
+            normalStrength: 1.25,
+        });
+        expect(parsed.foliageLayers[0]).toMatchObject({
+            id: 'fern',
+            tintHex: '#7fbf5a',
+            lod0Distance: 32,
+            lod1Distance: 84,
+            cullDistance: 170,
+        });
+        expect(parsed.foliageWindStrength).toBe(0.31);
+        expect(parsed.holeData).toBe(
+            'athl1:AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        );
+        expect(parsed.shaperStack?.ops).toHaveLength(3);
+
+        const reserialized = serializeTerrainDataDocument(parsed, 0);
+        expect(parseTerrainDataDocument(reserialized)).toEqual(parsed);
     });
 });

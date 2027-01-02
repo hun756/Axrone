@@ -14,7 +14,12 @@ describe('createTerrainSplatShaderDefinition', () => {
         expect(definition.fragmentSource).toContain('uniform sampler2D u_SplatMap;');
         expect(definition.fragmentSource).toContain('uniform sampler2D u_LayerMap0;');
         expect(definition.fragmentSource).toContain('uniform sampler2D u_LayerMap3;');
+        expect(definition.fragmentSource).toContain('uniform sampler2D u_NormalMap0;');
+        expect(definition.fragmentSource).toContain('uniform sampler2D u_NormalMap3;');
+        expect(definition.fragmentSource).toContain('uniform sampler2D u_OrmMap0;');
+        expect(definition.fragmentSource).toContain('uniform sampler2D u_OrmMap3;');
         expect(definition.fragmentSource).toContain('uniform vec4 u_LayerTiling;');
+        expect(definition.fragmentSource).toContain('uniform vec4 u_LayerNormalStrength;');
         expect(definition.fragmentSource).toContain('uniform vec3 u_DirectionalLightDirection[1];');
         expect(definition.fragmentSource).toContain('uniform bool u_ReceiveLighting;');
         expect(definition.attributes).toEqual({
@@ -27,6 +32,9 @@ describe('createTerrainSplatShaderDefinition', () => {
                 'u_Model',
                 'u_SplatMap',
                 'u_LayerMap0',
+                'u_NormalMap0',
+                'u_OrmMap0',
+                'u_LayerNormalStrength',
                 'u_LayerCount',
                 'u_DirectionalLightCount',
                 'u_AmbientLight',
@@ -83,5 +91,19 @@ describe('createTerrainSplatShaderDefinition', () => {
         expect(definition.fragmentSource).toContain('v_WorldPos.zy');
         expect(definition.fragmentSource).toContain('v_WorldPos.xy');
         expect(definition.fragmentSource).toContain('slopeAo');
+    });
+
+    it('samples per-layer normal and ORM maps for PBR surface response', () => {
+        const definition = createTerrainSplatShaderDefinition();
+        expect(definition.fragmentSource).toContain(
+            'vec3 applyTerrainNormalMap(sampler2D normalMap, float strength, vec3 worldNormal, vec2 uv) {'
+        );
+        expect(definition.fragmentSource).toContain('applyTerrainNormalMap(u_NormalMap0');
+        expect(definition.fragmentSource).toContain('applyTerrainNormalMap(u_NormalMap3');
+        expect(definition.fragmentSource).toContain('texture(u_OrmMap0');
+        expect(definition.fragmentSource).toContain('texture(u_OrmMap3');
+        expect(definition.fragmentSource).toContain('ormOcclusion');
+        expect(definition.fragmentSource).toContain('ormRoughness');
+        expect(definition.fragmentSource).toContain('vec3 n = mappedNormal;');
     });
 });

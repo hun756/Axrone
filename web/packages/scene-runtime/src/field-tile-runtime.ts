@@ -1,15 +1,19 @@
 import {
     FieldBufferPool,
     FieldTileStreamingGovernor,
+    TerrainHeightmap,
     buildFieldTileVertices,
     createFieldTileKey,
+    createTerrainHeightfieldSource,
     getSharedFieldTileIndices,
+    isTerrainResolution,
     type FieldTileCoord,
     type FieldTileLod,
     type FieldTileNeighborLods,
     type FieldTileStreamingOptions,
     type TerrainDescriptor,
-    type TerrainHeightmap,
+    type TerrainHeightfieldSource,
+    type TerrainResolution,
 } from '@axrone/terrain';
 import type { SceneMeshDefinition } from './types';
 
@@ -22,9 +26,19 @@ import type { SceneMeshDefinition } from './types';
  * registration so tiles stream nearest-first under strict per-frame budgets
  * with seam-free normals and shared index buffers.
  */
+/** Per-tile heightfield collider update emitted while tiles stream in and out. */
+export interface SceneFieldTileColliderUpdate {
+    readonly source: TerrainHeightfieldSource;
+    readonly center: { readonly x: number; readonly y: number; readonly z: number };
+}
+
 export interface SceneFieldTileRuntimeHost {
     readonly registerMesh: (definition: SceneMeshDefinition) => void;
     readonly removeMesh?: (meshId: string) => void;
+    readonly onTileColliderChanged?: (
+        meshId: string,
+        update: SceneFieldTileColliderUpdate | null
+    ) => void;
 }
 
 export interface SceneFieldTileRuntimeOptions {
@@ -55,6 +69,7 @@ export class SceneFieldTileRuntime {
     private _heightmap: TerrainHeightmap;
     private readonly _tileSegments: number;
     private readonly _tileSpan: number;
+    private readonly _tileSpanZ: number;
     private readonly _tilesPerSide: number;
     private readonly _governor: FieldTileStreamingGovernor;
     private readonly _pool = new FieldBufferPool({ maxPerBucket: 16 });
@@ -75,6 +90,7 @@ export class SceneFieldTileRuntime {
         const cellsPerSide = Math.max(options.descriptor.resolution - 1, 1);
         this._tilesPerSide = Math.max(1, Math.floor(cellsPerSide / options.tileSegments));
         this._tileSpan = options.descriptor.width / this._tilesPerSide;
+        this._tileSpanZ = options.descriptor.length / this._tilesPerSide;
 
         this._governor = new FieldTileStreamingGovernor({
             ...options.streaming,
@@ -134,6 +150,7 @@ export class SceneFieldTileRuntime {
             const key = createFieldTileKey(op.coord);
             const entry = this._activeMeshes.get(key);
             if (entry) {
+                this._host.onTileColliderChanged?.(entry.meshId, null);
                 this._host.removeMesh?.(entry.meshId);
                 this._activeMeshes.delete(key);
             }
@@ -165,6 +182,7 @@ export class SceneFieldTileRuntime {
 
     dispose(): void {
         for (const entry of this._activeMeshes.values()) {
+            this._host.onTileColliderChanged?.(entry.meshId, null);
             this._host.removeMesh?.(entry.meshId);
         }
         this._activeMeshes.clear();
@@ -241,6 +259,46 @@ export class SceneFieldTileRuntime {
         this._pool.releaseFloat32(interleaved);
 
         this._activeMeshes.set(createFieldTileKey(coord), { meshId, coord, lod });
+        this._notifyTileCollider(meshId, originCellX, originCellZ);
         return true;
+    }
+
+    private _notifyTileCollider(meshId: string, originCellX: number, originCellZ: number): void {
+        if (!this._host.onTileColliderChanged) {
+            return;
+        }
+        const resolution = this._tileSegments + 1;
+        if (!isTerrainResolution(resolution)) {
+            return;
+        }
+
+        const side = resolution;
+        const heights = new Float32Array(side * side);
+        const last = this._descriptor.resolution - 1;
+        for (let localZ = 0; localZ <= this._tileSegments; localZ += 1) {
+            const v = Math.min(1, Math.max(0, (originCellZ + localZ) / last));
+            for (let localX = 0; localX <= this._tileSegments; localX += 1) {
+                const u = Math.min(1, Math.max(0, (originCellX + localX) / last));
+                heights[localZ * side + localX] = this._heightmap.sampleHeight(u, v);
+            }
+        }
+
+        const tileHeightmap = TerrainHeightmap.fromRawHeights(resolution as TerrainResolution, heights);
+        const tileDescriptor: TerrainDescriptor = {
+            width: this._tileSpan,
+            length: this._tileSpanZ,
+            maxHeight: this._descriptor.maxHeight,
+            resolution: resolution as TerrainResolution,
+        };
+        const source = createTerrainHeightfieldSource(tileHeightmap, tileDescriptor);
+        const cellX = this._descriptor.width / last;
+        const cellZ = this._descriptor.length / last;
+        const center = Object.freeze({
+            x: -this._descriptor.width * 0.5 + (originCellX + this._tileSegments * 0.5) * cellX,
+            y: 0,
+            z: -this._descriptor.length * 0.5 + (originCellZ + this._tileSegments * 0.5) * cellZ,
+        });
+
+        this._host.onTileColliderChanged(meshId, Object.freeze({ source, center }));
     }
 }
