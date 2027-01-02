@@ -229,6 +229,33 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void WorldSectorGrid_Stitches_Cross_Sector_Seams_And_Plans_Streaming()
+    {
+        var world = new WorldSectorGrid(100f, 40f, 33, viewRadiusSectors: 1, maxLoadsPerUpdate: 3, maxEvictsPerUpdate: 2);
+        world.SetSector(new WorldSectorCoord(0, 0), TerrainHeightmap.CreateFlat(33, 0.2f));
+        world.SetSector(new WorldSectorCoord(1, 0), TerrainHeightmap.CreateFlat(33, 0.6f));
+
+        TerrainHeightmap s0 = world.GetSector(new WorldSectorCoord(0, 0))!;
+        TerrainHeightmap s1 = world.GetSector(new WorldSectorCoord(1, 0))!;
+        for (var z = 0; z < 33; z++)
+        {
+            Assert.Equal(0.4f, s0.GetHeight(32, z), precision: 4);
+            Assert.Equal(0.4f, s1.GetHeight(0, z), precision: 4);
+        }
+
+        Assert.InRange(world.SampleWorldHeight(50f, 50f)!.Value, 7.9f, 8.1f);
+        Assert.InRange(world.SampleWorldHeight(150f, 50f)!.Value, 23.9f, 24.1f);
+        Assert.Null(world.SampleWorldHeight(500f, 500f));
+
+        WorldSectorStreamingPlan nearPlan = world.PlanStreaming(50f, 50f);
+        Assert.Equal(3, nearPlan.ToLoad.Count);
+        Assert.Empty(nearPlan.ToEvict);
+
+        WorldSectorStreamingPlan farPlan = world.PlanStreaming(1000f, 1000f);
+        Assert.Equal(2, farPlan.ToEvict.Count);
+    }
+
+    [Fact]
     public void TerrainDataDocument_RoundTrips_PBR_Normal_And_Orm_Layer_Slots()
     {
         var doc = new TerrainDataDocument
