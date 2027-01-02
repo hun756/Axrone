@@ -352,4 +352,22 @@ public sealed class TerrainAdvancedTests
         Assert.Equal(0, second.RebuiltTiles);
         Assert.Same(firstRef, reusable[0]);
     }
+
+    [Fact]
+    public void TerrainFrameProfiler_Tracks_Rolling_P95_And_Triangle_Reduction()
+    {
+        var profiler = new TerrainFrameProfiler(16);
+        for (int i = 1; i <= 20; i++)
+        {
+            profiler.Record(new TerrainFrameSample(
+                i, 0.2, 0.3, 0.1, 0.05,
+                16, 48, 4, 6, 6, 65000, 524288, 32768));
+        }
+
+        TerrainProfilerSummary summary = profiler.GetSummary();
+        Assert.Equal(16, summary.SampleCount);
+        Assert.Equal(20.0, summary.MaxFrameMs, precision: 3);
+        Assert.True(summary.P95FrameMs >= 19.0);
+        Assert.True(summary.TriangleReductionPct > 85.0);
+    }
 }
