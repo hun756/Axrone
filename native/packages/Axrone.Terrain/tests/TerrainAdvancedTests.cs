@@ -22,6 +22,41 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void ShaperCorridor_Carves_River_And_Paints_Splat_Layer()
+    {
+        var heights = new float[33 * 33];
+        Array.Fill(heights, 0.5f);
+
+        var splat = new byte[64 * 64 * 4];
+        for (var i = 0; i < splat.Length; i += 4)
+        {
+            splat[i] = 255;
+        }
+
+        int modified = ShaperCorridor.ApplyCarve(
+            heights,
+            s_descriptor,
+            new CorridorCarveOptions
+            {
+                Points = [new CorridorControlPoint(0.15f, 0.5f), new CorridorControlPoint(0.85f, 0.5f)],
+                HalfWidth = 5f,
+                Feather = 6f,
+                DepthOffset = -0.15f,
+                PaintLayerIndex = 1,
+                Splat = splat,
+                SplatResolution = 64,
+            });
+
+        Assert.True(modified > 0);
+        // Center vertex (16, 16) sits directly on v = 0.5 centerline and should be carved down to ~0.35
+        Assert.InRange(heights[(16 * 33) + 16], 0.34f, 0.36f);
+        // Center splat texel should be painted to channel 1
+        int centerSplatOff = ((32 * 64) + 32) * 4;
+        Assert.True(splat[centerSplatOff + 1] > 200);
+        Assert.Equal(255, splat[centerSplatOff] + splat[centerSplatOff + 1] + splat[centerSplatOff + 2] + splat[centerSplatOff + 3]);
+    }
+
+    [Fact]
     public void Heightfield_Respects_Holes_And_Updates_Regions_In_Place()
     {
         TerrainHeightmap hm = TerrainHeightmap.CreateFlat(33, 0.5f);
