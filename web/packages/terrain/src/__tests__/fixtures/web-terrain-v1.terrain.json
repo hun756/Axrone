@@ -1,0 +1,115 @@
+{
+  "format": "axrone.terrain/data",
+  "version": 1,
+  "source": "noise",
+  "heightmapAsset": "Assets/Heightmaps/terrain_demo.png",
+  "heightData": "",
+  "descriptor": {
+    "width": 100,
+    "length": 80,
+    "maxHeight": 24,
+    "resolution": 33
+  },
+  "noise": {
+    "seed": 9001,
+    "frequency": 0.035,
+    "octaves": 5,
+    "persistence": 0.45,
+    "lacunarity": 2.1,
+    "offsetX": 4,
+    "offsetZ": -6
+  },
+  "layers": [
+    {
+      "id": "grass",
+      "name": "Grass",
+      "textureAsset": "Assets/Textures/grass_albedo.png",
+      "tiling": 10,
+      "normalTextureAsset": "Assets/Textures/grass_normal.png",
+      "ormTextureAsset": "Assets/Textures/grass_orm.png",
+      "heightTextureAsset": "Assets/Textures/grass_height.png",
+      "normalStrength": 1.25,
+      "tintHex": "#6fa84b",
+      "roughness": 0.62,
+      "blendContrast": 0.34
+    },
+    {
+      "id": "rock",
+      "name": "Rock",
+      "textureAsset": "Assets/Textures/rock_albedo.png",
+      "tiling": 7.5,
+      "tintHex": "#8a8f96",
+      "roughness": 0.91
+    }
+  ],
+  "splatResolution": 64,
+  "splatData": "",
+  "foliageLayers": [
+    {
+      "id": "fern",
+      "name": "Fern",
+      "meshAsset": "Assets/Meshes/fern.fbx",
+      "density": 0.75,
+      "minScale": 0.7,
+      "maxScale": 1.35,
+      "alignToNormal": true,
+      "maxSlopeDeg": 42,
+      "tintHex": "#7fbf5a",
+      "lod0Distance": 32,
+      "lod1Distance": 84,
+      "cullDistance": 170
+    }
+  ],
+  "foliageData": [],
+  "foliageSeed": 9876,
+  "foliageWindStrength": 0.31,
+  "holeData": "athl1:AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "shaperStack": {
+    "format": "axrone.worldfield/shaper",
+    "version": 1,
+    "baseHeight": 0.12,
+    "ops": [
+      {
+        "id": "n1",
+        "enabled": true,
+        "opacity": 0.75,
+        "blend": "add",
+        "kind": "noise",
+        "noise": {
+          "seed": 81,
+          "frequency": 0.03,
+          "octaves": 3,
+          "persistence": 0.5,
+          "lacunarity": 2,
+          "offsetX": 0,
+          "offsetZ": 0
+        }
+      },
+      {
+        "id": "r1",
+        "enabled": true,
+        "opacity": 1,
+        "blend": "max",
+        "kind": "radial",
+        "u": 0.4,
+        "v": 0.6,
+        "radius": 25,
+        "height": 0.6,
+        "falloff": 1.5
+      },
+      {
+        "id": "p1",
+        "enabled": true,
+        "opacity": 0.9,
+        "blend": "set",
+        "kind": "pad",
+        "u": 0.5,
+        "v": 0.5,
+        "halfWidthU": 0.08,
+        "halfLengthV": 0.08,
+        "feather": 0.05,
+        "targetHeight": 0.3
+      }
+    ]
+  }
+}
