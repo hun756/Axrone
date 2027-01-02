@@ -5,6 +5,25 @@ public sealed class TerrainAdvancedTests
     private static readonly TerrainDescriptor s_descriptor = new(100f, 100f, 30f, 33);
 
     [Fact]
+    public void Hydraulic_And_Thermal_Erosion_Are_Deterministic_And_Bounded()
+    {
+        TerrainHeightmap hmA = TerrainNoiseGenerator.Generate(s_descriptor, new TerrainNoiseOptions { Seed = 11, Octaves = 3 });
+        TerrainHeightmap hmB = TerrainNoiseGenerator.Generate(s_descriptor, new TerrainNoiseOptions { Seed = 11, Octaves = 3 });
+        float[] a = hmA.Heights.ToArray();
+        float[] b = hmB.Heights.ToArray();
+
+        TerrainErosion.ApplyHydraulic(a, s_descriptor, new HydraulicErosionOptions { Seed = 7, Droplets = 500 });
+        TerrainErosion.ApplyHydraulic(b, s_descriptor, new HydraulicErosionOptions { Seed = 7, Droplets = 500 });
+        Assert.Equal(a, b);
+
+        TerrainErosion.ApplyThermal(a, s_descriptor, new ThermalErosionOptions { Iterations = 8, TalusAngleDeg = 30f });
+        for (var i = 0; i < a.Length; i++)
+        {
+            Assert.InRange(a[i], 0f, 1f);
+        }
+    }
+
+    [Fact]
     public void HoleMask_Cuts_Encodes_Decodes_And_Restores()
     {
         byte[] holes = TerrainHoles.CreateMask(33);
