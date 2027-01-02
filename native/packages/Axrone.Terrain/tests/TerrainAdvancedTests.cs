@@ -76,6 +76,75 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void TerrainDataDocument_RoundTrips_HoleData_And_ShaperStack()
+    {
+        byte[] holes = TerrainHoles.CreateMask(33);
+        holes[0] = 1;
+        holes[17] = 1;
+        string holePayload = TerrainHoles.Encode(holes);
+
+        var stack = new ShaperStackDocument
+        {
+            BaseHeight = 0.12f,
+            Ops =
+            [
+                new ShaperNoiseOp
+                {
+                    Id = "n1",
+                    Blend = ShaperBlendMode.Add,
+                    Opacity = 0.75f,
+                    Noise = new TerrainNoiseOptions { Seed = 99, Frequency = 0.03f, Octaves = 3 },
+                },
+                new ShaperRadialStampOp
+                {
+                    Id = "r1",
+                    Blend = ShaperBlendMode.Max,
+                    Opacity = 1f,
+                    U = 0.4f,
+                    V = 0.6f,
+                    Radius = 25f,
+                    Height = 0.6f,
+                    Falloff = 1.5f,
+                },
+                new ShaperFlattenPadOp
+                {
+                    Id = "p1",
+                    Blend = ShaperBlendMode.Set,
+                    Opacity = 0.9f,
+                    U = 0.5f,
+                    V = 0.5f,
+                    HalfWidthU = 0.08f,
+                    HalfLengthV = 0.08f,
+                    Feather = 0.05f,
+                    TargetHeight = 0.3f,
+                },
+            ],
+        };
+
+        var doc = new TerrainDataDocument
+        {
+            Descriptor = s_descriptor,
+            HoleData = holePayload,
+            ShaperStack = stack,
+        };
+
+        string json = doc.Serialize(indented: false);
+        TerrainDataDocument parsed = TerrainDataDocument.Parse(json);
+
+        Assert.Equal(holePayload, parsed.HoleData);
+        Assert.Equal(holes, TerrainHoles.Decode(parsed.HoleData, 33));
+        Assert.NotNull(parsed.ShaperStack);
+        Assert.Equal(0.12f, parsed.ShaperStack!.BaseHeight, precision: 4);
+        Assert.Equal(3, parsed.ShaperStack.Ops.Count);
+        Assert.IsType<ShaperNoiseOp>(parsed.ShaperStack.Ops[0]);
+        Assert.IsType<ShaperRadialStampOp>(parsed.ShaperStack.Ops[1]);
+        Assert.IsType<ShaperFlattenPadOp>(parsed.ShaperStack.Ops[2]);
+
+        var invalid = new TerrainDataDocument { Descriptor = s_descriptor, HoleData = "bad:123" };
+        Assert.Throws<TerrainException>(() => invalid.Validate());
+    }
+
+    [Fact]
     public void Heightfield_Respects_Holes_And_Updates_Regions_In_Place()
     {
         TerrainHeightmap hm = TerrainHeightmap.CreateFlat(33, 0.5f);
@@ -101,5 +170,33 @@ public sealed class TerrainAdvancedTests
         int updated = source.UpdateRegion(edited, -50f, -50f, 4f);
         Assert.True(updated > 0);
         Assert.Equal(0.8f, source.Heights[0], precision: 4);
+    }
+
+    [Fact]
+    public void TerrainDataDocument_RoundTrips_PBR_Normal_And_Orm_Layer_Slots()
+    {
+        var doc = new TerrainDataDocument
+        {
+            Descriptor = s_descriptor,
+            Layers =
+            [
+                new TerrainLayer
+                {
+                    Id = "rock",
+                    Name = "Cliff Rock",
+                    TextureAsset = "Assets/Textures/rock_albedo.png",
+                    Tiling = 8f,
+                    NormalTextureAsset = "Assets/Textures/rock_normal.png",
+                    OrmTextureAsset = "Assets/Textures/rock_orm.png",
+                    NormalStrength = 1.35f,
+                },
+            ],
+        };
+
+        TerrainDataDocument parsed = TerrainDataDocument.Parse(doc.Serialize(indented: false));
+        Assert.Single(parsed.Layers);
+        Assert.Equal("Assets/Textures/rock_normal.png", parsed.Layers[0].NormalTextureAsset);
+        Assert.Equal("Assets/Textures/rock_orm.png", parsed.Layers[0].OrmTextureAsset);
+        Assert.Equal(1.35f, parsed.Layers[0].NormalStrength, precision: 4);
     }
 }
