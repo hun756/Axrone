@@ -10,6 +10,7 @@ public sealed class SceneTerrainDocumentRuntime : IDisposable
     private readonly TerrainChunkEngine _engine;
     private readonly SceneTerrainRuntime _runtime;
     private readonly SceneAssetId<MaterialAssetTag> _materialId;
+    private readonly SceneAssetId<MaterialAssetTag>[] _foliageMaterialIds;
     private bool _disposed;
 
     /// <summary>Creates a scene terrain runtime from an authored terrain document.</summary>
@@ -42,6 +43,16 @@ public sealed class SceneTerrainDocumentRuntime : IDisposable
                 splat,
                 document.SplatResolution);
 
+            _foliageMaterialIds = new SceneAssetId<MaterialAssetTag>[document.FoliageLayers.Length];
+            for (var index = 0; index < document.FoliageLayers.Length; index++)
+            {
+                _foliageMaterialIds[index] = SceneTerrainFoliageMaterialFactory.Ensure(
+                    assets,
+                    document.FoliageLayers[index],
+                    index,
+                    document.FoliageWindStrength);
+            }
+
             var resolvedOptions = new SceneTerrainRuntimeOptions
             {
                 TerrainId = options?.TerrainId ?? 1,
@@ -66,6 +77,9 @@ public sealed class SceneTerrainDocumentRuntime : IDisposable
 
     /// <summary>Gets the splat material created for this terrain.</summary>
     public SceneAssetId<MaterialAssetTag> MaterialId => _materialId;
+
+    /// <summary>Gets the per-layer foliage material ids created for this terrain.</summary>
+    public IReadOnlyList<SceneAssetId<MaterialAssetTag>> FoliageMaterialIds => _foliageMaterialIds;
 
     /// <summary>Gets the number of scene-bound chunks.</summary>
     public int ChunkCount => _runtime.ChunkCount;

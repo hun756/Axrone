@@ -118,6 +118,66 @@ public sealed class SceneTerrainDocumentRuntimeTests
     }
 
     [Fact]
+    public void DocumentRuntimeCreatesFoliageMaterialsForDocumentLayers()
+    {
+        using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
+        var assets = new SceneAssetRegistry();
+        TerrainDataDocument document = CreateDocument(withSplat: false);
+        var withFoliage = new TerrainDataDocument
+        {
+            Source = document.Source,
+            Descriptor = document.Descriptor,
+            Noise = document.Noise,
+            Layers = document.Layers,
+            SplatResolution = document.SplatResolution,
+            FoliageSeed = 4321,
+            FoliageWindStrength = 0.3f,
+            FoliageLayers =
+            [
+                new TerrainFoliageLayer
+                {
+                    Id = "fern",
+                    Name = "Fern",
+                    MeshAsset = "Assets/Meshes/fern.fbx",
+                    Density = 0.75f,
+                    MinScale = 0.7f,
+                    MaxScale = 1.3f,
+                    AlignToNormal = true,
+                    MaxSlopeDeg = 42f,
+                    TintHex = "#6fa84b",
+                },
+                new TerrainFoliageLayer
+                {
+                    Id = "grass",
+                    Name = "Grass",
+                    Density = 0.5f,
+                    MinScale = 0.8f,
+                    MaxScale = 1.4f,
+                    AlignToNormal = false,
+                    MaxSlopeDeg = 60f,
+                },
+            ],
+        };
+
+        using var runtime = new SceneTerrainDocumentRuntime(
+            world,
+            assets,
+            withFoliage,
+            new SceneTerrainRuntimeOptions { TerrainId = 11, AttachPhysics = false },
+            poolCapacity: 4);
+
+        runtime.FoliageMaterialIds.Should().HaveCount(2);
+        SceneAssetId<MaterialAssetTag> fernMaterialId = assets.CreateId<MaterialAssetTag>(
+            SceneTerrainFoliageMaterialFactory.MaterialPrefix + "0");
+        runtime.FoliageMaterialIds[0].Should().Be(fernMaterialId);
+        assets.Materials.TryGet(fernMaterialId, out SceneMaterialDefinition? fernMaterial).Should().BeTrue();
+        fernMaterial!.Uniforms["u_WindStrength"].X.Should().BeApproximately(0.3f, 1e-5f);
+        assets.Materials.Count.Should().Be(3);
+        assets.Textures.Contains(assets.CreateId<TextureAssetTag>(SceneTerrainFoliageMaterialFactory.CardTextureName))
+            .Should().BeTrue();
+    }
+
+    [Fact]
     public void DocumentRuntimeRejectsInvalidDocument()
     {
         using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
