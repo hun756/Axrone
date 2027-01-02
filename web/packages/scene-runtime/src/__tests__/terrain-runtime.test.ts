@@ -17,6 +17,8 @@ import {
     buildTerrainSurfaceMeshDefinition,
     createTerrainFoliageMaterialId,
     createTerrainLayerTextureId,
+    createTerrainNormalTextureId,
+    createTerrainOrmTextureId,
     createTerrainSplatTextureId,
     createTerrainSurfaceMaterialId,
     createTerrainSurfaceMeshId,
@@ -123,6 +125,7 @@ describe('SceneTerrainRuntime', () => {
             u_LayerCount: 1,
             u_MixContrast: 0.22,
             u_LayerRoughness: [0.85, 0.85, 0.85, 0.85],
+            u_LayerNormalStrength: [1, 1, 1, 1],
         });
         expect(material!.textures).toEqual({
             u_SplatMap: createTerrainSplatTextureId(entityId),
@@ -130,6 +133,14 @@ describe('SceneTerrainRuntime', () => {
             u_LayerMap1: createTerrainLayerTextureId(entityId, 1),
             u_LayerMap2: createTerrainLayerTextureId(entityId, 2),
             u_LayerMap3: createTerrainLayerTextureId(entityId, 3),
+            u_NormalMap0: createTerrainNormalTextureId(entityId, 0),
+            u_NormalMap1: createTerrainNormalTextureId(entityId, 1),
+            u_NormalMap2: createTerrainNormalTextureId(entityId, 2),
+            u_NormalMap3: createTerrainNormalTextureId(entityId, 3),
+            u_OrmMap0: createTerrainOrmTextureId(entityId, 0),
+            u_OrmMap1: createTerrainOrmTextureId(entityId, 1),
+            u_OrmMap2: createTerrainOrmTextureId(entityId, 2),
+            u_OrmMap3: createTerrainOrmTextureId(entityId, 3),
         });
 
         const splat = harness.textures.get(createTerrainSplatTextureId(entityId));
@@ -137,6 +148,14 @@ describe('SceneTerrainRuntime', () => {
         expect(splat!.source).toMatchObject({ kind: 'data', width: 128, height: 128, channels: 4 });
         expect(harness.textures.get(createTerrainLayerTextureId(entityId, 0))!.source.kind).toBe(
             'color'
+        );
+        expect(harness.textures.get(createTerrainNormalTextureId(entityId, 0))).toBeDefined();
+        expect(harness.textures.get(createTerrainOrmTextureId(entityId, 0))).toBeDefined();
+        expect(harness.textures.get(createTerrainNormalTextureId(entityId, 0))!.source.kind).toBe(
+            'data'
+        );
+        expect(harness.textures.get(createTerrainOrmTextureId(entityId, 0))!.source.kind).toBe(
+            'data'
         );
 
         const renderer = entity.getComponent(MeshRenderer);
