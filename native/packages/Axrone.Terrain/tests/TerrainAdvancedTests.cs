@@ -145,6 +145,41 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void TerrainBiomeField_Rebuilds_Only_Touched_Tiles_And_Culls_By_Distance_And_Frustum()
+    {
+        TerrainHeightmap hm = TerrainNoiseGenerator.Generate(s_descriptor, new TerrainNoiseOptions { Seed = 42, Octaves = 3 });
+        var density = new byte[64 * 64];
+        Array.Fill(density, (byte)200);
+        var layer = new TerrainFoliageLayer
+        {
+            Id = "grass",
+            Name = "Grass",
+            Density = 0.8f,
+            MinScale = 0.8f,
+            MaxScale = 1.4f,
+            AlignToNormal = true,
+            MaxSlopeDeg = 50f,
+        };
+
+        var field = new TerrainBiomeField(s_descriptor, layer, seed: 4242, tilesPerSide: 8);
+        Assert.Equal(64, field.Sync(hm, density, 64));
+        Assert.True(field.TotalInstances > 100);
+        Assert.Equal(0, field.Sync(hm, density, 64));
+
+        int marked = field.InvalidateRegion(15f, -10f, 6f);
+        Assert.InRange(marked, 1, 9);
+        Assert.Equal(marked, field.Sync(hm, density, 64));
+
+        var near = field.QueryVisibleBatches(0f, 5f, 0f, maxDrawDistance: 25f, lodFalloffStart: 8f);
+        var all = field.QueryVisibleBatches(0f, 5f, 0f, maxDrawDistance: 300f, lodFalloffStart: 300f);
+        Assert.True(near.Count > 0 && near.Count < all.Count);
+
+        TerrainBiomeCullPlane[] planes = [new TerrainBiomeCullPlane(1f, 0f, 0f, 0f)];
+        var posX = field.QueryVisibleBatches(0f, 5f, 0f, maxDrawDistance: 300f, frustumPlanes: planes);
+        Assert.True(posX.Count < all.Count);
+    }
+
+    [Fact]
     public void Heightfield_Respects_Holes_And_Updates_Regions_In_Place()
     {
         TerrainHeightmap hm = TerrainHeightmap.CreateFlat(33, 0.5f);
