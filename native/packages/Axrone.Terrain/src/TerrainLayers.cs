@@ -73,6 +73,18 @@ public readonly record struct TerrainFoliageLayer
 
     /// <summary>Gets the maximum slope in degrees on which instances may spawn.</summary>
     public float MaxSlopeDeg { get; init; } = 90f;
+
+    /// <summary>Gets the optional hex tint color (<c>#rrggbb</c>) for instanced foliage shading.</summary>
+    public string TintHex { get; init; } = string.Empty;
+
+    /// <summary>Gets the LOD0 distance in meters (default: <c>45</c>, minimum: <c>5</c>).</summary>
+    public float Lod0Distance { get; init; } = 45f;
+
+    /// <summary>Gets the LOD1 distance in meters (default: <c>110</c>, minimum: <c>10</c>).</summary>
+    public float Lod1Distance { get; init; } = 110f;
+
+    /// <summary>Gets the cull distance in meters (default: <c>220</c>, minimum: <c>20</c>).</summary>
+    public float CullDistance { get; init; } = 220f;
 }
 
 /// <summary>A scattered foliage instance in terrain-local space.</summary>
@@ -192,6 +204,30 @@ public static class TerrainValidation
                 throw new TerrainException(
                     FormattableString.Invariant(
                         $"Foliage layer '{layer.Id}' has an invalid max slope: {layer.MaxSlopeDeg}. Expected degrees in [0, 90]."),
+                    TerrainErrorCode.ValidationFailed);
+            }
+
+            if (!float.IsFinite(layer.Lod0Distance) || layer.Lod0Distance < 5f)
+            {
+                throw new TerrainException(
+                    FormattableString.Invariant(
+                        $"Foliage layer '{layer.Id}' has an invalid LOD0 distance: {layer.Lod0Distance}. Expected a value of at least 5."),
+                    TerrainErrorCode.ValidationFailed);
+            }
+
+            if (!float.IsFinite(layer.Lod1Distance) || layer.Lod1Distance < 10f)
+            {
+                throw new TerrainException(
+                    FormattableString.Invariant(
+                        $"Foliage layer '{layer.Id}' has an invalid LOD1 distance: {layer.Lod1Distance}. Expected a value of at least 10."),
+                    TerrainErrorCode.ValidationFailed);
+            }
+
+            if (!float.IsFinite(layer.CullDistance) || layer.CullDistance < 20f)
+            {
+                throw new TerrainException(
+                    FormattableString.Invariant(
+                        $"Foliage layer '{layer.Id}' has an invalid cull distance: {layer.CullDistance}. Expected a value of at least 20."),
                     TerrainErrorCode.ValidationFailed);
             }
         }
