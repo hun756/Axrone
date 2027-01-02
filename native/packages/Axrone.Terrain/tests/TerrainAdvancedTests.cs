@@ -310,6 +310,33 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void Pooled_TerrainDeltaHistory_Swaps_Losslessly_And_Enforces_Memory_Budget()
+    {
+        var desc = new TerrainDescriptor(200f, 200f, 36f, 129);
+        var heights = new float[129 * 129];
+        Array.Fill(heights, 0.25f);
+        float[] before = [.. heights];
+
+        using var history = new TerrainDeltaHistory<float>(maxEntries: 8, maxMemoryBytes: 256 * 1024);
+        var stroke = new TerrainDeltaStroke<float>(TerrainDeltaChannel.Sculpt, 129);
+        stroke.Capture(heights, desc, 0.5f, 0.5f, 6f);
+        heights[(64 * 129) + 64] = 0.85f;
+        float[] after = [.. heights];
+
+        history.Push(stroke);
+        Assert.True(history.CanUndo);
+        Assert.True(history.TotalBytes > 0 && history.TotalBytes < heights.Length * sizeof(float) / 4);
+
+        TerrainDeltaStroke<float> undoEntry = history.PopUndo()!;
+        undoEntry.Swap(heights);
+        Assert.Equal(before, heights);
+
+        TerrainDeltaStroke<float> redoEntry = history.PopRedo()!;
+        redoEntry.Swap(heights);
+        Assert.Equal(after, heights);
+    }
+
+    [Fact]
     public void TerrainLodGrid_ZeroAlloc_Overload_Reuses_Caller_List_And_Tile_Instances()
     {
         var desc = new TerrainDescriptor(128f, 128f, 30f, 129);
