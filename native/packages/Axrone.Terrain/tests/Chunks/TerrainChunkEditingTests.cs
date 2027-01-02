@@ -213,4 +213,50 @@ public sealed class TerrainChunkEditingTests
             .Should().Throw<TerrainException>()
             .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
     }
+
+    [Fact]
+    public void SquareBrushShapeReachesCornersOutsideTheRadialFootprint()
+    {
+        using TerrainChunkEngine engine = TestEngine.Create();
+        engine.CommitChunk(new TerrainChunkCoord(0, 0));
+        var smooth = new TerrainBrushOptions
+        {
+            Kind = TerrainBrushKind.Raise,
+            Radius = 8f,
+            Strength = 1f,
+            Shape = TerrainBrushShape.Smooth,
+        };
+
+        engine.ApplyHeightBrush(16f, 16f, smooth).Should().BeTrue();
+        engine.TryGetChunkElevation(22f, 22f, out float smoothCorner).Should().BeTrue();
+        smoothCorner.Should().BeApproximately(5f, 1e-5f);
+
+        var square = smooth with { Shape = TerrainBrushShape.Square };
+        engine.ApplyHeightBrush(16f, 16f, square).Should().BeTrue();
+        engine.TryGetChunkElevation(22f, 22f, out float squareCorner).Should().BeTrue();
+        squareCorner.Should().BeGreaterThan(5f);
+    }
+
+    [Fact]
+    public void SplatAndFoliageBrushesHonorSquareShape()
+    {
+        using TerrainChunkEngine engine = TestEngine.Create();
+        var coord = new TerrainChunkCoord(0, 0);
+        engine.CommitChunk(coord);
+        var brush = new TerrainBrushOptions
+        {
+            Radius = 8f,
+            Strength = 1f,
+            Shape = TerrainBrushShape.Square,
+        };
+
+        engine.ApplySplatBrush(16f, 16f, brush, 1).Should().BeTrue();
+        engine.TryGetSplatWeights(22f, 22f, out SplatWeights weights).Should().BeTrue();
+        weights.G.Should().BeGreaterThan(0f);
+
+        engine.ApplyFoliageDensityBrush(16f, 16f, brush, 0).Should().BeTrue();
+        var density = new byte[TerrainChunkLayout.VertexCount];
+        engine.TryCopyChunkFoliageDensity(coord, 0, density).Should().BeTrue();
+        density.Should().Contain(value => value > 0);
+    }
 }
