@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Axrone.Terrain.Tests;
 
 public sealed class WfzCodecTests
@@ -62,5 +64,52 @@ public sealed class WfzCodecTests
         packet[4] = 99;
         TerrainException error = Assert.Throws<TerrainException>(() => WfzCodec.ReadHeader(packet));
         Assert.Equal(TerrainErrorCode.SourceDecodeFailed, error.Code);
+    }
+
+    [Fact]
+    public void Decodes_WebGoldenFixture_AndReproducesEncodedBytes()
+    {
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "web-wfz1-golden.json");
+        using JsonDocument fixture = JsonDocument.Parse(File.ReadAllText(fixturePath));
+        JsonElement root = fixture.RootElement;
+        int resolution = root.GetProperty("resolution").GetInt32();
+        byte[] gradient = Convert.FromBase64String(root.GetProperty("gradientBase64").GetString()!);
+        byte[] uniform = Convert.FromBase64String(root.GetProperty("uniformBase64").GetString()!);
+        JsonElement samples = root.GetProperty("gradientSamples");
+
+        WfzHeader header = WfzCodec.ReadHeader(gradient);
+        Assert.Equal(WfzCodec.Version, header.Version);
+        Assert.Equal(resolution, header.Resolution);
+        Assert.True(header.IsCompressed);
+        Assert.False(header.IsUniform);
+        Assert.Equal(33 * 33 * 2, header.RawBytes);
+
+        float[] heights = WfzCodec.Decode(gradient, out int decodedResolution);
+        Assert.Equal(resolution, decodedResolution);
+        int[] sampleIndices = [0, 1, 2, 33, 561, 1088];
+        for (var i = 0; i < sampleIndices.Length; i++)
+        {
+            float expected = samples[i].GetSingle();
+            Assert.InRange(heights[sampleIndices[i]], expected - 1e-6f, expected + 1e-6f);
+        }
+
+        byte[] reencoded = WfzCodec.Encode(heights, resolution);
+        Assert.True(WfzCodec.IsPayload(reencoded));
+        float[] redecoded = WfzCodec.Decode(reencoded, out int redecodedResolution);
+        Assert.Equal(resolution, redecodedResolution);
+        Assert.Equal(heights.Length, redecoded.Length);
+        for (var i = 0; i < heights.Length; i++)
+        {
+            Assert.InRange(redecoded[i], heights[i] - 1e-6f, heights[i] + 1e-6f);
+        }
+
+        WfzHeader uniformHeader = WfzCodec.ReadHeader(uniform);
+        Assert.True(uniformHeader.IsUniform);
+        Assert.Equal(resolution, uniformHeader.Resolution);
+        float[] uniformHeights = WfzCodec.Decode(uniform, out _);
+        Assert.All(uniformHeights, value => Assert.InRange(value, 0.249f, 0.251f));
+        byte[] reencodedUniform = WfzCodec.Encode(uniformHeights, resolution);
+        Assert.True(WfzCodec.ReadHeader(reencodedUniform).IsUniform);
+        Assert.Equal(WfzCodec.HeaderBytes + 2, reencodedUniform.Length);
     }
 }
