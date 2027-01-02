@@ -243,9 +243,29 @@ public sealed class TerrainDataDocument
                     writer.WriteString("ormTextureAsset", layer.OrmTextureAsset);
                 }
 
+                if (!string.IsNullOrEmpty(layer.HeightTextureAsset))
+                {
+                    writer.WriteString("heightTextureAsset", layer.HeightTextureAsset);
+                }
+
                 if (MathF.Abs(layer.NormalStrength - 1f) > 1e-5f)
                 {
                     writer.WriteNumber("normalStrength", layer.NormalStrength);
+                }
+
+                if (!string.IsNullOrEmpty(layer.TintHex))
+                {
+                    writer.WriteString("tintHex", layer.TintHex);
+                }
+
+                if (MathF.Abs(layer.Roughness - 0.85f) > 1e-5f)
+                {
+                    writer.WriteNumber("roughness", layer.Roughness);
+                }
+
+                if (MathF.Abs(layer.BlendContrast - 0.22f) > 1e-5f)
+                {
+                    writer.WriteNumber("blendContrast", layer.BlendContrast);
                 }
 
                 writer.WriteEndObject();
@@ -464,7 +484,11 @@ public sealed class TerrainDataDocument
                 Tiling = ReadSingle(entry, "tiling", 8f),
                 NormalTextureAsset = ReadString(entry, "normalTextureAsset", string.Empty),
                 OrmTextureAsset = ReadString(entry, "ormTextureAsset", string.Empty),
+                HeightTextureAsset = ReadString(entry, "heightTextureAsset", string.Empty),
                 NormalStrength = ReadSingle(entry, "normalStrength", 1f),
+                TintHex = ReadString(entry, "tintHex", string.Empty),
+                Roughness = ReadSingle(entry, "roughness", 0.85f),
+                BlendContrast = ReadSingle(entry, "blendContrast", 0.22f),
             });
         }
 

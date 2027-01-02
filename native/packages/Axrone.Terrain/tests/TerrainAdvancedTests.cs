@@ -256,6 +256,42 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void TerrainDataDocument_RoundTrips_ExtendedLayerMaterialMetadata()
+    {
+        var doc = new TerrainDataDocument
+        {
+            Descriptor = s_descriptor,
+            Layers =
+            [
+                new TerrainLayer
+                {
+                    Id = "cliff",
+                    Name = "Cliff",
+                    TextureAsset = "Assets/Textures/cliff_albedo.png",
+                    Tiling = 8f,
+                    HeightTextureAsset = "Assets/Textures/cliff_height.png",
+                    TintHex = "#8fa07c",
+                    Roughness = 0.61f,
+                    BlendContrast = 0.37f,
+                },
+            ],
+        };
+
+        string json = doc.Serialize(indented: false);
+        TerrainDataDocument parsed = TerrainDataDocument.Parse(json);
+
+        Assert.Contains("\"heightTextureAsset\":\"Assets/Textures/cliff_height.png\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"tintHex\":\"#8fa07c\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"roughness\":0.61", json, StringComparison.Ordinal);
+        Assert.Contains("\"blendContrast\":0.37", json, StringComparison.Ordinal);
+        Assert.Single(parsed.Layers);
+        Assert.Equal("Assets/Textures/cliff_height.png", parsed.Layers[0].HeightTextureAsset);
+        Assert.Equal("#8fa07c", parsed.Layers[0].TintHex);
+        Assert.Equal(0.61f, parsed.Layers[0].Roughness, precision: 4);
+        Assert.Equal(0.37f, parsed.Layers[0].BlendContrast, precision: 4);
+    }
+
+    [Fact]
     public void TerrainDataDocument_RoundTrips_PBR_Normal_And_Orm_Layer_Slots()
     {
         var doc = new TerrainDataDocument
