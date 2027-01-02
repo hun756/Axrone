@@ -49,7 +49,7 @@ public readonly record struct TerrainDescriptor(
         {
             throw new TerrainException(
                 FormattableString.Invariant(
-                    $"Invalid resolution: {Resolution}. Expected one of 33, 65, 129, 257."),
+                    $"Invalid resolution: {Resolution}. Expected one of 33, 65, 129, 257, 513."),
                 TerrainErrorCode.InvalidResolution);
         }
     }

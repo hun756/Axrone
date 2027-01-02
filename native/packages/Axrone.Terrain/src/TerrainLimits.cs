@@ -39,13 +39,13 @@ public static class TerrainLimits
     /// <summary>Supported per-side splat weight-map resolutions.</summary>
     public static ReadOnlySpan<int> SplatResolutions => s_splatResolutions;
 
-    private static readonly int[] s_resolutions = [33, 65, 129, 257];
+    private static readonly int[] s_resolutions = [33, 65, 129, 257, 513];
     private static readonly int[] s_splatResolutions = [64, 128, 256];
 
     /// <summary>Returns whether <paramref name="value"/> is a supported height-grid resolution.</summary>
     /// <param name="value">Candidate resolution.</param>
-    /// <returns><see langword="true"/> for 33, 65, 129 or 257.</returns>
-    public static bool IsResolution(int value) => value is 33 or 65 or 129 or 257;
+    /// <returns><see langword="true"/> for 33, 65, 129, 257 or 513.</returns>
+    public static bool IsResolution(int value) => value is 33 or 65 or 129 or 257 or 513;
 
     /// <summary>Returns whether <paramref name="value"/> is a supported splat resolution.</summary>
     /// <param name="value">Candidate resolution.</param>
