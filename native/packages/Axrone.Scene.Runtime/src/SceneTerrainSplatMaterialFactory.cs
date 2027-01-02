@@ -20,8 +20,14 @@ public static class SceneTerrainSplatMaterialFactory
     /// <summary>Splat map texture asset name.</summary>
     public const string SplatTextureName = "terrain/splat/map";
 
-    /// <summary>Texture asset name prefix for layer textures.</summary>
+    /// <summary>Texture asset name prefix for layer albedo textures.</summary>
     public const string LayerTexturePrefix = "terrain/splat/layer/";
+
+    /// <summary>Texture asset name prefix for layer normal maps.</summary>
+    public const string NormalTexturePrefix = "terrain/splat/normal/";
+
+    /// <summary>Texture asset name prefix for layer ORM maps.</summary>
+    public const string OrmTexturePrefix = "terrain/splat/orm/";
 
     private const string VertexSource = """
         #version 330 core
@@ -59,8 +65,17 @@ public static class SceneTerrainSplatMaterialFactory
         uniform sampler2D u_LayerMap1;
         uniform sampler2D u_LayerMap2;
         uniform sampler2D u_LayerMap3;
+        uniform sampler2D u_NormalMap0;
+        uniform sampler2D u_NormalMap1;
+        uniform sampler2D u_NormalMap2;
+        uniform sampler2D u_NormalMap3;
+        uniform sampler2D u_OrmMap0;
+        uniform sampler2D u_OrmMap1;
+        uniform sampler2D u_OrmMap2;
+        uniform sampler2D u_OrmMap3;
         uniform vec4 u_LayerTiling;
         uniform vec4 u_LayerRoughness;
+        uniform vec4 u_LayerNormalStrength;
         uniform float u_LayerCount;
         uniform float u_MixContrast;
         uniform vec4 u_Albedo;
@@ -89,6 +104,16 @@ public static class SceneTerrainSplatMaterialFactory
         {
             vec3 rgb = texture(layerMap, v_UV * tiling).rgb;
             return dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+        }
+
+        vec3 applyTerrainNormalMap(sampler2D normalMap, float strength, vec3 worldNormal, vec2 uv)
+        {
+            vec3 encoded = (texture(normalMap, uv).xyz * 2.0) - 1.0;
+            encoded.xy *= strength;
+            vec3 up = abs(worldNormal.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+            vec3 tangent = normalize(cross(up, worldNormal));
+            vec3 bitangent = cross(worldNormal, tangent);
+            return normalize((tangent * encoded.x) + (bitangent * encoded.y) + (worldNormal * max(encoded.z, 0.0)));
         }
 
         void main()
@@ -125,14 +150,26 @@ public static class SceneTerrainSplatMaterialFactory
                  sampleTerrainLayer(u_LayerMap1, u_LayerTiling.y, surfaceNormal) * w1 +
                  sampleTerrainLayer(u_LayerMap2, u_LayerTiling.z, surfaceNormal) * w2 +
                  sampleTerrainLayer(u_LayerMap3, u_LayerTiling.w, surfaceNormal) * w3) / finalSum;
+            vec4 orm0 = texture(u_OrmMap0, v_UV * u_LayerTiling.x);
+            vec4 orm1 = texture(u_OrmMap1, v_UV * u_LayerTiling.y);
+            vec4 orm2 = texture(u_OrmMap2, v_UV * u_LayerTiling.z);
+            vec4 orm3 = texture(u_OrmMap3, v_UV * u_LayerTiling.w);
+            float ormOcclusion = ((orm0.r * w0) + (orm1.r * w1) + (orm2.r * w2) + (orm3.r * w3)) / finalSum;
+            float ormRoughness = ((orm0.g * w0) + (orm1.g * w1) + (orm2.g * w2) + (orm3.g * w3)) / finalSum;
+            albedo *= ormOcclusion;
             float roughness =
-                ((u_LayerRoughness.x * w0) + (u_LayerRoughness.y * w1) +
-                 (u_LayerRoughness.z * w2) + (u_LayerRoughness.w * w3)) / finalSum;
+                (((u_LayerRoughness.x * w0) + (u_LayerRoughness.y * w1) +
+                  (u_LayerRoughness.z * w2) + (u_LayerRoughness.w * w3)) / finalSum) * ormRoughness;
+            vec3 mappedNormal = normalize(
+                applyTerrainNormalMap(u_NormalMap0, u_LayerNormalStrength.x, surfaceNormal, v_UV * u_LayerTiling.x) * w0 +
+                applyTerrainNormalMap(u_NormalMap1, u_LayerNormalStrength.y, surfaceNormal, v_UV * u_LayerTiling.y) * w1 +
+                applyTerrainNormalMap(u_NormalMap2, u_LayerNormalStrength.z, surfaceNormal, v_UV * u_LayerTiling.z) * w2 +
+                applyTerrainNormalMap(u_NormalMap3, u_LayerNormalStrength.w, surfaceNormal, v_UV * u_LayerTiling.w) * w3);
 
             vec3 lightDirection = length(u_LightDirection) > 1e-5
                 ? normalize(u_LightDirection)
                 : vec3(0.0, 1.0, 0.0);
-            float diffuse = max(dot(surfaceNormal, lightDirection), 0.0);
+            float diffuse = max(dot(mappedNormal, lightDirection), 0.0);
             vec3 light = u_AmbientLight + (u_LightColor * u_LightIntensity * diffuse);
             float specular = pow(1.0 - clamp(roughness, 0.04, 1.0), 2.0) * 0.05;
             o_FragColor = vec4(albedo * light * u_Albedo.rgb + (u_LightColor * specular), 1.0);
@@ -188,6 +225,18 @@ public static class SceneTerrainSplatMaterialFactory
 
         SceneAssetId<TextureAssetTag> splatTextureId = EnsureSplatTexture(assets, splatRgba, splatResolution);
         SceneAssetId<TextureAssetTag>[] layerTextureIds = EnsureLayerTextures(assets, layers);
+        SceneAssetId<TextureAssetTag>[] normalTextureIds = EnsureLayerChannelTextures(
+            assets,
+            layers,
+            NormalTexturePrefix,
+            layer => layer.NormalTextureAsset,
+            new byte[] { 128, 128, 255, 255 });
+        SceneAssetId<TextureAssetTag>[] ormTextureIds = EnsureLayerChannelTextures(
+            assets,
+            layers,
+            OrmTexturePrefix,
+            layer => layer.OrmTextureAsset,
+            new byte[] { 255, 255, 0, 255 });
 
         SceneAssetId<MaterialAssetTag> materialId = assets.CreateId<MaterialAssetTag>(MaterialName);
         if (!assets.Materials.Contains(materialId))
@@ -197,7 +246,9 @@ public static class SceneTerrainSplatMaterialFactory
                 shaderId,
                 layers,
                 splatTextureId,
-                layerTextureIds));
+                layerTextureIds,
+                normalTextureIds,
+                ormTextureIds));
         }
 
         return materialId;
@@ -225,8 +276,17 @@ public static class SceneTerrainSplatMaterialFactory
                 "u_LayerMap1",
                 "u_LayerMap2",
                 "u_LayerMap3",
+                "u_NormalMap0",
+                "u_NormalMap1",
+                "u_NormalMap2",
+                "u_NormalMap3",
+                "u_OrmMap0",
+                "u_OrmMap1",
+                "u_OrmMap2",
+                "u_OrmMap3",
                 "u_LayerTiling",
                 "u_LayerRoughness",
+                "u_LayerNormalStrength",
                 "u_LayerCount",
                 "u_MixContrast",
                 "u_Albedo",
@@ -301,15 +361,53 @@ public static class SceneTerrainSplatMaterialFactory
         return ids;
     }
 
+    private static SceneAssetId<TextureAssetTag>[] EnsureLayerChannelTextures(
+        SceneAssetRegistry assets,
+        IReadOnlyList<TerrainLayer> layers,
+        string prefix,
+        Func<TerrainLayer, string> assetSelector,
+        byte[] fallbackRgba)
+    {
+        var ids = new SceneAssetId<TextureAssetTag>[TerrainLimits.MaxLayers];
+        for (var index = 0; index < TerrainLimits.MaxLayers; index++)
+        {
+            SceneAssetId<TextureAssetTag> id = assets.CreateId<TextureAssetTag>(
+                FormattableString.Invariant($"{prefix}{index}"));
+            ids[index] = id;
+            if (assets.Textures.Contains(id))
+            {
+                continue;
+            }
+
+            string asset = index < layers.Count ? assetSelector(layers[index]) : string.Empty;
+            SceneTextureDefinition texture = !string.IsNullOrWhiteSpace(asset)
+                ? new SceneTextureDefinition(
+                    id,
+                    new SceneTextureUrl(asset),
+                    SceneTextureFormat.Srgba8)
+                : new SceneTextureDefinition(
+                    id,
+                    new SceneTextureData(fallbackRgba.ToArray()),
+                    SceneTextureFormat.Rgba8,
+                    generateMipmaps: false);
+            assets.Textures.Register(texture);
+        }
+
+        return ids;
+    }
+
     private static SceneMaterialDefinition CreateMaterial(
         SceneAssetId<MaterialAssetTag> materialId,
         SceneAssetId<ShaderAssetTag> shaderId,
         IReadOnlyList<TerrainLayer> layers,
         SceneAssetId<TextureAssetTag> splatTextureId,
-        SceneAssetId<TextureAssetTag>[] layerTextureIds)
+        SceneAssetId<TextureAssetTag>[] layerTextureIds,
+        SceneAssetId<TextureAssetTag>[] normalTextureIds,
+        SceneAssetId<TextureAssetTag>[] ormTextureIds)
     {
         Span<float> tiling = stackalloc float[TerrainLimits.MaxLayers];
         Span<float> roughness = stackalloc float[TerrainLimits.MaxLayers];
+        Span<float> normalStrength = stackalloc float[TerrainLimits.MaxLayers];
         var blendContrastSum = 0f;
         var blendContrastCount = 0;
         for (var index = 0; index < TerrainLimits.MaxLayers; index++)
@@ -317,6 +415,7 @@ public static class SceneTerrainSplatMaterialFactory
             TerrainLayer layer = index < layers.Count ? layers[index] : new TerrainLayer();
             tiling[index] = index < layers.Count ? layer.Tiling : 8f;
             roughness[index] = index < layers.Count ? layer.Roughness : 0.85f;
+            normalStrength[index] = index < layers.Count ? layer.NormalStrength : 1f;
             if (index < layers.Count)
             {
                 blendContrastSum += layer.BlendContrast;
@@ -335,12 +434,17 @@ public static class SceneTerrainSplatMaterialFactory
         {
             textureUniforms[FormattableString.Invariant($"u_LayerMap{index}")] =
                 new SceneMaterialTextureBinding(layerTextureIds[index]);
+            textureUniforms[FormattableString.Invariant($"u_NormalMap{index}")] =
+                new SceneMaterialTextureBinding(normalTextureIds[index]);
+            textureUniforms[FormattableString.Invariant($"u_OrmMap{index}")] =
+                new SceneMaterialTextureBinding(ormTextureIds[index]);
         }
 
         var uniforms = new Dictionary<string, SceneUniformValue>(StringComparer.Ordinal)
         {
             ["u_LayerTiling"] = SceneUniformValue.FromVec4(new Vec4(tiling[0], tiling[1], tiling[2], tiling[3])),
             ["u_LayerRoughness"] = SceneUniformValue.FromVec4(new Vec4(roughness[0], roughness[1], roughness[2], roughness[3])),
+            ["u_LayerNormalStrength"] = SceneUniformValue.FromVec4(new Vec4(normalStrength[0], normalStrength[1], normalStrength[2], normalStrength[3])),
             ["u_LayerCount"] = SceneUniformValue.FromFloat(Math.Max(layers.Count, 1)),
             ["u_MixContrast"] = SceneUniformValue.FromFloat(mixContrast),
         };

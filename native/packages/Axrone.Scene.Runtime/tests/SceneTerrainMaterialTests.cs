@@ -50,17 +50,34 @@ public sealed class SceneTerrainMaterialTests
         shader!.FragmentSource.Should().Contain("u_SplatMap");
         shader.FragmentSource.Should().Contain("u_LayerMap0");
         shader.FragmentSource.Should().Contain("u_LayerMap3");
+        shader.FragmentSource.Should().Contain("u_NormalMap0");
+        shader.FragmentSource.Should().Contain("u_OrmMap0");
         shader.Uniforms.Should().Contain("u_LayerTiling");
         shader.Uniforms.Should().Contain("u_LayerRoughness");
+        shader.Uniforms.Should().Contain("u_LayerNormalStrength");
         shader.Uniforms.Should().Contain("u_MixContrast");
         shader.Uniforms.Should().Contain("u_LayerCount");
 
         assets.Materials.TryGet(materialId, out SceneMaterialDefinition? material).Should().BeTrue();
         material!.ShaderId.Should().Be(shaderId);
         material.TextureUniforms.Keys.Should().Contain(
-            ["u_SplatMap", "u_LayerMap0", "u_LayerMap1", "u_LayerMap2", "u_LayerMap3"]);
+            [
+                "u_SplatMap",
+                "u_LayerMap0",
+                "u_LayerMap1",
+                "u_LayerMap2",
+                "u_LayerMap3",
+                "u_NormalMap0",
+                "u_NormalMap1",
+                "u_NormalMap2",
+                "u_NormalMap3",
+                "u_OrmMap0",
+                "u_OrmMap1",
+                "u_OrmMap2",
+                "u_OrmMap3",
+            ]);
         material.Uniforms.Keys.Should().Contain(
-            ["u_LayerTiling", "u_LayerRoughness", "u_MixContrast", "u_LayerCount"]);
+            ["u_LayerTiling", "u_LayerRoughness", "u_LayerNormalStrength", "u_MixContrast", "u_LayerCount"]);
 
         SceneAssetId<TextureAssetTag> splatId = assets.CreateId<TextureAssetTag>(
             SceneTerrainSplatMaterialFactory.SplatTextureName);
@@ -81,6 +98,55 @@ public sealed class SceneTerrainMaterialTests
         rockTexture!.Source.Should().BeOfType<SceneTextureData>();
         rockTexture.Width.Should().Be(1);
         ((SceneTextureData)rockTexture.Source).Data.Span.ToArray().Should().Equal(255, 128, 0, 255);
+
+        SceneAssetId<TextureAssetTag> normal0 = assets.CreateId<TextureAssetTag>(
+            SceneTerrainSplatMaterialFactory.NormalTexturePrefix + "0");
+        assets.Textures.TryGet(normal0, out SceneTextureDefinition? normalTexture).Should().BeTrue();
+        normalTexture!.Source.Should().BeOfType<SceneTextureData>();
+        ((SceneTextureData)normalTexture.Source).Data.Span.ToArray().Should().Equal(128, 128, 255, 255);
+
+        SceneAssetId<TextureAssetTag> orm0 = assets.CreateId<TextureAssetTag>(
+            SceneTerrainSplatMaterialFactory.OrmTexturePrefix + "0");
+        assets.Textures.TryGet(orm0, out SceneTextureDefinition? ormTexture).Should().BeTrue();
+        ormTexture!.Source.Should().BeOfType<SceneTextureData>();
+        ((SceneTextureData)ormTexture.Source).Data.Span.ToArray().Should().Equal(255, 255, 0, 255);
+    }
+
+    [Fact]
+    public void SplatFactoryBindsLayerNormalAndOrmAssetsWhenProvided()
+    {
+        var assets = new SceneAssetRegistry();
+        var splat = new byte[64 * 64 * 4];
+        TerrainLayer[] layers =
+        [
+            new TerrainLayer
+            {
+                Id = "grass",
+                Name = "Grass",
+                TextureAsset = "Assets/Textures/grass_albedo.png",
+                Tiling = 10f,
+                NormalTextureAsset = "Assets/Textures/grass_normal.png",
+                OrmTextureAsset = "Assets/Textures/grass_orm.png",
+                NormalStrength = 1.4f,
+            },
+        ];
+
+        SceneAssetId<MaterialAssetTag> materialId = SceneTerrainSplatMaterialFactory.Ensure(
+            assets,
+            layers,
+            splat,
+            64);
+
+        assets.Textures.TryGet(
+            assets.CreateId<TextureAssetTag>(SceneTerrainSplatMaterialFactory.NormalTexturePrefix + "0"),
+            out SceneTextureDefinition? normalTexture).Should().BeTrue();
+        normalTexture!.Source.Should().BeOfType<SceneTextureUrl>();
+        assets.Textures.TryGet(
+            assets.CreateId<TextureAssetTag>(SceneTerrainSplatMaterialFactory.OrmTexturePrefix + "0"),
+            out SceneTextureDefinition? ormTexture).Should().BeTrue();
+        ormTexture!.Source.Should().BeOfType<SceneTextureUrl>();
+        assets.Materials.TryGet(materialId, out SceneMaterialDefinition? material).Should().BeTrue();
+        material!.Uniforms["u_LayerNormalStrength"].X.Should().BeApproximately(1.4f, 1e-5f);
     }
 
     [Fact]
@@ -181,6 +247,6 @@ public sealed class SceneTerrainMaterialTests
         second.Should().Be(first);
         assets.Materials.Count.Should().Be(1);
         assets.Shaders.Count.Should().Be(1);
-        assets.Textures.Count.Should().Be(5);
+        assets.Textures.Count.Should().Be(13);
     }
 }

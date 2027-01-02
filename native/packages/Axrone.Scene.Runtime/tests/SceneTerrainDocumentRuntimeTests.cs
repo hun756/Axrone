@@ -73,7 +73,7 @@ public sealed class SceneTerrainDocumentRuntimeTests
         runtime.MaterialId.Should().Be(splatMaterialId);
         assets.Shaders.Contains(assets.CreateId<ShaderAssetTag>(SceneTerrainSplatMaterialFactory.ShaderName))
             .Should().BeTrue();
-        assets.Textures.Count.Should().Be(5);
+        assets.Textures.Count.Should().Be(13);
 
         var coord = new TerrainChunkCoord(0, 0);
         runtime.CommitChunk(coord).Should().BeTrue();
