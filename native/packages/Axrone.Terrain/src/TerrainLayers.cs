@@ -28,6 +28,18 @@ public readonly record struct TerrainLayer
 
     /// <summary>Gets the normal map intensity multiplier in <c>[0, 2]</c> (default: <c>1</c>).</summary>
     public float NormalStrength { get; init; } = 1f;
+
+    /// <summary>Gets the optional project-relative displacement/height map path for height blending.</summary>
+    public string HeightTextureAsset { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional hex tint color (<c>#rrggbb</c>) for procedural or blended albedo tinting.</summary>
+    public string TintHex { get; init; } = string.Empty;
+
+    /// <summary>Gets the scalar surface roughness in <c>[0, 1]</c> when no ORM map overrides it (default: <c>0.85</c>).</summary>
+    public float Roughness { get; init; } = 0.85f;
+
+    /// <summary>Gets the height-blend contrast in <c>[0.01, 1]</c> for splat layer transitions (default: <c>0.22</c>).</summary>
+    public float BlendContrast { get; init; } = 0.22f;
 }
 
 /// <summary>One foliage layer definition.</summary>
@@ -112,6 +124,22 @@ public static class TerrainValidation
                 throw new TerrainException(
                     FormattableString.Invariant(
                         $"Terrain layer '{layer.Id}' has an invalid tiling value: {layer.Tiling}."),
+                    TerrainErrorCode.ValidationFailed);
+            }
+
+            if (!float.IsFinite(layer.Roughness) || layer.Roughness < 0f || layer.Roughness > 1f)
+            {
+                throw new TerrainException(
+                    FormattableString.Invariant(
+                        $"Terrain layer '{layer.Id}' has an invalid roughness: {layer.Roughness}. Expected a value in [0, 1]."),
+                    TerrainErrorCode.ValidationFailed);
+            }
+
+            if (!float.IsFinite(layer.BlendContrast) || layer.BlendContrast < 0.01f || layer.BlendContrast > 1f)
+            {
+                throw new TerrainException(
+                    FormattableString.Invariant(
+                        $"Terrain layer '{layer.Id}' has an invalid blend contrast: {layer.BlendContrast}. Expected a value in [0.01, 1]."),
                     TerrainErrorCode.ValidationFailed);
             }
         }
