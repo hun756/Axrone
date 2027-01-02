@@ -180,6 +180,27 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void TerrainLodGrid_Assigns_LODs_Cuts_Triangles_And_Rebuilds_Only_Dirty_Tiles()
+    {
+        var desc = new TerrainDescriptor(256f, 256f, 40f, 257);
+        TerrainHeightmap hm = TerrainNoiseGenerator.Generate(desc, new TerrainNoiseOptions { Seed = 77, Octaves = 4 });
+        var grid = new TerrainLodGrid(desc, tileSegments: 32, lod0Distance: 70f, lod1Distance: 140f);
+
+        var (_, stats) = grid.UpdateForCamera(hm, default, -110f, 25f, -110f);
+        Assert.Equal(64, stats.RebuiltTiles);
+        Assert.True(stats.Lod0Count > 0 && stats.Lod1Count > 0 && stats.Lod2Count > 0);
+        Assert.True(stats.DrawnTriangles < stats.FullResolutionTriangles / 2);
+
+        var (_, idle) = grid.UpdateForCamera(hm, default, -110f, 25f, -110f);
+        Assert.Equal(0, idle.RebuiltTiles);
+
+        int marked = grid.InvalidateRegion(-90f, -90f, 8f);
+        Assert.InRange(marked, 1, 4);
+        var (_, partial) = grid.UpdateForCamera(hm, default, -110f, 25f, -110f);
+        Assert.Equal(marked, partial.RebuiltTiles);
+    }
+
+    [Fact]
     public void Heightfield_Respects_Holes_And_Updates_Regions_In_Place()
     {
         TerrainHeightmap hm = TerrainHeightmap.CreateFlat(33, 0.5f);
@@ -233,5 +254,22 @@ public sealed class TerrainAdvancedTests
         Assert.Equal("Assets/Textures/rock_normal.png", parsed.Layers[0].NormalTextureAsset);
         Assert.Equal("Assets/Textures/rock_orm.png", parsed.Layers[0].OrmTextureAsset);
         Assert.Equal(1.35f, parsed.Layers[0].NormalStrength, precision: 4);
+    }
+
+    [Fact]
+    public void TerrainLodGrid_ZeroAlloc_Overload_Reuses_Caller_List_And_Tile_Instances()
+    {
+        var desc = new TerrainDescriptor(128f, 128f, 30f, 129);
+        TerrainHeightmap hm = TerrainNoiseGenerator.Generate(desc, new TerrainNoiseOptions { Seed = 3, Octaves = 3 });
+        var grid = new TerrainLodGrid(desc, tileSegments: 32);
+        var reusable = new List<TerrainLodTileData>(16);
+
+        TerrainLodFrameStats first = grid.UpdateForCamera(hm, default, 0f, 20f, 0f, reusable);
+        Assert.Equal(16, first.VisibleTiles);
+        TerrainLodTileData firstRef = reusable[0];
+
+        TerrainLodFrameStats second = grid.UpdateForCamera(hm, default, 0f, 20f, 0f, reusable);
+        Assert.Equal(0, second.RebuiltTiles);
+        Assert.Same(firstRef, reusable[0]);
     }
 }
