@@ -99,4 +99,27 @@ public sealed class TerrainSplatTests
             .Invoking(value => TerrainValidation.ValidateLayers(value))
             .Should().Throw<TerrainException>();
     }
+
+    [Theory]
+    [InlineData(-0.1f, 0.22f)]
+    [InlineData(1.1f, 0.22f)]
+    [InlineData(0.85f, 0f)]
+    [InlineData(0.85f, 1.5f)]
+    public void Layers_RejectInvalidMaterialMetadata(float roughness, float blendContrast)
+    {
+        var layer = new TerrainLayer
+        {
+            Id = "rock",
+            Name = "Rock",
+            TextureAsset = "Textures/rock.png",
+            Tiling = 8f,
+            Roughness = roughness,
+            BlendContrast = blendContrast,
+        };
+
+        new[] { layer }
+            .Invoking(value => TerrainValidation.ValidateLayers(value))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+    }
 }

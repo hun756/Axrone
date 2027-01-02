@@ -74,6 +74,47 @@ public sealed class TerrainChunkScatterTests
     }
 
     [Fact]
+    public void LoadingAuthoredDensityPopulatesResidentChunkForScatter()
+    {
+        using TerrainChunkEngine engine = TestEngine.Create();
+        var coord = new TerrainChunkCoord(0, 0);
+        engine.CommitChunk(coord);
+
+        var authored = new byte[64 * 64];
+        Array.Fill(authored, (byte)255);
+        authored[0] = 0;
+
+        engine.LoadChunkFoliageDensity(coord, 1, authored, 64).Should().BeTrue();
+
+        var chunkDensity = new byte[TerrainChunkLayout.VertexCount];
+        engine.TryCopyChunkFoliageDensity(coord, 1, chunkDensity).Should().BeTrue();
+        chunkDensity[0].Should().Be(0);
+        chunkDensity[^1].Should().Be(255);
+
+        var instances = new TerrainFoliageInstance[1_000];
+        int count = engine.ScatterChunkFoliage(coord, 1, TestEngine.FoliageLayer(), 42, instances);
+        count.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void LoadingAuthoredDensityRejectsInvalidInputsAndMissingChunks()
+    {
+        using TerrainChunkEngine engine = TestEngine.Create();
+        var coord = new TerrainChunkCoord(0, 0);
+        var authored = new byte[64 * 64];
+
+        engine.LoadChunkFoliageDensity(coord, 0, authored, 64).Should().BeFalse();
+        engine.CommitChunk(coord);
+        engine.Invoking(e => e.LoadChunkFoliageDensity(coord, 4, authored, 64))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+        engine.Invoking(e => e.LoadChunkFoliageDensity(coord, 0, authored, 1))
+            .Should().Throw<TerrainException>();
+        engine.Invoking(e => e.LoadChunkFoliageDensity(coord, 0, authored.AsSpan(0, 10), 64))
+            .Should().Throw<TerrainException>();
+    }
+
+    [Fact]
     public void UnpaintedChunksProduceNoInstances()
     {
         using TerrainChunkEngine engine = TestEngine.Create();

@@ -256,6 +256,42 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void TerrainDataDocument_RoundTrips_ExtendedLayerMaterialMetadata()
+    {
+        var doc = new TerrainDataDocument
+        {
+            Descriptor = s_descriptor,
+            Layers =
+            [
+                new TerrainLayer
+                {
+                    Id = "cliff",
+                    Name = "Cliff",
+                    TextureAsset = "Assets/Textures/cliff_albedo.png",
+                    Tiling = 8f,
+                    HeightTextureAsset = "Assets/Textures/cliff_height.png",
+                    TintHex = "#8fa07c",
+                    Roughness = 0.61f,
+                    BlendContrast = 0.37f,
+                },
+            ],
+        };
+
+        string json = doc.Serialize(indented: false);
+        TerrainDataDocument parsed = TerrainDataDocument.Parse(json);
+
+        Assert.Contains("\"heightTextureAsset\":\"Assets/Textures/cliff_height.png\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"tintHex\":\"#8fa07c\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"roughness\":0.61", json, StringComparison.Ordinal);
+        Assert.Contains("\"blendContrast\":0.37", json, StringComparison.Ordinal);
+        Assert.Single(parsed.Layers);
+        Assert.Equal("Assets/Textures/cliff_height.png", parsed.Layers[0].HeightTextureAsset);
+        Assert.Equal("#8fa07c", parsed.Layers[0].TintHex);
+        Assert.Equal(0.61f, parsed.Layers[0].Roughness, precision: 4);
+        Assert.Equal(0.37f, parsed.Layers[0].BlendContrast, precision: 4);
+    }
+
+    [Fact]
     public void TerrainDataDocument_RoundTrips_PBR_Normal_And_Orm_Layer_Slots()
     {
         var doc = new TerrainDataDocument
@@ -281,6 +317,50 @@ public sealed class TerrainAdvancedTests
         Assert.Equal("Assets/Textures/rock_normal.png", parsed.Layers[0].NormalTextureAsset);
         Assert.Equal("Assets/Textures/rock_orm.png", parsed.Layers[0].OrmTextureAsset);
         Assert.Equal(1.35f, parsed.Layers[0].NormalStrength, precision: 4);
+    }
+
+    [Fact]
+    public void TerrainDataDocument_RoundTrips_FoliageMetadataAndWindStrength()
+    {
+        var doc = new TerrainDataDocument
+        {
+            Descriptor = s_descriptor,
+            FoliageSeed = 1234,
+            FoliageWindStrength = 0.26f,
+            FoliageLayers =
+            [
+                new TerrainFoliageLayer
+                {
+                    Id = "fern",
+                    Name = "Fern",
+                    MeshAsset = "Assets/Meshes/fern.fbx",
+                    Density = 0.75f,
+                    MinScale = 0.7f,
+                    MaxScale = 1.3f,
+                    AlignToNormal = true,
+                    MaxSlopeDeg = 42f,
+                    TintHex = "#6fa84b",
+                    Lod0Distance = 32f,
+                    Lod1Distance = 84f,
+                    CullDistance = 170f,
+                },
+            ],
+        };
+
+        string json = doc.Serialize(indented: false);
+        TerrainDataDocument parsed = TerrainDataDocument.Parse(json);
+
+        Assert.Contains("\"foliageWindStrength\":0.26", json, StringComparison.Ordinal);
+        Assert.Contains("\"tintHex\":\"#6fa84b\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"lod0Distance\":32", json, StringComparison.Ordinal);
+        Assert.Contains("\"lod1Distance\":84", json, StringComparison.Ordinal);
+        Assert.Contains("\"cullDistance\":170", json, StringComparison.Ordinal);
+        Assert.Equal(0.26f, parsed.FoliageWindStrength, precision: 4);
+        Assert.Single(parsed.FoliageLayers);
+        Assert.Equal("#6fa84b", parsed.FoliageLayers[0].TintHex);
+        Assert.Equal(32f, parsed.FoliageLayers[0].Lod0Distance, precision: 4);
+        Assert.Equal(84f, parsed.FoliageLayers[0].Lod1Distance, precision: 4);
+        Assert.Equal(170f, parsed.FoliageLayers[0].CullDistance, precision: 4);
     }
 
     [Fact]

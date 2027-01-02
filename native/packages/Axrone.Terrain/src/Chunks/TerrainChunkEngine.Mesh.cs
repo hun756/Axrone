@@ -289,6 +289,89 @@ public partial class TerrainEngine<TSurface, TObserver>
         }
     }
 
+    /// <summary>
+    /// Loads an authored foliage density map into a resident chunk, resampling it bilinearly
+    /// onto the chunk's 33x33 vertex grid.
+    /// </summary>
+    /// <param name="coord">Chunk coordinate.</param>
+    /// <param name="layerIndex">Layer in <c>[0, 3]</c>.</param>
+    /// <param name="source">Source density values in row-major order.</param>
+    /// <param name="sourceResolution">Source resolution per side.</param>
+    /// <returns><see langword="true"/> when the chunk is resident and populated.</returns>
+    /// <exception cref="TerrainException">The layer index, resolution or buffer length is invalid.</exception>
+    public bool LoadChunkFoliageDensity(
+        TerrainChunkCoord coord,
+        int layerIndex,
+        ReadOnlySpan<byte> source,
+        int sourceResolution)
+    {
+        if (layerIndex < 0 || layerIndex >= TerrainChunkLayout.FoliageLayers)
+        {
+            throw new TerrainException(
+                FormattableString.Invariant($"Invalid foliage layer index: {layerIndex}."),
+                TerrainErrorCode.ValidationFailed);
+        }
+
+        if (sourceResolution < 2)
+        {
+            throw new TerrainException(
+                FormattableString.Invariant($"Invalid foliage density resolution: {sourceResolution}."),
+                TerrainErrorCode.ValidationFailed);
+        }
+
+        if (source.Length != sourceResolution * sourceResolution)
+        {
+            throw new TerrainException(
+                FormattableString.Invariant(
+                    $"Foliage density buffer length {source.Length} does not match resolution {sourceResolution}."),
+                TerrainErrorCode.ValidationFailed);
+        }
+
+        _gate.EnterWriteLock();
+        try
+        {
+            ThrowIfDisposed();
+            if (!_chunks.TryGetValue(coord, out ChunkEntry? entry))
+            {
+                return false;
+            }
+
+            Span<byte> destination = entry.CreateView().FoliageDensity(layerIndex);
+            const int cells = TerrainChunkLayout.Subdivisions;
+            int lastSource = sourceResolution - 1;
+            for (var gridZ = 0; gridZ <= cells; gridZ++)
+            {
+                float sourceZ = (gridZ / (float)cells) * lastSource;
+                int z0 = (int)MathF.Floor(sourceZ);
+                int z1 = Math.Min(z0 + 1, lastSource);
+                float tz = sourceZ - z0;
+                for (var gridX = 0; gridX <= cells; gridX++)
+                {
+                    float sourceX = (gridX / (float)cells) * lastSource;
+                    int x0 = (int)MathF.Floor(sourceX);
+                    int x1 = Math.Min(x0 + 1, lastSource);
+                    float tx = sourceX - x0;
+
+                    float topLeft = source[(z0 * sourceResolution) + x0];
+                    float topRight = source[(z0 * sourceResolution) + x1];
+                    float bottomLeft = source[(z1 * sourceResolution) + x0];
+                    float bottomRight = source[(z1 * sourceResolution) + x1];
+                    float top = topLeft + ((topRight - topLeft) * tx);
+                    float bottom = bottomLeft + ((bottomRight - bottomLeft) * tx);
+                    float value = top + ((bottom - top) * tz);
+                    destination[(gridZ * TerrainChunkLayout.VerticesPerAxis) + gridX] =
+                        (byte)Math.Clamp(TerrainMath.RoundHalfUp(value), 0, 255);
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            _gate.ExitWriteLock();
+        }
+    }
+
     /// <summary>Creates a physics heightfield source for a resident chunk.</summary>
     /// <param name="coord">Chunk coordinate.</param>
     /// <returns>The source, or <see langword="null"/> when the chunk is not resident.</returns>

@@ -77,6 +77,9 @@ public sealed class TerrainDataDocument
     /// <summary>Gets the deterministic foliage scatter PRNG seed.</summary>
     public int FoliageSeed { get; init; } = 4242;
 
+    /// <summary>Gets the global foliage wind strength in <c>[0, 1]</c> (default: <c>0.08</c>).</summary>
+    public float FoliageWindStrength { get; init; } = 0.08f;
+
     /// <summary>Gets the optional <c>athl1:</c> bit-packed terrain hole mask payload.</summary>
     public string HoleData { get; init; } = string.Empty;
 
@@ -113,6 +116,14 @@ public sealed class TerrainDataDocument
         TerrainLimits.AssertSplatResolution(SplatResolution);
         TerrainValidation.ValidateLayers(Layers);
         TerrainValidation.ValidateFoliageLayers(FoliageLayers);
+
+        if (!float.IsFinite(FoliageWindStrength) || FoliageWindStrength < 0f || FoliageWindStrength > 1f)
+        {
+            throw new TerrainException(
+                FormattableString.Invariant(
+                    $"Invalid foliage wind strength: {FoliageWindStrength}. Expected a value in [0, 1]."),
+                TerrainErrorCode.ValidationFailed);
+        }
 
         if (HeightData.Length > 0 && !TerrainHeightCodec.IsPayload(HeightData))
         {
@@ -243,9 +254,29 @@ public sealed class TerrainDataDocument
                     writer.WriteString("ormTextureAsset", layer.OrmTextureAsset);
                 }
 
+                if (!string.IsNullOrEmpty(layer.HeightTextureAsset))
+                {
+                    writer.WriteString("heightTextureAsset", layer.HeightTextureAsset);
+                }
+
                 if (MathF.Abs(layer.NormalStrength - 1f) > 1e-5f)
                 {
                     writer.WriteNumber("normalStrength", layer.NormalStrength);
+                }
+
+                if (!string.IsNullOrEmpty(layer.TintHex))
+                {
+                    writer.WriteString("tintHex", layer.TintHex);
+                }
+
+                if (MathF.Abs(layer.Roughness - 0.85f) > 1e-5f)
+                {
+                    writer.WriteNumber("roughness", layer.Roughness);
+                }
+
+                if (MathF.Abs(layer.BlendContrast - 0.22f) > 1e-5f)
+                {
+                    writer.WriteNumber("blendContrast", layer.BlendContrast);
                 }
 
                 writer.WriteEndObject();
@@ -269,6 +300,26 @@ public sealed class TerrainDataDocument
                 writer.WriteNumber("maxScale", layer.MaxScale);
                 writer.WriteBoolean("alignToNormal", layer.AlignToNormal);
                 writer.WriteNumber("maxSlopeDeg", layer.MaxSlopeDeg);
+                if (!string.IsNullOrEmpty(layer.TintHex))
+                {
+                    writer.WriteString("tintHex", layer.TintHex);
+                }
+
+                if (MathF.Abs(layer.Lod0Distance - 45f) > 1e-5f)
+                {
+                    writer.WriteNumber("lod0Distance", layer.Lod0Distance);
+                }
+
+                if (MathF.Abs(layer.Lod1Distance - 110f) > 1e-5f)
+                {
+                    writer.WriteNumber("lod1Distance", layer.Lod1Distance);
+                }
+
+                if (MathF.Abs(layer.CullDistance - 220f) > 1e-5f)
+                {
+                    writer.WriteNumber("cullDistance", layer.CullDistance);
+                }
+
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -282,6 +333,11 @@ public sealed class TerrainDataDocument
             writer.WriteEndArray();
 
             writer.WriteNumber("foliageSeed", FoliageSeed);
+            if (MathF.Abs(FoliageWindStrength - 0.08f) > 1e-5f)
+            {
+                writer.WriteNumber("foliageWindStrength", FoliageWindStrength);
+            }
+
             if (HoleData.Length > 0)
             {
                 writer.WriteString("holeData", HoleData);
@@ -353,6 +409,7 @@ public sealed class TerrainDataDocument
                 FoliageLayers = foliageLayers,
                 FoliageData = foliageData,
                 FoliageSeed = ReadInt32(root, "foliageSeed", 4242),
+                FoliageWindStrength = ReadSingle(root, "foliageWindStrength", 0.08f),
                 HoleData = ReadString(root, "holeData", string.Empty),
                 ShaperStack = ReadShaperStack(root),
             };
@@ -464,7 +521,11 @@ public sealed class TerrainDataDocument
                 Tiling = ReadSingle(entry, "tiling", 8f),
                 NormalTextureAsset = ReadString(entry, "normalTextureAsset", string.Empty),
                 OrmTextureAsset = ReadString(entry, "ormTextureAsset", string.Empty),
+                HeightTextureAsset = ReadString(entry, "heightTextureAsset", string.Empty),
                 NormalStrength = ReadSingle(entry, "normalStrength", 1f),
+                TintHex = ReadString(entry, "tintHex", string.Empty),
+                Roughness = ReadSingle(entry, "roughness", 0.85f),
+                BlendContrast = ReadSingle(entry, "blendContrast", 0.22f),
             });
         }
 
@@ -496,6 +557,10 @@ public sealed class TerrainDataDocument
                 MaxScale = ReadSingle(entry, "maxScale", 1.4f),
                 AlignToNormal = ReadBoolean(entry, "alignToNormal", false),
                 MaxSlopeDeg = ReadSingle(entry, "maxSlopeDeg", 45f),
+                TintHex = ReadString(entry, "tintHex", string.Empty),
+                Lod0Distance = ReadSingle(entry, "lod0Distance", 45f),
+                Lod1Distance = ReadSingle(entry, "lod1Distance", 110f),
+                CullDistance = ReadSingle(entry, "cullDistance", 220f),
             });
         }
 

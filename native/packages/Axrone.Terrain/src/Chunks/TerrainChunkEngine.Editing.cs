@@ -202,7 +202,6 @@ public partial class TerrainEngine<TSurface, TObserver>
             flattenTarget = GetPreStampHeight(target, sampleX, sampleZ, targets);
         }
 
-        float radiusSquared = brush.Radius * brush.Radius;
         float stampScale = brush.Strength * TerrainLimits.BrushHeightStampScale;
         var changed = false;
 
@@ -212,14 +211,11 @@ public partial class TerrainEngine<TSurface, TObserver>
             {
                 float dx = (originX + (gridX * cellSize)) - worldX;
                 float dz = (originZ + (gridZ * cellSize)) - worldZ;
-                float distanceSquared = (dx * dx) + (dz * dz);
-                if (distanceSquared > radiusSquared)
-                {
-                    continue;
-                }
-
-                float distance = MathF.Sqrt(distanceSquared);
-                float weight = MathF.Pow(Smoothstep(1f - (distance / brush.Radius)), brush.Falloff);
+                float weight = TerrainBrushMath.EvaluateShapeWeight(
+                    dx / brush.Radius,
+                    dz / brush.Radius,
+                    brush.Falloff,
+                    brush.Shape);
                 if (weight <= 0f)
                 {
                     continue;
@@ -280,7 +276,6 @@ public partial class TerrainEngine<TSurface, TObserver>
             return false;
         }
 
-        float radiusSquared = brush.Radius * brush.Radius;
         var changed = false;
 
         for (var gridZ = minZ; gridZ <= maxZ; gridZ++)
@@ -289,14 +284,11 @@ public partial class TerrainEngine<TSurface, TObserver>
             {
                 float dx = (originX + (gridX * cellSize)) - worldX;
                 float dz = (originZ + (gridZ * cellSize)) - worldZ;
-                float distanceSquared = (dx * dx) + (dz * dz);
-                if (distanceSquared > radiusSquared)
-                {
-                    continue;
-                }
-
-                float distance = MathF.Sqrt(distanceSquared);
-                float weight = MathF.Pow(Smoothstep(1f - (distance / brush.Radius)), brush.Falloff);
+                float weight = TerrainBrushMath.EvaluateShapeWeight(
+                    dx / brush.Radius,
+                    dz / brush.Radius,
+                    brush.Falloff,
+                    brush.Shape);
                 if (weight <= 0f)
                 {
                     continue;
@@ -343,7 +335,6 @@ public partial class TerrainEngine<TSurface, TObserver>
             return false;
         }
 
-        float radiusSquared = brush.Radius * brush.Radius;
         float stampScale = brush.Strength * TerrainLimits.FoliageDensityStampScale;
         var changed = false;
 
@@ -353,14 +344,11 @@ public partial class TerrainEngine<TSurface, TObserver>
             {
                 float dx = (originX + (gridX * cellSize)) - worldX;
                 float dz = (originZ + (gridZ * cellSize)) - worldZ;
-                float distanceSquared = (dx * dx) + (dz * dz);
-                if (distanceSquared > radiusSquared)
-                {
-                    continue;
-                }
-
-                float distance = MathF.Sqrt(distanceSquared);
-                float weight = MathF.Pow(Smoothstep(1f - (distance / brush.Radius)), brush.Falloff);
+                float weight = TerrainBrushMath.EvaluateShapeWeight(
+                    dx / brush.Radius,
+                    dz / brush.Radius,
+                    brush.Falloff,
+                    brush.Shape);
                 if (weight <= 0f)
                 {
                     continue;

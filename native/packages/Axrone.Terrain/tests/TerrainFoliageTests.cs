@@ -69,6 +69,26 @@ public sealed class TerrainFoliageTests
             .Should().Throw<TerrainException>();
     }
 
+    [Theory]
+    [InlineData(4f, 110f, 220f)]
+    [InlineData(45f, 9f, 220f)]
+    [InlineData(45f, 110f, 19f)]
+    public void Layers_RejectOutOfRangeLodDistances(float lod0, float lod1, float cull)
+    {
+        var layer = CreateLayer() with
+        {
+            TintHex = "#7fbf5a",
+            Lod0Distance = lod0,
+            Lod1Distance = lod1,
+            CullDistance = cull,
+        };
+
+        new[] { layer }
+            .Invoking(value => TerrainValidation.ValidateFoliageLayers(value))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+    }
+
     [Fact]
     public void DensityCodec_RoundTripsBuffers()
     {
