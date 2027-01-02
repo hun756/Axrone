@@ -109,4 +109,77 @@ public sealed class TerrainDataTests
         TerrainException error = Assert.Throws<TerrainException>(document.Validate);
         Assert.Equal(TerrainErrorCode.ValidationFailed, error.Code);
     }
+
+    [Fact]
+    public void Parses_WebGoldenFixture_AndRoundTripsAllMetadata()
+    {
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "web-terrain-v1.terrain.json");
+        TerrainDataDocument document = TerrainDataDocument.Parse(File.ReadAllText(fixturePath));
+
+        Assert.Equal(TerrainDataDocument.FormatId, document.Format);
+        Assert.Equal(1, document.Version);
+        Assert.Equal(TerrainSourceKind.Noise, document.Source);
+        Assert.Equal("Assets/Heightmaps/terrain_demo.png", document.HeightmapAsset);
+        Assert.Equal(new TerrainDescriptor(100f, 80f, 24f, 33), document.Descriptor);
+        Assert.Equal(9001UL, document.Noise.Seed);
+        Assert.Equal(0.035f, document.Noise.Frequency, precision: 4);
+        Assert.Equal(5, document.Noise.Octaves);
+
+        Assert.Equal(2, document.Layers.Length);
+        TerrainLayer grass = document.Layers[0];
+        Assert.Equal("grass", grass.Id);
+        Assert.Equal("Assets/Textures/grass_albedo.png", grass.TextureAsset);
+        Assert.Equal("Assets/Textures/grass_normal.png", grass.NormalTextureAsset);
+        Assert.Equal("Assets/Textures/grass_orm.png", grass.OrmTextureAsset);
+        Assert.Equal("Assets/Textures/grass_height.png", grass.HeightTextureAsset);
+        Assert.Equal(1.25f, grass.NormalStrength, precision: 4);
+        Assert.Equal("#6fa84b", grass.TintHex);
+        Assert.Equal(0.62f, grass.Roughness, precision: 4);
+        Assert.Equal(0.34f, grass.BlendContrast, precision: 4);
+        TerrainLayer rock = document.Layers[1];
+        Assert.Equal("rock", rock.Id);
+        Assert.Equal(7.5f, rock.Tiling, precision: 4);
+        Assert.Equal("#8a8f96", rock.TintHex);
+        Assert.Equal(0.91f, rock.Roughness, precision: 4);
+        Assert.Equal(0.22f, rock.BlendContrast, precision: 4);
+
+        Assert.Single(document.FoliageLayers);
+        TerrainFoliageLayer fern = document.FoliageLayers[0];
+        Assert.Equal("fern", fern.Id);
+        Assert.Equal("Assets/Meshes/fern.fbx", fern.MeshAsset);
+        Assert.Equal(0.75f, fern.Density, precision: 4);
+        Assert.True(fern.AlignToNormal);
+        Assert.Equal(42f, fern.MaxSlopeDeg, precision: 4);
+        Assert.Equal("#7fbf5a", fern.TintHex);
+        Assert.Equal(32f, fern.Lod0Distance, precision: 4);
+        Assert.Equal(84f, fern.Lod1Distance, precision: 4);
+        Assert.Equal(170f, fern.CullDistance, precision: 4);
+        Assert.Equal(9876, document.FoliageSeed);
+        Assert.Equal(0.31f, document.FoliageWindStrength, precision: 4);
+
+        byte[] holes = TerrainHoles.Decode(document.HoleData, 33);
+        Assert.Equal(1, holes[0]);
+        Assert.Equal(1, holes[561]);
+        Assert.Equal(0, holes[1]);
+
+        Assert.NotNull(document.ShaperStack);
+        Assert.Equal(3, document.ShaperStack!.Ops.Count);
+        Assert.IsType<ShaperNoiseOp>(document.ShaperStack.Ops[0]);
+        Assert.IsType<ShaperRadialStampOp>(document.ShaperStack.Ops[1]);
+        Assert.IsType<ShaperFlattenPadOp>(document.ShaperStack.Ops[2]);
+
+        string reserialized = document.Serialize(indented: false);
+        TerrainDataDocument reparsed = TerrainDataDocument.Parse(reserialized);
+        Assert.Equal(grass.HeightTextureAsset, reparsed.Layers[0].HeightTextureAsset);
+        Assert.Equal(grass.TintHex, reparsed.Layers[0].TintHex);
+        Assert.Equal(grass.Roughness, reparsed.Layers[0].Roughness);
+        Assert.Equal(grass.BlendContrast, reparsed.Layers[0].BlendContrast);
+        Assert.Equal(fern.TintHex, reparsed.FoliageLayers[0].TintHex);
+        Assert.Equal(fern.Lod0Distance, reparsed.FoliageLayers[0].Lod0Distance);
+        Assert.Equal(fern.Lod1Distance, reparsed.FoliageLayers[0].Lod1Distance);
+        Assert.Equal(fern.CullDistance, reparsed.FoliageLayers[0].CullDistance);
+        Assert.Equal(document.FoliageWindStrength, reparsed.FoliageWindStrength);
+        Assert.Equal(document.HoleData, reparsed.HoleData);
+        Assert.Equal(document.ShaperStack!.Ops.Count, reparsed.ShaperStack!.Ops.Count);
+    }
 }
