@@ -19,6 +19,15 @@ public readonly record struct TerrainLayer
 
     /// <summary>Gets the world-space tiling repeat across the terrain footprint.</summary>
     public float Tiling { get; init; } = 1f;
+
+    /// <summary>Gets the optional project-relative tangent-space normal map path.</summary>
+    public string NormalTextureAsset { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional project-relative packed ORM (AO/Roughness/Metallic) texture path.</summary>
+    public string OrmTextureAsset { get; init; } = string.Empty;
+
+    /// <summary>Gets the normal map intensity multiplier in <c>[0, 2]</c> (default: <c>1</c>).</summary>
+    public float NormalStrength { get; init; } = 1f;
 }
 
 /// <summary>One foliage layer definition.</summary>
