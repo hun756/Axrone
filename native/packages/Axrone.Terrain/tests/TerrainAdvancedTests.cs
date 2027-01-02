@@ -284,6 +284,32 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public void Simd_TerrainMeshUpdater_Matches_Full_Build_Across_Center_And_Edges()
+    {
+        var desc = new TerrainDescriptor(100f, 80f, 30f, 65);
+        TerrainHeightmap hm = TerrainNoiseGenerator.Generate(desc, new TerrainNoiseOptions { Seed = 19, Octaves = 3 });
+        float[] heights = hm.Heights.ToArray();
+        TerrainMeshData mesh = TerrainMeshUpdater.Build(heights, desc);
+
+        // Mutate interior + corner regions
+        heights[(32 * 65) + 32] = 0.95f;
+        heights[(32 * 65) + 33] = 0.92f;
+        heights[0] = 0.1f;
+
+        TerrainMeshRegionRange centerRange = TerrainMeshUpdater.UpdateRegion(mesh, heights, desc, 0f, 0f, 12f);
+        TerrainMeshUpdater.UpdateRegion(mesh, heights, desc, 0, 1, 0, 1);
+
+        Assert.True(centerRange.FloatCount > 0 && centerRange.FloatCount < mesh.Positions.Length);
+
+        TerrainMeshData full = TerrainMeshUpdater.Build(heights, desc);
+        for (int i = 0; i < full.Positions.Length; i++)
+        {
+            Assert.Equal(full.Positions[i], mesh.Positions[i], precision: 4);
+            Assert.Equal(full.Normals[i], mesh.Normals[i], precision: 4);
+        }
+    }
+
+    [Fact]
     public void TerrainLodGrid_ZeroAlloc_Overload_Reuses_Caller_List_And_Tile_Instances()
     {
         var desc = new TerrainDescriptor(128f, 128f, 30f, 129);
