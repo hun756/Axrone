@@ -110,6 +110,57 @@ public sealed class SceneTerrainMaterialTests
     }
 
     [Fact]
+    public void FoliageFactoryRegistersWindShaderAndLayerMaterial()
+    {
+        var assets = new SceneAssetRegistry();
+        var layer = new TerrainFoliageLayer
+        {
+            Id = "fern",
+            Name = "Fern",
+            Density = 0.75f,
+            MinScale = 0.7f,
+            MaxScale = 1.3f,
+            AlignToNormal = true,
+            MaxSlopeDeg = 42f,
+            TintHex = "#6fa84b",
+        };
+
+        SceneAssetId<MaterialAssetTag> materialId = SceneTerrainFoliageMaterialFactory.Ensure(
+            assets,
+            layer,
+            layerIndex: 2,
+            windStrength: 0.26f);
+
+        SceneAssetId<ShaderAssetTag> shaderId = assets.CreateId<ShaderAssetTag>(
+            SceneTerrainFoliageMaterialFactory.ShaderName);
+        assets.Shaders.TryGet(shaderId, out SceneShaderDefinition? shader).Should().BeTrue();
+        shader!.VertexSource.Should().Contain("u_WindStrength");
+        shader.FragmentSource.Should().Contain("u_LayerTint");
+        assets.Materials.TryGet(materialId, out SceneMaterialDefinition? material).Should().BeTrue();
+        material!.ShaderId.Should().Be(shaderId);
+        material.TextureUniforms.Keys.Should().Contain("u_CardMap");
+        material.Uniforms.Keys.Should().Contain(["u_WindStrength", "u_LayerTint"]);
+        material.Surface.AlphaMode.Should().Be(SceneMaterialAlphaMode.Mask);
+        assets.ResolveName(materialId).Should().Be("terrain/foliage/material/2");
+        assets.Textures.Contains(assets.CreateId<TextureAssetTag>(SceneTerrainFoliageMaterialFactory.CardTextureName))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void FoliageFactoryRejectsInvalidLayerIndexAndWind()
+    {
+        var assets = new SceneAssetRegistry();
+        var layer = new TerrainFoliageLayer { Id = "fern", Name = "Fern" };
+
+        new Action(() => SceneTerrainFoliageMaterialFactory.Ensure(assets, layer, layerIndex: 4))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+        new Action(() => SceneTerrainFoliageMaterialFactory.Ensure(assets, layer, windStrength: 1.5f))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+    }
+
+    [Fact]
     public void SplatFactoryIsIdempotent()
     {
         var assets = new SceneAssetRegistry();
