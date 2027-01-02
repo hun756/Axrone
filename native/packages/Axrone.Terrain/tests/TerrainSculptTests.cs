@@ -18,6 +18,7 @@ public sealed class TerrainSculptTests
         var options = new TerrainBrushOptions();
 
         options.Kind.Should().Be(TerrainBrushKind.Raise);
+        options.Shape.Should().Be(TerrainBrushShape.Smooth);
         options.Radius.Should().Be(8f);
         options.Strength.Should().Be(0.5f);
         options.Falloff.Should().Be(1f);
@@ -66,6 +67,43 @@ public sealed class TerrainSculptTests
         new TerrainBrushOptions { Falloff = 8f }.Invoking(o => o.Validate()).Should().NotThrow();
         new TerrainBrushOptions { FlattenTarget = 0f }.Invoking(o => o.Validate()).Should().NotThrow();
         new TerrainBrushOptions { FlattenTarget = 1f }.Invoking(o => o.Validate()).Should().NotThrow();
+    }
+
+    [Fact]
+    public void BrushOptions_RejectUnknownShape()
+    {
+        var options = new TerrainBrushOptions { Shape = (TerrainBrushShape)42 };
+
+        options.Invoking(o => o.Validate())
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+    }
+
+    [Fact]
+    public void BrushShapeWeights_MatchWebContractSemantics()
+    {
+        TerrainBrushMath.EvaluateShapeWeight(0f, 0f, 1f, TerrainBrushShape.Smooth)
+            .Should().BeApproximately(1f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0.25f, 0f, 1f, TerrainBrushShape.Smooth)
+            .Should().BeApproximately(0.84375f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0.25f, 0f, 1f, TerrainBrushShape.Cone)
+            .Should().BeApproximately(0.75f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0.5f, 0f, 1f, TerrainBrushShape.Plateau)
+            .Should().BeApproximately(1f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0f, 0f, 1f, TerrainBrushShape.Crater)
+            .Should().BeApproximately(0f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0f, 0f, 1f, TerrainBrushShape.Terrace)
+            .Should().BeApproximately(1f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0.25f, 0f, 1f, TerrainBrushShape.Terrace)
+            .Should().BeApproximately(0.75f, 1e-6f);
+        TerrainBrushMath.EvaluateShapeWeight(0.5f, 0f, 1f, TerrainBrushShape.Erosion)
+            .Should().BeInRange(0f, 1f);
+        TerrainBrushMath.EvaluateShapeWeight(0.5f, 0f, 1f, TerrainBrushShape.Ridged)
+            .Should().BeInRange(0f, 1f);
+        TerrainBrushMath.EvaluateShapeWeight(0.8f, 0.8f, 1f, TerrainBrushShape.Smooth)
+            .Should().Be(0f);
+        TerrainBrushMath.EvaluateShapeWeight(0.8f, 0.8f, 1f, TerrainBrushShape.Square)
+            .Should().BeGreaterThan(0f);
     }
 
     [Fact]

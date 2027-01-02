@@ -16,6 +16,34 @@ public enum TerrainBrushKind
     Flatten,
 }
 
+/// <summary>Normalized 2D alpha stamp shapes applied to terrain brushes.</summary>
+public enum TerrainBrushShape
+{
+    /// <summary>Radial hermite falloff (default).</summary>
+    Smooth,
+
+    /// <summary>Radial cone with a linear falloff.</summary>
+    Cone,
+
+    /// <summary>Flat-topped radial plateau.</summary>
+    Plateau,
+
+    /// <summary>Radial falloff modulated by three angular ridges.</summary>
+    Ridged,
+
+    /// <summary>Ring-shaped crater profile with a hollow center.</summary>
+    Crater,
+
+    /// <summary>Radial falloff quantized into four terrace steps.</summary>
+    Terrace,
+
+    /// <summary>Radial falloff modulated by directional erosion streaks.</summary>
+    Erosion,
+
+    /// <summary>Box-shaped footprint using Chebyshev distance.</summary>
+    Square,
+}
+
 /// <summary>
 /// Resolved brush parameters shared by height sculpting, splat painting and
 /// foliage density painting so every tool uses the same footprint and falloff.
@@ -29,6 +57,9 @@ public readonly record struct TerrainBrushOptions
 
     /// <summary>Gets the brush mode. Defaults to <see cref="TerrainBrushKind.Raise"/>.</summary>
     public TerrainBrushKind Kind { get; init; } = TerrainBrushKind.Raise;
+
+    /// <summary>Gets the 2D alpha stamp shape. Defaults to <see cref="TerrainBrushShape.Smooth"/>.</summary>
+    public TerrainBrushShape Shape { get; init; } = TerrainBrushShape.Smooth;
 
     /// <summary>Gets the world-space brush radius. Defaults to 8.</summary>
     public float Radius { get; init; } = 8f;
@@ -50,6 +81,13 @@ public readonly record struct TerrainBrushOptions
         {
             throw new TerrainException(
                 FormattableString.Invariant($"Invalid brush kind: {Kind}"),
+                TerrainErrorCode.ValidationFailed);
+        }
+
+        if (Shape is < TerrainBrushShape.Smooth or > TerrainBrushShape.Square)
+        {
+            throw new TerrainException(
+                FormattableString.Invariant($"Invalid brush shape: {Shape}"),
                 TerrainErrorCode.ValidationFailed);
         }
 
