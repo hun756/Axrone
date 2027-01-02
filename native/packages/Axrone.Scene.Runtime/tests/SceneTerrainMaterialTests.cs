@@ -1,5 +1,6 @@
 namespace Axrone.Scene.Runtime.Tests;
 
+using Axrone.Numeric;
 using Axrone.Scene.Assets;
 using Axrone.Scene.Runtime;
 using Axrone.Terrain;
@@ -222,6 +223,43 @@ public sealed class SceneTerrainMaterialTests
             .Should().Throw<TerrainException>()
             .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
         new Action(() => SceneTerrainFoliageMaterialFactory.Ensure(assets, layer, windStrength: 1.5f))
+            .Should().Throw<TerrainException>()
+            .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
+    }
+
+    [Fact]
+    public void FoliageMeshAdapterPacksBatchIntoSceneVertexLayout()
+    {
+        TerrainMeshData source = TerrainFoliageMesh.BuildBatch(
+        [
+            new TerrainFoliageInstance(0f, 0f, 0f, 0f, 1f),
+            new TerrainFoliageInstance(2f, 0f, 0f, 0f, 1f),
+        ]);
+        var assets = new SceneAssetRegistry();
+        SceneAssetId<MeshAssetTag> id = assets.CreateId<MeshAssetTag>("terrain/foliage/test");
+
+        SceneMeshDefinition definition = TerrainFoliageMeshAdapter.Create(id, source);
+
+        definition.VertexStride.Should().Be(TerrainFoliageMeshAdapter.VertexStride);
+        definition.VertexCount.Should().Be(source.VertexCount);
+        definition.IndexCount.Should().Be(source.Indices.Length);
+        definition.IndexFormat.Should().Be(SceneIndexFormat.UInt32);
+        definition.Bounds.Should().NotBeNull();
+
+        Vec3 first = TerrainChunkMeshAdapter.ReadPosition(definition.Vertices.Span, 0);
+        first.X.Should().BeApproximately(source.Positions[0], 1e-5f);
+        first.Y.Should().BeApproximately(source.Positions[1], 1e-5f);
+        first.Z.Should().BeApproximately(source.Positions[2], 1e-5f);
+    }
+
+    [Fact]
+    public void FoliageMeshAdapterRejectsEmptyBatch()
+    {
+        var assets = new SceneAssetRegistry();
+        SceneAssetId<MeshAssetTag> id = assets.CreateId<MeshAssetTag>("terrain/foliage/empty");
+        TerrainMeshData empty = TerrainFoliageMesh.BuildBatch([]);
+
+        new Action(() => TerrainFoliageMeshAdapter.Create(id, empty))
             .Should().Throw<TerrainException>()
             .Which.Code.Should().Be(TerrainErrorCode.ValidationFailed);
     }
