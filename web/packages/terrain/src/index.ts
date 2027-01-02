@@ -28,3 +28,4 @@ export * from './shaper/shaper-stack';
 export * from './shaper/shaper-corridor';
 export * from './erosion/terrain-erosion';
 export * from './holes/terrain-holes';
+export * from './chunks/terrain-chunk-grid';
