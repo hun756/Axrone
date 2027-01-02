@@ -97,4 +97,16 @@ public sealed class TerrainDataTests
         TerrainException error = Assert.Throws<TerrainException>(badPayload.Validate);
         Assert.Equal(TerrainErrorCode.SourceDecodeFailed, error.Code);
     }
+
+    [Theory]
+    [InlineData(-0.01f)]
+    [InlineData(1.01f)]
+    [InlineData(float.NaN)]
+    public void Rejects_InvalidFoliageWindStrength(float windStrength)
+    {
+        var document = new TerrainDataDocument { FoliageWindStrength = windStrength };
+
+        TerrainException error = Assert.Throws<TerrainException>(document.Validate);
+        Assert.Equal(TerrainErrorCode.ValidationFailed, error.Code);
+    }
 }
