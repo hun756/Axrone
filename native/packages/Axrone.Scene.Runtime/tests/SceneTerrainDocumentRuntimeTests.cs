@@ -178,6 +178,118 @@ public sealed class SceneTerrainDocumentRuntimeTests
     }
 
     [Fact]
+    public void DocumentRuntimeSpawnsAndCleansUpChunkFoliageEntities()
+    {
+        using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
+        var assets = new SceneAssetRegistry();
+        TerrainDataDocument baseDocument = CreateDocument(withSplat: false);
+        var density = new byte[64 * 64];
+        Array.Fill(density, (byte)255);
+        var document = new TerrainDataDocument
+        {
+            Source = baseDocument.Source,
+            Descriptor = baseDocument.Descriptor,
+            Noise = baseDocument.Noise,
+            Layers = baseDocument.Layers,
+            SplatResolution = baseDocument.SplatResolution,
+            FoliageSeed = 4321,
+            FoliageWindStrength = 0.2f,
+            FoliageLayers =
+            [
+                new TerrainFoliageLayer
+                {
+                    Id = "fern",
+                    Name = "Fern",
+                    MeshAsset = "Assets/Meshes/fern.fbx",
+                    Density = 0.8f,
+                    MinScale = 0.7f,
+                    MaxScale = 1.3f,
+                    AlignToNormal = true,
+                    MaxSlopeDeg = 90f,
+                    TintHex = "#6fa84b",
+                },
+                new TerrainFoliageLayer
+                {
+                    Id = "grass",
+                    Name = "Grass",
+                    Density = 0.5f,
+                    MinScale = 0.8f,
+                    MaxScale = 1.4f,
+                    AlignToNormal = false,
+                    MaxSlopeDeg = 60f,
+                },
+            ],
+            FoliageData = [TerrainFoliageDensityCodec.Encode(density), string.Empty],
+        };
+
+        using var runtime = new SceneTerrainDocumentRuntime(
+            world,
+            assets,
+            document,
+            new SceneTerrainRuntimeOptions { TerrainId = 21, AttachPhysics = false },
+            poolCapacity: 4);
+
+        var coord = new TerrainChunkCoord(0, 0);
+        runtime.CommitChunk(coord).Should().BeTrue();
+        runtime.FoliageEntityCount.Should().Be(1);
+        assets.Meshes.Count.Should().Be(2);
+        world.ActiveEntityCount.Should().Be(2);
+
+        runtime.DecommitChunk(coord).Should().BeTrue();
+        runtime.FoliageEntityCount.Should().Be(0);
+        assets.Meshes.Count.Should().Be(0);
+        world.ActiveEntityCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void DocumentRuntimeDisposesSpawnedFoliageEntities()
+    {
+        using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
+        var assets = new SceneAssetRegistry();
+        TerrainDataDocument baseDocument = CreateDocument(withSplat: false);
+        var density = new byte[64 * 64];
+        Array.Fill(density, (byte)255);
+        var document = new TerrainDataDocument
+        {
+            Source = baseDocument.Source,
+            Descriptor = baseDocument.Descriptor,
+            Noise = baseDocument.Noise,
+            Layers = baseDocument.Layers,
+            SplatResolution = baseDocument.SplatResolution,
+            FoliageLayers =
+            [
+                new TerrainFoliageLayer
+                {
+                    Id = "fern",
+                    Name = "Fern",
+                    Density = 0.8f,
+                    MinScale = 0.7f,
+                    MaxScale = 1.3f,
+                    AlignToNormal = false,
+                    MaxSlopeDeg = 90f,
+                },
+            ],
+            FoliageData = [TerrainFoliageDensityCodec.Encode(density)],
+        };
+
+        var runtime = new SceneTerrainDocumentRuntime(
+            world,
+            assets,
+            document,
+            new SceneTerrainRuntimeOptions { TerrainId = 22, AttachPhysics = false },
+            poolCapacity: 4);
+        runtime.CommitChunk(new TerrainChunkCoord(0, 0)).Should().BeTrue();
+        runtime.FoliageEntityCount.Should().Be(1);
+        world.ActiveEntityCount.Should().Be(2);
+
+        runtime.Dispose();
+
+        runtime.FoliageEntityCount.Should().Be(0);
+        assets.Meshes.Count.Should().Be(0);
+        world.ActiveEntityCount.Should().Be(0);
+    }
+
+    [Fact]
     public void DocumentRuntimeRejectsInvalidDocument()
     {
         using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
