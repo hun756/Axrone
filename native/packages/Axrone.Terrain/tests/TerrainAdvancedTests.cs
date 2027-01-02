@@ -337,6 +337,29 @@ public sealed class TerrainAdvancedTests
     }
 
     [Fact]
+    public async Task TerrainJobScheduler_Runs_MultiCore_Thermal_Hydraulic_And_Wfz_Async()
+    {
+        var desc = new TerrainDescriptor(100f, 100f, 30f, 65);
+        TerrainHeightmap hm = TerrainNoiseGenerator.Generate(desc, new TerrainNoiseOptions { Seed = 55, Octaves = 4 });
+        float[] h1 = hm.Heights.ToArray();
+        float[] h2 = hm.Heights.ToArray();
+
+        await TerrainJobScheduler.RunHydraulicErosionAsync(h1, desc, new HydraulicErosionOptions { Seed = 7, Droplets = 400 });
+        await TerrainJobScheduler.RunThermalErosionParallelAsync(h2, desc, new ThermalErosionOptions { Iterations = 10, TalusAngleDeg = 28f });
+
+        for (int i = 0; i < h2.Length; i++)
+        {
+            Assert.InRange(h1[i], 0f, 1f);
+            Assert.InRange(h2[i], 0f, 1f);
+        }
+
+        byte[] wfz = await TerrainJobScheduler.RunWfzEncodeAsync(h2, 65);
+        (float[] decoded, int res) = await TerrainJobScheduler.RunWfzDecodeAsync(wfz);
+        Assert.Equal(65, res);
+        Assert.Equal(h2.Length, decoded.Length);
+    }
+
+    [Fact]
     public void TerrainLodGrid_ZeroAlloc_Overload_Reuses_Caller_List_And_Tile_Instances()
     {
         var desc = new TerrainDescriptor(128f, 128f, 30f, 129);
