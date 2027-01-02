@@ -54,6 +54,30 @@ public sealed class SceneTerrainIntegrationTests
     }
 
     [Fact]
+    public void DataBridgeBindsTerrainDataDocumentToSceneTerrainRuntime()
+    {
+        var doc = new TerrainDataDocument
+        {
+            Source = TerrainSourceKind.Noise,
+            Descriptor = new TerrainDescriptor(128f, 128f, 24f, 65),
+            Noise = new TerrainNoiseOptions { Seed = 77, Frequency = 0.03f, Octaves = 3 },
+        };
+
+        using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
+        var assets = new SceneAssetRegistry();
+        using TerrainChunkEngine engine = SceneTerrainDataBridge.CreateEngine(doc, poolCapacity: 8);
+        using var runtime = new SceneTerrainRuntime(
+            world,
+            assets,
+            engine,
+            new SceneTerrainRuntimeOptions { TerrainId = 99, AttachPhysics = false });
+
+        runtime.CommitChunk(new TerrainChunkCoord(0, 0)).Should().BeTrue();
+        runtime.ChunkCount.Should().Be(1);
+        assets.Meshes.Count.Should().Be(1);
+    }
+
+    [Fact]
     public void RuntimeBindsChunkToEntityMeshAndComponent()
     {
         using SceneWorld world = SceneRuntimeProfiles.ThreeD.Profile.CreateWorld();
